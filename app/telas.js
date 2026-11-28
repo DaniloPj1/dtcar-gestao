@@ -102,14 +102,16 @@ const vistos = () => { const l = lsGet(LS_VISTOS, []); return Array.isArray(l) ?
  * primeira abertura do aparelho fica gravado o "desde" e só conta o que foi respondido depois dele; (2) só os últimos 30 dias;
  * (3) o aviso mostrado na tela de Orçamentos vira visto ao sair dela, sem precisar tocar no OK. */
 const LS_DESDE = "dtcar-app-avisos-desde";
-const avisosDesde = () => { let d = lsGet(LS_DESDE); if (!d) { d = new Date().toISOString(); lsSet(LS_DESDE, d); } return d; };
-const quandoRespondido = o => String(o.respondido_em || o.aprovado_em || o.atualizado_em || "");
+// aparelho que já usava os avisos (tem a lista de vistos) começa 30 dias para trás, para não perder o que ainda não viu na atualização
+const avisosDesde = () => { let d = lsGet(LS_DESDE); if (!d) { d = new Date(Date.now() - (lsGet(LS_VISTOS) ? 30 * 86400000 : 0)).toISOString(); lsSet(LS_DESDE, d); } return d; };
+// compara como data de verdade (o banco manda "+00:00", o aparelho grava "Z", e alguns campos vêm com "-03:00")
+const quandoRespondido = o => Date.parse(o.respondido_em || o.atualizado_em || "") || 0;
 /** avisos de quem pediu: orçamentos respondidos (aprovado/recusado) que a pessoa ainda não viu */
 function avisosDe(orcamentos, perfil) {
-  const v = vistos(), desde = avisosDesde(), limite = new Date(Date.now() - 30 * 86400000).toISOString();
+  const v = vistos(), desde = Date.parse(avisosDesde()) || 0, limite = Date.now() - 30 * 86400000;
   return (orcamentos || []).filter(o => (o.situacao === "aprovado" || o.situacao === "recusado") && o.consultor_id === perfil.id && !v.includes(o.id)
     && quandoRespondido(o) >= desde && quandoRespondido(o) >= limite)
-    .sort((a, b) => String(b.respondido_em || b.atualizado_em || "").localeCompare(String(a.respondido_em || a.atualizado_em || "")));
+    .sort((a, b) => quandoRespondido(b) - quandoRespondido(a));
 }
 const marcarVisto = id => { const ids = Array.isArray(id) ? id : [id]; lsSet(LS_VISTOS, vistos().concat(ids.filter(x => !vistos().includes(x))).slice(-200)); };
 /** o pedido do orçamento com as linhas acrescentadas ("— Nome, data: texto") */
@@ -167,7 +169,7 @@ function PedidoNovo({ onFeito, onCancelar }) {
 function Orcamentos() {
   const { dados, avisos, avisar, recarregarOrcamentos, perfil } = useApp();
   // aviso que apareceu nesta tela foi lido: ao sair dela, não volta mais (item 2.6)
-  const mostrados = useRef([]); mostrados.current = avisos.map(o => o.id);
+  const mostrados = useRef([]);
   useEffect(() => () => { if (mostrados.current.length) { marcarVisto(mostrados.current); recarregarOrcamentos(); } }, []);
   const [abertoId, setAbertoId] = useState("");   // barra de uma linha: o conteúdo só aparece ao tocar (regra do Danilo, 17/11/2026)
   const [novo, setNovo] = useState(() => { try { return !!sessionStorage.getItem(CH_PLACA_PEDIDO); } catch (e) { return false; } }), [feito, setFeito] = useState(null), [acrescentar, setAcrescentar] = useState(null), [texto, setTexto] = useState(""), [salvando, setSalvando] = useState(false), [q, setQ] = useState("");
@@ -185,9 +187,9 @@ function Orcamentos() {
   const veicTxt = o => [exPlaca((o.veiculo || {}).placa), (o.veiculo || {}).marca, (o.veiculo || {}).modelo].filter(Boolean).join(" ");
   const acao = html`<div class="acao"><button type="button" class="btn-acao" id="orc-novo" onClick=${() => setNovo(true)}>+ Pedido de orçamento</button></div>`;
   return html`<${Tela} tela="orcamento" acao=${acao} ajuda="“+ Pedido de orçamento”: escreva o que é para orçar e envie; o sistema monta o orçamento com os preços. Os orçamentos abertos ficam aqui até serem aprovados ou recusados, e você pode acrescentar mais coisas. Quando o orçamento que você pediu for aprovado, o aviso aparece aqui com o número da O.S.">
-    ${avisos.length ? html`<${Cartao} titulo="Avisos" id="orc-avisos">${avisos.map(o => html`<div class="aviso-orc" key=${o.id}>
+    ${avisos.length ? (mostrados.current = [...new Set(mostrados.current.concat(avisos.map(o => o.id)))], html`<${Cartao} titulo="Avisos" id="orc-avisos">${avisos.map(o => html`<div class="aviso-orc" key=${o.id}>
       <div><b>${numORC(o.numero)} ${o.situacao === "aprovado" ? "aprovado" : "recusado"}</b>${o.situacao === "aprovado" && o.os_numero ? html` · virou a <b>${numOS(o.os_numero)}</b>` : null}<br /><span class="nota">${veicTxt(o)}${(o.cliente || {}).nome ? " · " + o.cliente.nome : ""}${o.situacao === "recusado" && o.motivo ? " · motivo: " + o.motivo : ""}</span></div>
-      <button type="button" class="btn-barra curto claro" data-visto=${o.id} onClick=${() => { marcarVisto(o.id); recarregarOrcamentos(); }}>OK</button></div>`)}</${Cartao}>` : null}
+      <button type="button" class="btn-barra curto claro" data-visto=${o.id} onClick=${() => { marcarVisto(o.id); recarregarOrcamentos(); }}>OK</button></div>`)}</${Cartao}>`) : null}
     <${Cartao} titulo="Orçamentos abertos" id="orc-abertos">
       <input id="orc-busca" class="inp livre" autocomplete="off" placeholder="Buscar por placa, cliente ou número" value=${q} onInput=${e => setQ(e.target.value)} />
       ${!abertos.length ? html`<div class="vazio">${q ? "Nenhum orçamento aberto com esse texto." : perfil.papel === "mecanico" ? "Nenhum pedido de orçamento seu em aberto. Toque em “+ Pedido de orçamento” para pedir um." : "Nenhum orçamento em aberto. Toque em “+ Pedido de orçamento” para pedir um."}</div>` : html`<div class="nota">Toque num orçamento para ver o pedido.</div>`}</${Cartao}>
@@ -302,22 +304,29 @@ function OSDetalhe({ o, onFechar }) {
 function PrimeOS({ o, onMudou }) {
   const { perfil, dados, avisar, recarregar } = useApp();
   const [tecs, setTecs] = useState(null), [abertos, setAbertos] = useState([]), [quem, setQuem] = useState(""), [salvando, setSalvando] = useState(false);
+  const [resp, setResp] = useState({ tecnico_id: o.tecnico_id || null, mecanico_id: o.mecanico_id || null, mecanico_nome: o.mecanico_nome || "" });   // o responsável mostrado aqui (sem mexer no objeto da lista)
   const trava = useRef(false);
   const lerAbertos = () => api.apontamentos.listar({ ordem_id: o.id, abertos: true }).then(l => setAbertos(l || [])).catch(() => setAbertos([]));
   useEffect(() => { api.tecnicos().then(l => setTecs(l || [])).catch(() => setTecs([])); lerAbertos(); }, [o.id]);
   // quem pode receber o serviço no app: técnico com acesso (perfil); sem a lista do v50, os acessos de mecânico ativos
   const lista = (tecs && tecs.length ? tecs.map(t => ({ v: (t.tipo === "funcionario" ? "f:" : "p:") + t.id, t: { ...t, perfil_id: t.tipo === "funcionario" ? t.perfil_id : t.id } }))
     : (dados.perfis || []).filter(p => p.ativo !== false && p.papel === "mecanico").map(p => ({ v: "p:" + p.id, t: { tipo: "perfil", id: p.id, nome: p.nome, perfil_id: p.id } })));
-  const atual = o.tecnico_id ? "f:" + o.tecnico_id : o.mecanico_id ? ((lista.find(x => x.t.perfil_id === o.mecanico_id) || {}).v || "p:" + o.mecanico_id) : "";
-  const nomeDe = t => t.apelido || t.nome;
-  const comAcesso = lista.filter(x => x.t.perfil_id);
+  const atual = resp.tecnico_id ? "f:" + resp.tecnico_id : resp.mecanico_id ? ((lista.find(x => x.t.perfil_id === resp.mecanico_id) || {}).v || "p:" + resp.mecanico_id) : "";
+  // responsável atual que não está na lista (desligado, sem a lista do v50): continua aparecendo pelo nome gravado
+  const fora = atual && !lista.some(x => x.v === atual) ? { v: atual, t: { nome: resp.mecanico_nome || "Responsável atual" } } : null;
+  const nomeDe = t => t.apelido || t.nome;   // só para mostrar; o que é GRAVADO é o nome, como na O.S. do sistema (impressão e relatórios)
+  const perfilAtivo = id => (dados.perfis || []).some(p => p.id === id && p.ativo !== false && p.papel !== "pendente");
+  const comAcesso = lista.filter(x => x.t.perfil_id && perfilAtivo(x.t.perfil_id));
+  const nomeDoAcesso = t => ((dados.perfis || []).find(p => p.id === t.perfil_id) || {}).nome || t.nome;
   const uma = async f => { if (trava.current) return; trava.current = true; setSalvando(true); try { await f(); } catch (x) { avisar("Não deu: " + (x.message || x), true); } finally { trava.current = false; setSalvando(false); } };
   const trocarResponsavel = v => uma(async () => {
     const x = lista.find(y => y.v === v), t = x ? x.t : null;
-    const patch = { mecanico_id: t ? t.perfil_id || null : null, mecanico_nome: t ? nomeDe(t) : "", ...(tecs && tecs.length ? { tecnico_id: t && t.tipo === "funcionario" ? t.id : null } : {}) };
+    // as mesmas colunas da O.S. do sistema (salvarMecanico, v50): sem a lista de técnicos, tecnico_id é zerado se a O.S. tem a coluna
+    const patch = { mecanico_id: t ? t.perfil_id || null : null, mecanico_nome: t ? t.nome : "",
+      ...((tecs && tecs.length) || "tecnico_id" in o ? { tecnico_id: t && t.tipo === "funcionario" ? t.id : null } : {}) };
     await api.atualizarOrdem(o.id, patch);
-    await api.evento(o.id, "mecanico", "Técnico responsável: " + (t ? nomeDe(t) : "nenhum") + " (pelo app).", perfil.nome).catch(() => {});
-    Object.assign(o, patch); avisar("Responsável: " + (t ? nomeDe(t) : "nenhum") + "."); await recarregar(); await onMudou();
+    await api.evento(o.id, "mecanico", "Técnico responsável: " + (t ? t.nome : "nenhum") + " (pelo app).", perfil.nome).catch(() => {});
+    setResp(r => ({ ...r, ...patch })); avisar("Responsável: " + (t ? nomeDe(t) : "nenhum") + "."); await recarregar(); await onMudou();
   });
   const iniciarPara = () => uma(async () => {
     const x = comAcesso.find(y => y.v === quem); if (!x) return avisar("Escolha o mecânico.", true);
@@ -327,14 +336,15 @@ function PrimeOS({ o, onMudou }) {
     if ((dele || []).some(a => a.ordem_id === o.id)) return avisar(nomeDe(t) + " já está com esta O.S. aberta.", true);
     const outro = (dele || []).find(a => a.situacao === "andamento");
     if (outro) return avisar(nomeDe(t) + " está com outro serviço em andamento (" + (outro.os_numero ? numOS(outro.os_numero) : "sem O.S.") + "). Ele precisa pausar ou finalizar antes.", true);
-    await api.apontamentos.abrir({ ordem_id: o.id, os_numero: o.numero, perfil_id: t.perfil_id, perfil_nome: nomeDe(t) });
+    // o nome do ACESSO, como quando o próprio mecânico inicia (o relatório agrupa por ele)
+    await api.apontamentos.abrir({ ordem_id: o.id, os_numero: o.numero, perfil_id: t.perfil_id, perfil_nome: nomeDoAcesso(t) });
     await api.evento(o.id, "servico", "Serviço iniciado para " + nomeDe(t) + " por " + perfil.nome + " (app).", perfil.nome).catch(() => {});
     setQuem(""); avisar("Serviço iniciado no nome de " + nomeDe(t) + ". Ele finaliza no app dele."); await lerAbertos();
   });
   return html`<div class="sec prime" id="os-prime"><h3>Adm Prime</h3>
     <label class="rot" for="os-resp">Mecânico responsável</label>
     <select id="os-resp" class="inp livre" value=${atual} disabled=${salvando || !tecs} onChange=${e => trocarResponsavel(e.target.value)}>
-      <option value="">Nenhum</option>${lista.map(x => html`<option key=${x.v} value=${x.v}>${nomeDe(x.t)}</option>`)}</select>
+      <option value="">Nenhum</option>${fora ? html`<option value=${fora.v}>${fora.t.nome}</option>` : null}${lista.map(x => html`<option key=${x.v} value=${x.v}>${nomeDe(x.t)}</option>`)}</select>
     ${ABERTA(o) ? html`<label class="rot" for="os-para">Iniciar o serviço para</label>
       <div class="linha" style="gap:8px">
         <select id="os-para" class="inp livre" value=${quem} onChange=${e => setQuem(e.target.value)}>

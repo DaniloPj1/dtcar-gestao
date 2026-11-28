@@ -353,6 +353,8 @@ def abrir(br, fake, url, plugin=True, disponivel=True, antes=None):
     pg.on('pageerror', lambda e: erros.append(str(e))); pg.on('dialog', lambda d: d.accept())
     fake.instalar(pg)
     if plugin: pg.add_init_script(PLUGIN + ('' if disponivel else 'window.__disp=false;'))
+    # aparelho já em uso antes dos orçamentos de teste (item 2.6: só conta aviso respondido depois da 1ª abertura do aparelho)
+    pg.add_init_script("try { if (!localStorage.getItem('dtcar-app-avisos-desde')) localStorage.setItem('dtcar-app-avisos-desde', JSON.stringify('2026-01-01T00:00:00Z')); } catch (e) {}")
     if antes: pg.add_init_script(antes)
     pg.goto(url); pg.wait_for_timeout(500)
     return ctx, pg, erros
@@ -699,6 +701,42 @@ try:
         pg.fill('#sv-placa', 'qxn1e49'); pg.keyboard.press('Enter'); pg.wait_for_selector('#sv-sem-os', timeout=8000); pg.click('#sv-sem-os'); pg.wait_for_timeout(800)
         t('v66' in textos(pg) and pg.locator('[data-sem-os]').count() == 0, 'sem o v66 no banco: avisa que falta rodar o SQL')
         t(not er, 'sem erro de script sem o v66: %s' % er); ctx.close()
+        # ADM PRIME (itens 2.2 a 2.4, 28/11/2026: "só no meu login"): só o login do Danilo vê o bloco na O.S.
+        f = Fake(); ctx, pg, er = abrir(br, f, URL, plugin=False); entrar(pg); tela(pg, 'osconsulta'); placa_na_tela('oc-placa')
+        pg.click('button[data-os="o2"]'); pg.wait_for_selector('.quadro'); pg.wait_for_timeout(500)
+        t(pg.locator('#os-prime').count() == 0, 'outro administrador não vê o bloco do adm Prime')
+        ctx.close()
+        UID_ANTES = UID; UID = '3308d570-2896-4071-a910-5507fe63a4c3'
+        try:
+            f = Fake(); ctx, pg, er = abrir(br, f, URL, plugin=False); entrar(pg); tela(pg, 'osconsulta'); placa_na_tela('oc-placa')
+            pg.click('button[data-os="o2"]'); pg.wait_for_selector('#os-prime', timeout=8000); pg.wait_for_timeout(500)
+            t(pg.locator('#os-resp').count() == 1 and pg.locator('#os-completa').count() == 1, 'adm Prime vê o responsável, iniciar para o mecânico e a tela completa')
+            pg.select_option('#os-resp', 'p:outra-pessoa'); pg.wait_for_timeout(700)
+            pat = [c for tb, c in f.gravados if tb == 'ordens']
+            t(pat and pat[-1].get('mecanico_id') == 'outra-pessoa' and pat[-1].get('mecanico_nome') == 'Beto Mecânico', 'escolher o responsável grava o mecânico na O.S.: %s' % pat[-1:])
+            t(any(e['tipo'] == 'mecanico' and 'Beto Mecânico' in e['texto'] for e in f.eventos), 'a troca fica no histórico da O.S.')
+            pg.select_option('#os-para', 'p:outra-pessoa'); pg.click('#os-iniciar-para'); pg.wait_for_timeout(800)
+            ap = f.apont[-1] if f.apont else {}
+            t(ap.get('perfil_id') == 'outra-pessoa' and ap.get('ordem_id') == 'o2' and ap.get('situacao') == 'andamento' and ap.get('perfil_nome') == 'Beto Mecânico', 'iniciar para o mecânico grava o apontamento no nome dele: %s' % ap)
+            t('No carro agora: Beto Mecânico' in pg.inner_text('#os-prime'), 'o quadro mostra quem está no carro')
+            pg.select_option('#os-para', 'p:outra-pessoa'); pg.click('#os-iniciar-para'); pg.wait_for_timeout(700)
+            t(len([a for a in f.apont if a['perfil_id'] == 'outra-pessoa' and a['ordem_id'] == 'o2']) == 1 and 'já está com esta O.S.' in textos(pg), 'não inicia duas vezes para o mesmo mecânico')
+            t(not er, 'sem erro de script no adm Prime: %s' % er)
+            pg.click('#os-completa'); pg.wait_for_timeout(800)
+            t('index.html?app=1#/os/o2' in pg.url, 'tela completa abre a O.S. do sistema no modo app: %s' % pg.url); ctx.close()
+        finally:
+            UID = UID_ANTES
+        # aviso lido não volta (item 2.6): aparelho novo não recebe os avisos antigos; o que apareceu na tela fica visto ao sair dela
+        f = Fake(); ctx, pg, er = abrir(br, f, URL, plugin=False, antes="localStorage.getItem('dtcar-teste-novo') || (localStorage.removeItem('dtcar-app-avisos-desde'), localStorage.setItem('dtcar-teste-novo', '1'))"); entrar(pg); tela(pg, 'orcamento')
+        t('ORC-00006 aprovado' not in textos(pg) and pg.locator('#orc-avisos').count() == 0, 'aparelho novo (APK reinstalado) não traz de volta os avisos antigos')
+        ctx.close()
+        f = Fake(); ctx, pg, er = abrir(br, f, URL, plugin=False); entrar(pg); tela(pg, 'orcamento')
+        t('ORC-00006 aprovado' in textos(pg), 'aviso novo aparece')
+        pg.goto(URL + '#/inicio'); pg.wait_for_selector('.barra'); pg.wait_for_timeout(600); tela(pg, 'orcamento')
+        t('ORC-00006 aprovado' not in textos(pg) and pg.locator('#orc-avisos').count() == 0, 'depois de visto na tela, não volta ao abrir de novo')
+        pg.reload(); pg.wait_for_timeout(1500); tela(pg, 'orcamento')
+        t('ORC-00006 aprovado' not in textos(pg), 'nem depois de fechar e abrir o app')
+        t(not er, 'sem erro de script nos avisos: %s' % er); ctx.close()
         # mecânico: na agenda só os dele
         f = Fake('mecanico', True, {UID: {'entra': True, 'telas': ['agenda', 'servico']}}); ctx, pg, er = abrir(br, f, URL, plugin=False); entrar(pg); tela(pg, 'agenda'); pg.wait_for_timeout(800); tx = textos(pg)
         t('JOÃO DA SILVA' in tx and 'MARIA' not in tx and pg.locator('.ag-item').count() == 1, 'mecânico vê só os agendamentos em que é o mecânico'); ctx.close()

@@ -545,3 +545,7 @@ select.inp{appearance:none;-webkit-appearance:none;background-image:url("data:im
 .faixa-nao-julga .mostrador-arco .zona.trabalho{stroke:#aeb6bf}
 .faixa-nao-julga .mostrador-arco .zona.depois{stroke:#8a949e}
 .faixa-txt.faixa-nao-julga{color:#8a949e}
+
+/* adm Prime na O.S. (28/11/2026): escolha do mecânico e o botão Iniciar na mesma linha */
+.prime .linha{display:flex;gap:8px;align-items:center}
+.prime .linha .inp{flex:1;min-width:0}

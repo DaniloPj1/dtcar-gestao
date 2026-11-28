@@ -94,6 +94,13 @@ export const PERMISSOES_OBD = [
   ["obd_gravar", "Programar bico", "bico", "Grava o código do bico na ECU. Fica gravado."],
 ];
 
+/* ---- ADM PRIME (pedido do Danilo, 25/11/2026; decisão de 28/11: "só no meu login") ----
+ * O login soberano do app: só o acesso do Danilo. No app ele altera tudo da O.S. (abre a tela completa da O.S. do sistema),
+ * escolhe o mecânico responsável e inicia o serviço no nome do mecânico, que finaliza no app dele. Não é perfil que se dá a
+ * outra pessoa: é o acesso dele, pelo id (não é segredo; o banco continua decidindo pelas regras do administrador). */
+export const ADM_PRIME = "3308d570-2896-4071-a910-5507fe63a4c3";
+export const ehPrime = perfil => !!perfil && perfil.papel === "admin" && perfil.ativo !== false && perfil.id === ADM_PRIME;
+
 /** { entra, telas: [ids], padrao: true quando nada foi gravado para a pessoa, horario: {de, ate, dias} | null (nunca para o administrador) } */
 export function acessoApp(cfg, perfil) {
   if (!perfil || perfil.ativo === false || !perfil.papel || perfil.papel === "pendente") return { entra: false, telas: [], padrao: true, horario: null };

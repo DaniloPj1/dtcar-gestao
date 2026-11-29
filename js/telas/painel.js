@@ -72,7 +72,7 @@ export const JANELAS = {
   busca: { t: "Busca rápida", tam: 12 },
   acoes: { t: "Ações do dia a dia", tam: 12 },
   atalhos: { t: "Atalhos", tam: 12 },
-  clima: { t: "Previsão do tempo — Colatina/ES", tam: 6, max: 6 },
+  clima: { t: "Previsão do tempo — Colatina/ES", tam: 6 },
   noticias: { t: "Notícias — cidade, estado e país", tam: 8 },
   moedas: { t: "Dólar e outras moedas", tam: 4 },
   emails: { t: "E-mails recebidos", tam: 4 },
@@ -103,8 +103,9 @@ export const JANELAS = {
 export const LAYOUT_PADRAO = [["clima", 4], ["noticias", 8], ["moedas", 4], ["emails", 4], ["busca", 12], ["acoes", 12], ["atalhos", 12], ["hoje", 7], ["patio", 5], ["resultado", 12], ["caixames", 12], ["analise", 12], ["gastos", 12], ["agenda", 12], ["contas", 12], ["alertas", 8], ["estoque", 4], ["quadro", 12], ["indicadores", 12], ["grafico", 8], ["composicao", 4],
   ["servicos", 4], ["pecas", 4], ["formas", 4], ["manutencao", 6], ["recuperar", 3], ["aniversarios", 3]].map(([k, tam]) => ({ k, tam }));
 const TAMANHOS = [[3, "¼"], [4, "⅓"], [6, "½"], [8, "⅔"], [12, "Inteira"]];
-// janela com tamanho máximo (o quadro do tempo: no máximo meia tela, na altura dos outros — pedido do Danilo em 29/11/2026)
-const tamDe = j => Math.min(j.tam, (JANELAS[j.k] && JANELAS[j.k].max) || 12);
+// Regra do Danilo (29/11/2026): TODAS as janelas oferecem os mesmos tamanhos (¼, ⅓, ½, ⅔, inteira) e, no tamanho escolhido,
+// têm a mesma largura e a mesma altura das outras da linha (o CSS da grade estica as janelas da mesma linha).
+const tamDe = j => j.tam;
 /** Versão 11: quadro do tempo com mais de meia tela vira meia tela e o dólar vai para o lado dele; os Indicadores que
  *  estavam entre os dois em meia tela passam a linha inteira (senão ficaria meia linha vazia). Não mexe no resto. */
 export function layoutV11(salvo) {
@@ -409,7 +410,7 @@ export function Painel() {
           draggable=${editar ? "true" : "false"} onDragStart=${e => { setArrastando(idx); e.dataTransfer.effectAllowed = "move"; }} onDragOver=${e => editar && e.preventDefault()} onDrop=${e => { e.preventDefault(); soltar(idx); }} onDragEnd=${() => setArrastando(null)}
           aria-label=${def.t}>
           ${editar ? html`<div class="janela-ctrl"><span class="pegador" aria-hidden="true">⠿</span><b>${def.t}</b>
-            <select class="inp inp-curto" aria-label=${"Tamanho de " + def.t} value=${tamDe(j)} onChange=${e => setRascunho(l => l.map(x => x.k === j.k ? { ...x, tam: +e.target.value } : x))}>${TAMANHOS.filter(([v]) => v <= (def.max || 12)).map(([v, t]) => html`<option value=${v}>${t}</option>`)}</select>
+            <select class="inp inp-curto" aria-label=${"Tamanho de " + def.t} value=${tamDe(j)} onChange=${e => setRascunho(l => l.map(x => x.k === j.k ? { ...x, tam: +e.target.value } : x))}>${TAMANHOS.map(([v, t]) => html`<option value=${v}>${t}</option>`)}</select>
             <button type="button" class="btn btn-sm" aria-label="Mover para antes" onClick=${() => mover(idx, -1)}>↑</button><button type="button" class="btn btn-sm" aria-label="Mover para depois" onClick=${() => mover(idx, 1)}>↓</button>
             <button type="button" class="btn btn-sm btn-perigo" aria-label=${"Remover " + def.t} onClick=${() => setRascunho(l => l.filter(x => x.k !== j.k))}>Remover</button></div>`
           : !semTitulo ? html`<header class="janela-cab"><h3>${def.t}</h3>${def.res ? html`<span class="sub">${PERIODOS.find(p => p[0] === per)[1]}</span>` : def.obs ? html`<span class="sub">${def.obs}</span>` : j.k === "alertas" && nAlerta ? html`<span class="pill p-warn">${nAlerta}</span>` : null}</header>` : null}

@@ -888,12 +888,16 @@ body{font-size:15px}
 :root[data-tema="escuro"] .periodo button[aria-pressed="true"]{background:var(--brand)}
 
 /* painel em janelas */
-.grade-painel{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:16px;align-items:start}
+/* janelas da mesma linha com a MESMA altura (regra do Danilo, 29/11/2026): a grade estica cada uma até a maior da linha */
+.grade-painel{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:16px;align-items:stretch}
 .janela{grid-column:span 12;background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:16px 18px;display:flex;flex-direction:column;gap:12px;min-width:0}
 .janela.sem-moldura{background:none;border:0;padding:0}
 .janela-cab{display:flex;align-items:baseline;gap:10px}
 .janela-cab h3{font-family:var(--f-display);font-size:18px;font-weight:700;margin-right:auto}
-.janela-corpo{display:flex;flex-direction:column;gap:10px;min-width:0}
+.janela-corpo{display:flex;flex-direction:column;gap:10px;min-width:0;flex:1 1 auto}
+/* janelas sem moldura (tempo, dólar, notícias, e-mails): o quadro de dentro preenche a altura da linha, como as outras */
+.janela.sem-moldura>.janela-corpo>*{flex:1 1 auto}
+.clima .clima-ln{height:100%;align-content:start}
 @media (min-width:1200px){.janela.t3{grid-column:span 3}.janela.t4{grid-column:span 4}.janela.t6{grid-column:span 6}.janela.t8{grid-column:span 8}}
 @media (min-width:700px) and (max-width:1199px){.janela.t3,.janela.t4,.janela.t6{grid-column:span 6}}
 .j-quadro .colunas{gap:12px}

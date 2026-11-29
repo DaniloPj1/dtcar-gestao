@@ -109,8 +109,8 @@ export function eNoite(agora, nasce, poe) {
 }
 
 /* Fotos do céu por tempo (Unsplash, licença Unsplash: uso livre, sem atribuição obrigatória; baixadas em 29/11/2026 e
-   guardadas no próprio site em icons/clima, 20 a 80 KB cada). Fora da lista do sw.js de propósito: sem internet o quadro
-   mostra só a cor do céu, sem ocupar o espaço do programa no computador.
+   guardadas no próprio site em icons/clima, 20 a 80 KB cada). ESTÃO na lista do sw.js (tools_sw.py): o programa do Windows
+   só tem os arquivos dessa lista, e sem elas o quadro dele ficava sem foto (foto do Danilo de 29/11/2026).
    sol 1664983208786 · parcial 1597571063304 · nublado 1532178910 · neblina 1502058665739 · garoa 1614959909713 ·
    chuva 1776260701301 · tempestade 1594760467013 · noite 1615926978230 · noite com nuvem/chuva 1581886573745 */
 export function fotoDoCeu(cena, noite) {

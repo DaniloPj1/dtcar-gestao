@@ -36,6 +36,16 @@ confere("S10 2023: geração sem figura ainda", f({ marca: "Chevrolet", modelo: 
 confere("Hilux 2020: geração sem figura ainda", f({ marca: "Toyota", modelo: "HILUX SRX", ano: "2020", cor: "Branca" }), "");
 confere("Uno novo 2012 não ganha figura do Mille", f({ marca: "Fiat", modelo: "UNO VIVACE", ano: "2012", cor: "Branca" }), "");
 
+// --- Chevrolet da folha de 29/11/2026
+confere("Onix 2018 vermelho", f({ marca: "Chevrolet", modelo: "ONIX LT", ano: "2018", cor: "Vermelha" }), "chevrolet-onix-2012-vermelho.jpg");
+confere("Onix 2021: geração nova sem figura", f({ marca: "Chevrolet", modelo: "ONIX", ano: "2021", cor: "Branca" }), "");
+confere("S10 DD4 2019 → cabine dupla", f({ marca: "Chevrolet", modelo: "S10 LS DD4", ano: "2019", cor: "Azul" }), "chevrolet-s10-2017-cd-azul.jpg");
+confere("S10 DS4 2019 → cabine simples", f({ marca: "Chevrolet", modelo: "S10 LS DS4", ano: "2019", cor: "Branca" }), "chevrolet-s10-2017-branco.jpg");
+confere("S10 2007 velha", f({ marca: "Chevrolet", modelo: "S10 CD", ano: "2007", cor: "Prata" }), "chevrolet-s10-1995-prata.jpg");
+confere("Celta 2008: frente antiga sem figura", f({ marca: "Chevrolet", modelo: "CELTA", ano: "2008", cor: "Prata" }), "");
+confere("Cruze sedã não ganha o hatch vermelho", f({ marca: "Chevrolet", modelo: "CRUZE LT NB", ano: "2014", cor: "Vermelha" }), "chevrolet-cruze-2012-branco.jpg");
+confere("Cruze Sport6 vermelho", f({ marca: "Chevrolet", modelo: "CRUZE SPORT6 LT", ano: "2014", cor: "Vermelha" }), "chevrolet-cruze-sport-2011-vermelho.jpg");
+
 // --- cor: exata primeiro; sem a exata, branco; grafite conta como cinza
 confere("Fox 2012 preto", f({ marca: "Volkswagen", modelo: "FOX 1.0 GII", ano: "2012", cor: "Preta" }), "volkswagen-fox-2011-preto.jpg");
 confere("Fox 2012 grafite → cinza", f({ marca: "Volkswagen", modelo: "FOX 1.0 GII", ano: "2012", cor: "Grafite" }), "volkswagen-fox-2011-cinza.jpg");

@@ -29,6 +29,29 @@ export const FIGURAS = [
   { arq: "volkswagen-fox-2011-branco.jpg", chaves: ["volkswagen", "fox"], cor: "branco", anos: [2010, 2014] },
   { arq: "volkswagen-fox-2011-cinza.jpg", chaves: ["volkswagen", "fox"], cor: "cinza", anos: [2010, 2014] },
   { arq: "volkswagen-fox-2011-preto.jpg", chaves: ["volkswagen", "fox"], cor: "preto", anos: [2010, 2014] },
+  // Chevrolet — folha do Danilo de 29/11/2026, recortada e conferida contra a geração de cada ano (Silverado 2001 ficou fora: a figura era de cabine dupla e a brasileira é simples)
+  { arq: "chevrolet-agile-2009-prata.jpg", chaves: ["chevrolet", "agile"], cor: "prata", anos: [2009, 2014] },
+  { arq: "chevrolet-astra-1998-prata.jpg", chaves: ["chevrolet", "astra"], cor: "prata", anos: [1998, 2011] },
+  { arq: "chevrolet-captiva-2008-preto.jpg", chaves: ["chevrolet", "captiva"], cor: "preto", anos: [2008, 2017] },
+  { arq: "chevrolet-celta-2012-prata.jpg", chaves: ["chevrolet", "celta"], cor: "prata", anos: [2012, 2015] },
+  { arq: "chevrolet-chevette-1983-vermelho.jpg", chaves: ["chevrolet", "chevette"], cor: "vermelho", anos: [1983, 1993] },
+  { arq: "chevrolet-classic-2011-cinza.jpg", chaves: ["chevrolet", "classic"], cor: "cinza", anos: [2011, 2016] },
+  { arq: "chevrolet-cobalt-2011-branco.jpg", chaves: ["chevrolet", "cobalt"], cor: "branco", anos: [2011, 2020] },
+  { arq: "chevrolet-corsa-2002-prata.jpg", chaves: ["chevrolet", "corsa"], cor: "prata", anos: [2002, 2012] },
+  { arq: "chevrolet-cruze-sport-2011-vermelho.jpg", chaves: ["chevrolet", "cruze", "sport"], cor: "vermelho", anos: [2011, 2016] },
+  { arq: "chevrolet-d20-1985-azul.jpg", chaves: ["chevrolet", "d20"], cor: "azul", anos: [1985, 1997] },
+  { arq: "chevrolet-meriva-2002-prata.jpg", chaves: ["chevrolet", "meriva"], cor: "prata", anos: [2002, 2012] },
+  { arq: "chevrolet-montana-2011-branco.jpg", chaves: ["chevrolet", "montana"], cor: "branco", anos: [2011, 2021] },
+  { arq: "chevrolet-onix-2012-vermelho.jpg", chaves: ["chevrolet", "onix"], cor: "vermelho", anos: [2012, 2019] },
+  { arq: "chevrolet-prisma-2013-prata.jpg", chaves: ["chevrolet", "prisma"], cor: "prata", anos: [2013, 2019] },
+  { arq: "chevrolet-s10-1995-prata.jpg", chaves: ["chevrolet", "s10"], cor: "prata", anos: [1995, 2011] },
+  // cabine dupla 2017-2020: os cadastros dizem "CD" ou "DD4" (diesel duplo); as entradas de 3 chaves ganham da genérica (cabine simples)
+  { arq: "chevrolet-s10-2017-cd-azul.jpg", chaves: ["chevrolet", "s10", "cd"], cor: "azul", anos: [2017, 2020] },
+  { arq: "chevrolet-s10-2017-cd-azul.jpg", chaves: ["chevrolet", "s10", "dd"], cor: "azul", anos: [2017, 2020] },
+  { arq: "chevrolet-sonic-2012-branco.jpg", chaves: ["chevrolet", "sonic"], cor: "branco", anos: [2012, 2014] },
+  { arq: "chevrolet-spin-2018-cinza.jpg", chaves: ["chevrolet", "spin"], cor: "cinza", anos: [2018, 2026] },
+  { arq: "chevrolet-tracker-2020-azul.jpg", chaves: ["chevrolet", "tracker"], cor: "azul", anos: [2020, 2026] },
+  { arq: "chevrolet-trailblazer-2012-branco.jpg", chaves: ["chevrolet", "trailblazer"], cor: "branco", anos: [2012, 2022] },
 ];
 
 /** Ano-modelo do cadastro ("2005/2006" → 2006; "2015" → 2015; vazio → 0). */

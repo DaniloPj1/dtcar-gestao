@@ -170,22 +170,24 @@ export function ClimaJanela() {
       <div class="clima-esq">
         <div class="clima-cidade"><${Alfinete} />Colatina · ES</div>
         <div class="clima-relogio"><b>${hhmm}</b><span>${dataLonga}</span></div>
+      </div>
+      <div class="clima-agora">
+        <div class="clima-icone"><${IconeTempo} cod=${cod} noite=${noite} tam=${180} /></div>
         <div class="clima-ag"><div class="clima-t">${dia ? dia.max : d.agora}<sup>°C</sup></div>
           <strong>${tempoTexto(cod)}${noite ? " · noite" : ""}</strong>
           ${dia ? html`<span>Previsão de ${nomeDia(dia)}</span>` : null}</div>
         <small class="clima-mm">Máxima ${ref.max}° · Mínima ${ref.min}° · Chuva ${ref.chuva}%</small>
       </div>
-      <div class="clima-icone"><${IconeTempo} cod=${cod} noite=${noite} tam=${180} /></div>
+      <div class="clima-cal" role="group" aria-label="Previsão da semana: toque num dia para ver o tempo dele">${d.dias.map((x, n) => { const dt = new Date(x.t + "T12:00:00");
+        return html`<button type="button" key=${x.t} class=${"clima-dia" + (n === 0 ? " clima-hoje" : "") + (n === sel && sel ? " clima-sel" : "")}
+          aria-pressed=${n === sel} title=${n === 0 ? "Voltar para o tempo de agora" : "Ver o tempo de " + nomeDia(x)}
+          onClick=${() => setSel(n === sel ? 0 : n)}>
+          <span class="clima-dia-nome">${n === 0 ? "Hoje" : DIAS[dt.getDay()]} <span class="clima-dia-num">${dt.getDate()}</span></span>
+          <${IconeTempo} cod=${x.cod} tam=${46} />
+          <span class="clima-dia-t"><b>${x.max}°</b><span class="clima-dia-min">/${x.min}°</span></span>
+          <small>${tempoTexto(x.cod)}${x.chuva >= 30 ? " · " + x.chuva + "%" : ""}</small></button>`; })}</div>
+      <a class="clima-link" href=${"https://www.google.com/search?q=previs%C3%A3o+do+tempo+Colatina+ES"} target="_blank" rel="noopener noreferrer">Ver a previsão completa de Colatina</a>
     </div>
-    <div class="clima-cal" role="group" aria-label="Previsão da semana: toque num dia para ver o tempo dele">${d.dias.map((x, n) => { const dt = new Date(x.t + "T12:00:00");
-      return html`<button type="button" key=${x.t} class=${"clima-dia" + (n === 0 ? " clima-hoje" : "") + (n === sel && sel ? " clima-sel" : "")}
-        aria-pressed=${n === sel} title=${n === 0 ? "Voltar para o tempo de agora" : "Ver o tempo de " + nomeDia(x)}
-        onClick=${() => setSel(n === sel ? 0 : n)}>
-        <span class="clima-dia-nome">${n === 0 ? "Hoje" : DIAS[dt.getDay()]} <span class="clima-dia-num">${dt.getDate()}</span></span>
-        <${IconeTempo} cod=${x.cod} tam=${46} />
-        <span class="clima-dia-t"><b>${x.max}°</b><span class="clima-dia-min">/${x.min}°</span></span>
-        <small>${tempoTexto(x.cod)}${x.chuva >= 30 ? " · " + x.chuva + "%" : ""}</small></button>`; })}</div>
-    <a class="clima-link" href=${"https://www.google.com/search?q=previs%C3%A3o+do+tempo+Colatina+ES"} target="_blank" rel="noopener noreferrer">Ver a previsão completa de Colatina</a>
   </div>`;
 }
 

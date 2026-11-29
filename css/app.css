@@ -714,20 +714,28 @@ body{font-size:15px}
    com volume. Embaixo, depois de uma linha clara, os dias da semana lado a lado. Tudo se ajusta à largura do quadro
    (container query): o mesmo quadro fica bom no celular, no Compacto e na tela cheia — os números crescem com o quadro e,
    quando falta largura, os dias rolam de lado em vez de espremer. O nome do tempo fica sempre escrito. */
-.clima{padding:clamp(14px,4.5cqi,26px) clamp(14px,5cqi,30px) clamp(10px,3cqi,18px);min-height:clamp(250px,62cqi,360px);display:flex;flex-direction:column}
-.clima-ln{display:flex;align-items:flex-start;gap:8px;position:relative;z-index:1;flex:1}
-.clima-esq{flex:1 1 auto;min-width:0;display:flex;flex-direction:column}
-.clima-cidade{display:flex;align-items:center;gap:6px;font-size:clamp(14px,4.4cqi,19px);font-weight:500;color:#f3f8fd}
-.clima-relogio{margin-top:clamp(4px,2cqi,12px)}
-.clima-relogio b{display:block;font-family:var(--f-body);font-weight:300;font-size:clamp(44px,17cqi,96px);line-height:.95;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
-.clima-relogio span{display:block;font-size:clamp(13px,3.9cqi,17px);color:#eaf2fb;margin-top:clamp(3px,1.2cqi,8px)}
-.clima-ag{margin-top:clamp(8px,3cqi,16px)}
-.clima-t{font-family:var(--f-body);font-weight:300;font-size:clamp(30px,9.5cqi,54px);line-height:1;font-variant-numeric:tabular-nums}
+.clima{padding:clamp(14px,4cqi,22px) clamp(14px,4.5cqi,26px) clamp(10px,2.6cqi,14px)}
+/* .clima-ln é a grade de tudo. Quadro estreito (celular, 1/3 da tela): agora em cima, com o desenho à direita, e os dias
+   embaixo. Quadro largo: três colunas — hora | tempo de agora | dias da semana — na altura dos outros quadros. */
+.clima-ln{position:relative;z-index:1;display:grid;grid-template-columns:minmax(0,1fr) auto;
+  grid-template-areas:"esq icone" "ag icone" "mm mm" "cal cal" "link link";align-items:start;column-gap:8px}
+.clima-agora{display:contents}
+.clima-esq{grid-area:esq;min-width:0}
+.clima-icone{grid-area:icone;align-self:start}
+.clima-ag{grid-area:ag;margin-top:clamp(6px,2.4cqi,12px)}
+.clima-mm{grid-area:mm}
+.clima-cal{grid-area:cal}
+.clima-link{grid-area:link}
+.clima-cidade{display:flex;align-items:center;gap:6px;font-size:clamp(14px,4.2cqi,18px);font-weight:500;color:#f3f8fd}
+.clima-relogio{margin-top:clamp(2px,1.4cqi,8px)}
+.clima-relogio b{display:block;font-family:var(--f-body);font-weight:300;font-size:clamp(42px,15cqi,72px);line-height:.95;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.clima-relogio span{display:block;font-size:clamp(13px,3.8cqi,16px);color:#eaf2fb;margin-top:clamp(3px,1cqi,6px)}
+.clima-t{font-family:var(--f-body);font-weight:300;font-size:clamp(28px,8cqi,42px);line-height:1;font-variant-numeric:tabular-nums}
 .clima-t sup{font-size:.45em;vertical-align:super;margin-left:2px}
-.clima-ag strong{display:block;font-size:clamp(14px,4.2cqi,18px);font-weight:500;margin-top:3px}
+.clima-ag strong{display:block;font-size:clamp(14px,4cqi,17px);font-weight:500;margin-top:3px}
 .clima-ag span{display:block;font-size:12.5px;color:#e1ecf8;margin-top:1px}
 .clima-mm{display:block;font-size:12px;color:#e1ecf8;margin-top:4px}
-.clima-icone{flex:0 0 auto;width:clamp(96px,40cqi,230px);margin:clamp(-10px,-2cqi,-4px) clamp(-12px,-2cqi,-4px) 0 0}
+.clima-icone{width:clamp(90px,34cqi,150px);margin:-6px -6px 0 0}
 .clima-icone .clima-ic{width:100%;height:auto;display:block}
 .clima-ic{animation:clima-flut 6s ease-in-out infinite;flex:none;overflow:visible}
 .clima-cal .clima-ic{animation:none}
@@ -758,6 +766,29 @@ body{font-size:15px}
 @container (max-width:640px){.clima-cal{grid-auto-columns:calc((100% - 4 * 2px) / 5)}}
 @container (max-width:460px){.clima-cal{grid-auto-columns:calc((100% - 3 * 2px) / 4)}}
 @container (max-width:420px){.clima-icone{width:clamp(88px,34cqi,140px)}.clima-mm{font-size:11.5px}}
+/* quadro MÉDIO (meia tela no monitor da recepção): hora à esquerda e tempo de agora à direita na mesma linha, dias embaixo */
+@container (min-width:560px) and (max-width:759.98px){
+  .clima-ln{grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-areas:"esq agora" "cal cal" "link link";align-items:center}
+  .clima-agora{display:grid;grid-area:agora;grid-template-columns:auto minmax(0,1fr);grid-template-areas:"icone ag" "mm mm";align-items:center;column-gap:10px}
+  .clima-icone{width:clamp(80px,16cqi,120px);margin:0}
+  .clima-ag{margin-top:0}
+  .clima-relogio b{font-size:clamp(44px,10cqi,64px)}
+}
+/* quadro LARGO (meia tela ou mais): na altura dos outros quadros do Painel, em três colunas lado a lado — hora e data |
+   desenho, temperatura e tempo de agora | dias da semana (pedido do Danilo em 29/11/2026: "diminua o tamanho, coloque
+   padrão com os outros"). */
+@container (min-width:760px){
+  .clima-ln{min-height:200px;grid-template-columns:minmax(0,30fr) minmax(0,28fr) minmax(0,46fr);grid-template-areas:"esq agora cal" "link agora cal";column-gap:clamp(14px,2cqi,28px);align-items:center}
+  .clima-esq{align-self:start}
+  .clima-agora{display:grid;grid-area:agora;grid-template-columns:auto minmax(0,1fr);grid-template-areas:"icone ag" "mm mm";align-items:center;column-gap:10px}
+  .clima-icone{width:clamp(84px,9cqi,130px);margin:0}
+  .clima-ag{margin-top:0}
+  .clima-relogio b{font-size:clamp(46px,5.6cqi,72px)}
+  .clima-t{font-size:clamp(30px,3.4cqi,42px)}
+  .clima-cal{margin-top:0;padding-top:0;border-top:0;border-left:1px solid rgba(255,255,255,.38);padding-left:clamp(10px,1.4cqi,18px);grid-auto-columns:calc((100% - 6 * 2px) / 7)}
+  .clima-link{align-self:end;margin-top:4px}
+}
+
 
 /* Notícias: hora à esquerda, manchete à direita */
 .noticias{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:13px 15px;display:flex;flex-direction:column}

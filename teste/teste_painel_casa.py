@@ -34,6 +34,13 @@ FORA = r"""(() => {
     GBPBRL: { bid: "6.8800", pctChange: "0.10", create_date: "2026-11-28 08:15:00" },
     ARSBRL: { bid: "0.0054", pctChange: "0.00", create_date: "2026-11-28 08:15:00" },
     BTCBRL: { bid: "512345.00", pctChange: "-1.75", create_date: "2026-11-28 08:15:00" } };
+  // avisos do INMET: um de Colatina daqui a 3 dias (Tempestade, Perigo), o mesmo repetido em "futuro", um que já acabou
+  // e um de outra cidade — só o primeiro pode aparecer
+  const d3 = dias(4)[3];
+  const av = (id, desc, sev, ini, fim, geo) => ({ id_aviso: id, descricao: desc, severidade: sev, inicio: ini, fim: fim, geocodes: geo, encerrado: false, riscos: ["Chuva de 30 a 60 mm/h."] });
+  const INMET = { hoje: [av(1, "Chuvas Intensas", "Perigo Potencial", "2020-01-01 09:00", "2020-01-01 23:59", "3201506,3200102,"),
+      av(2, "Baixa Umidade", "Perigo Potencial", d3 + " 09:00", d3 + " 22:00", "3100203,3100302,")],
+    futuro: [av(3, "Tempestade", "Perigo", d3 + " 00:00", d3 + " 23:59", "3200102,3201506,3205309,"), av(3, "Tempestade", "Perigo", d3 + " 00:00", d3 + " 23:59", "3201506,")] };
   const resp = (corpo, tipo) => new Response(corpo, { status: 200, headers: { "content-type": tipo } });
   const original = window.fetch;
   window.__FORA = [];
@@ -41,6 +48,7 @@ FORA = r"""(() => {
     const url = String(u && u.url ? u.url : u);
     window.__FORA.push(url);
     if (/api\.open-meteo\.com/.test(url)) return Promise.resolve(resp(JSON.stringify(TEMPO), "application/json"));
+    if (/apiprevmet3\.inmet\.gov\.br\/avisos\/ativos/.test(url)) return Promise.resolve(resp(JSON.stringify(INMET), "application/json"));
     if (/economia\.awesomeapi\.com\.br\/json\/daily\//.test(url)) {
       // a AwesomeAPI manda do dia mais NOVO para o mais velho: aqui é igual, para o teste pegar a inversão errada
       const serie = Array.from({ length: 15 }, (_, i) => ({ bid: (5.48 - i * 0.02).toFixed(4) }));
@@ -80,6 +88,26 @@ def rodar(b, nome, w, h):
       and "hoje" in pg.inner_text(".clima-dia.clima-hoje").lower() and "Chuva" in pg.inner_text(".clima-cal"), pg.inner_text(".clima-cal")[:200])
   chk(T("tempo: link para a previsão completa"), pg.locator(".clima-link").count() == 1
       and pg.locator(".clima-link").get_attribute("target") == "_blank")
+  # ---------- avisos do INMET (pedido do Danilo em 29/11/2026)
+  chk(T("INMET: só o aviso de Colatina que ainda vale, uma vez só, com o nível ESCRITO"), pg.locator(".clima-aviso").count() == 1
+      and "perigo" in pg.inner_text(".clima-aviso b").lower() and "Tempestade" in pg.inner_text(".clima-aviso")
+      and "Chuvas Intensas" not in pg.inner_text(".clima") and "Baixa Umidade" not in pg.inner_text(".clima")
+      and pg.get_attribute(".clima-aviso", "target") == "_blank", pg.inner_text(".clima-rod"))
+  chk(T("INMET: o dia do aviso ganha a etiqueta AVISO escrita no calendário"), pg.locator(".clima-dia-aviso").count() == 1
+      and pg.locator(".clima-dia").nth(3).locator(".clima-dia-aviso").count() == 1, pg.locator(".clima-dia-aviso").count())
+  chk(T("fonte dos dados escrita: Open-Meteo (exigido pela licença) e INMET"), "Open-Meteo" in pg.inner_text(".clima-fonte") and "INMET" in pg.inner_text(".clima-fonte"))
+  pg.locator(".clima-dia").nth(1).click(); pg.wait_for_timeout(200)
+  chk(T("INMET: escolhendo um dia sem aviso, a faixa do aviso some"), pg.locator(".clima-aviso").count() == 0)
+  pg.locator(".clima-dia").nth(3).click(); pg.wait_for_timeout(200)
+  chk(T("INMET: escolhendo o dia do aviso, ele aparece"), pg.locator(".clima-aviso").count() == 1)
+  pg.locator(".clima-dia").nth(0).click(); pg.wait_for_timeout(200)
+  regra = pg.evaluate("""import('/js/avisosinmet.js').then(m => { const a = { ini: '2026-12-01T03:00:00.000Z', fim: '2026-12-02T12:00:00.000Z' };
+    return [m.nivelDoAviso('Grande Perigo').nome, m.nivelDoAviso('Perigo').nome, m.nivelDoAviso('Perigo Potencial').nome,
+      m.diasDoAviso(a).join(','), m.periodoDoAviso(a, new Date('2026-11-30T12:00:00-03:00'))]; })""")
+  chk(T("INMET: nível, dias cobertos e período escritos do jeito certo"), regra == ["Grande perigo", "Perigo", "Perigo potencial",
+      "2026-12-01,2026-12-02", "amanhã 00:00 até qua 02/12 09:00"], regra)
+  alt = pg.evaluate("document.querySelector('.j-clima').getBoundingClientRect().height")
+  chk(T("quadro do tempo na altura dos outros quadros (até 270 px, com o aviso)"), alt <= 270, alt)
 
   # ---------- fundo do quadro conforme o tempo, e o calendário clicável (pedido do Danilo em 28/11/2026)
   cena = lambda: pg.get_attribute(".clima", "data-cena") or ""
@@ -188,6 +216,20 @@ def rodar(b, nome, w, h):
 with sync_playwright() as p:
   b = p.chromium.launch()
   rodar(b, "pc", 1366, 768); rodar(b, "celular", 390, 844)
+  # versão 11 do painel: o quadro do tempo que estava em tela inteira vira meia tela ao lado do dólar
+  pg = b.new_context(viewport={"width": 1366, "height": 768}).new_page()
+  pg.add_init_script(path=os.path.join(RAIZ, "teste", "mock.js")); pg.add_init_script(FORA); pg.add_init_script(PREP)
+  pg.add_init_script("""(() => { const t = setInterval(() => { if (window.__DB) { clearInterval(t);
+    window.__DB.config.painel = [{k:'clima',tam:12},{k:'indicadores',tam:6},{k:'moedas',tam:6},{k:'atalhos',tam:12}];
+    Object.assign(window.__DB.config,{painelV5:true,painelV6:true,painelV7:true,painelV8:true,painelV9:true,painelV10:true}); } }, 1); })();""")
+  pg.goto(U + "#/painel"); pg.wait_for_timeout(2800)
+  cls = pg.evaluate("[...document.querySelectorAll('.grade-painel > section')].slice(0,3).map(x => x.className.split(' ').slice(1,3).join(' '))")
+  tops = pg.evaluate("['.j-clima','.j-moedas'].map(s => Math.round(document.querySelector(s).getBoundingClientRect().top))")
+  chk("[pc] painel v11: tempo em meia tela com o dólar ao lado, Indicadores na linha inteira", cls == ["t6 j-clima", "t6 j-moedas", "t12 j-indicadores"] and tops[0] == tops[1], [cls, tops])
+  pg.click("text=Personalizar"); pg.wait_for_timeout(500)
+  ops = pg.evaluate("[...document.querySelector('.j-clima select').options].map(o => o.textContent)")
+  chk("[pc] Personalizar: o quadro do tempo vai no máximo até meia tela", ops == ["¼", "⅓", "½"], ops)
+  pg.context.close()
   # quem pediu menos movimento vê a cena parada
   pg = b.new_context(viewport={"width": 1366, "height": 768}, reduced_motion="reduce").new_page()
   pg.add_init_script(path=os.path.join(RAIZ, "teste", "mock.js")); pg.add_init_script(FORA); pg.add_init_script(PREP)

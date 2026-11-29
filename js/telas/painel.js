@@ -8,6 +8,7 @@ import { STATUS, ABERTOS, ETAPAS, etapaOS, situacaoOS, pode } from "../regras.js
 import { LS_NOVA } from "./entrada.js";
 import { ClimaJanela, NoticiasJanela, MoedasJanela, EmailsJanela, AtalhosJanela } from "./casa.js";
 import { PreviaOS } from "./previaos.js";
+import { figuraDoCarro } from "../carfig.js";
 const temPainelLado = () => typeof matchMedia === "function" && matchMedia("(min-width: 1100px)").matches;
 import { ResultadoMes, FluxoCaixaMes, AnalisePeriodo, CategoriasGasto, SubcategoriasGasto, PecasPorFornecedor } from "./painelnum.js";
 import { estoqueBaixo } from "./produtos.js";
@@ -445,8 +446,10 @@ function GradeOS({ lista, ver, ir, soma, total, acoesDe, prox = {}, sel, onVer }
     <tfoot><tr><td colspan="9">${total} O.S.${total > lista.length ? " (mostrando " + lista.length + ")" : ""}</td>${ver ? html`<td class="num">${reais(soma)}</td><td></td><td></td>` : null}<td></td><td></td></tr></tfoot></table></div>`;
 }
 
-/** O.S. em cards (só no computador): uma cor por etapa (classe e-*), o mesmo botão de avançar etapa e o mesmo menu da lista */
+/** O.S. em cards (só no computador): card branco com a faixa da etapa na lateral e a FIGURA DO CARRO
+    (protótipo aprovado pelo Danilo em 29/11/2026), o mesmo botão de avançar etapa e o mesmo menu da lista */
 const COR_ETAPA = { orcamento: "orc", execucao: "exe", pagamento: "pag", fechada: "fec", recusado: "rec", cancelado: "can" };
+const esconderFigura = e => { const f = e.target.closest(".osc-carro"); if (f) f.hidden = true; };
 function CardsOS({ lista, ver, ir, acoesDe, prox = {}, sel, onVer, grade = false }) {
   const abrir = o => onVer ? onVer(o.id) : ir("/os/" + o.id);
   const hoje = hojeISO();
@@ -455,23 +458,27 @@ function CardsOS({ lista, ver, ir, acoesDe, prox = {}, sel, onVer, grade = false
     const atrasada = ["diagnostico", "aguardando", "execucao"].includes(o.status) && o.previsao_entrega && o.previsao_entrega < hoje;
     const aReceber = o.status === "entregue" && o.recebido !== undefined && !o.finalizada_em;
     const parcVencida = ver && prox[o.id] && prox[o.id].vencimento < hoje;
-    const ficha = [o.veiculo.ano, o.veiculo.cor, o.km_entrada ? Number(o.km_entrada).toLocaleString("pt-BR") + " km" : ""].filter(Boolean).join(", ");
+    const ficha = [o.veiculo.ano, o.veiculo.cor, o.km_entrada ? Number(o.km_entrada).toLocaleString("pt-BR") + " km" : ""].filter(Boolean).join(" · ");
     const quando = atrasada ? "previsão vencida" : parcVencida ? "recebimento vencido" : o.status === "entregue" && o.entregue_em ? "entregue em " + fmtData(o.entregue_em) : "há " + tempoDesde(o.criado_em);
+    const fig = figuraDoCarro(o.veiculo);
     return html`<article key=${o.id} class=${"os-card e-" + e + (sel === o.id ? " os-sel" : "")}>
       <button type="button" class="botao-limpo osc-corpo" onClick=${() => abrir(o)}>
-        <span class="osc-cab"><span class="osc-id"><small><b class="osc-num">${o._provisorio || numOS(o.numero)}</b> · aberta em ${fmtData(o.criado_em)}</small>
-          <strong>${[o.veiculo.marca, o.veiculo.modelo].filter(Boolean).join(" ") || "Veículo"}</strong>${ficha ? html`<span>${ficha}</span>` : null}</span>
+        <span class="osc-l1"><b class="osc-num">${o._provisorio || numOS(o.numero)}</b>
+          <span class="osc-data">${I.calendario}Aberta em ${fmtData(o.criado_em)}</span></span>
+        <span class="osc-veic">
+          ${fig ? html`<span class="osc-carro"><img src=${fig} alt="" loading="lazy" onError=${esconderFigura} /></span>` : null}
+          <span class="osc-mod"><strong>${[o.veiculo.marca, o.veiculo.modelo].filter(Boolean).join(" ") || "Veículo"}</strong>${ficha ? html`<span>${ficha}</span>` : null}</span>
           <${Placa} placa=${o.veiculo.placa} /></span>
-        <span class="osc-cli"><b>${o.cliente.nome}</b>${o.cliente.telefone ? html`<span>${fmtTel(o.cliente.telefone)}</span>` : null}</span>
-        ${o.reclamacao ? html`<span class="osc-recl">${o.reclamacao}</span>` : null}
+        <span class="osc-li osc-cli">${I.pessoas}<b>${o.cliente.nome}</b>${o.cliente.telefone ? html`<span>${fmtTel(o.cliente.telefone)}</span>` : null}</span>
+        ${o.reclamacao ? html`<span class="osc-li osc-recl">${I.chave}<span>${o.reclamacao}</span></span>` : null}
         ${o.mecanico_nome || o.box ? html`<span class="osc-meta">${[o.mecanico_nome ? "Mecânico: " + o.mecanico_nome : "", o.box ? "Box " + o.box : ""].filter(Boolean).join(", ")}</span>` : null}
-        <span class="osc-rodape"><span class="osc-etapa">${o._pendente ? "Aguardando número" : st.t}</span>
-          <span class="osc-valor"><small class=${atrasada || parcVencida ? "c-bad" : ""}>${quando}</small>
-          ${ver && Number(o.total) > 0 ? html`<b>${aReceber ? "falta " + reais(faltaReceber(o)) : reais(o.total)}</b>` : null}</span></span>
+        <span class="osc-pe"><span class="osc-sit"><span class="osc-etapa">${o._pendente ? "Aguardando número" : st.t}</span>
+          <small class=${"osc-tempo" + (atrasada || parcVencida ? " c-bad" : "")}>${quando}</small></span>
+          ${ver && Number(o.total) > 0 ? html`<b class="osc-valor">${aReceber ? "falta " + reais(faltaReceber(o)) : reais(o.total)}</b>` : null}</span>
       </button>
       ${acoesDe ? html`<div class="osc-acoes">${acoesDe(o)}</div>` : null}</article>`; };
   // 3 colunas por etapa, cada O.S. na sua (pedido do Danilo, 22/11/2026); o nome da etapa fica escrito no topo da coluna
-  const COLS = [["orcamento", "Orçamento"], ["execucao", "Em execução"], ["pagamento", "Aguardando pagamento"]];
+  const COLS = [["orcamento", "Orçamento", I.nota], ["execucao", "Em execução", I.chave], ["pagamento", "Aguardando pagamento", I.dinheiro]];
   const por = { orcamento: [], execucao: [], pagamento: [] }, resto = [];
   for (const o of lista) (por[etapaOS(o)] || resto).push(o);
   /* Filtro que traz SÓ O.S. fora das etapas em aberto (Finalizadas, Fechadas, Recusadas, Canceladas): em vez de uma coluna
@@ -479,9 +486,9 @@ function CardsOS({ lista, ver, ir, acoesDe, prox = {}, sel, onVer, grade = false
   if (grade) return html`<div class="os-grade4">${lista.map(carta)}</div>`;
   // até 4 colunas: a quarta aparece quando o filtro traz fechadas, recusadas ou canceladas
   return html`<div class=${"os-colunas" + (resto.length ? " c4" : "")}>
-    ${COLS.map(([k, t]) => html`<section key=${k} class=${"os-col ec-" + COR_ETAPA[k]}><h3>${t}<span>${por[k].length}</span></h3>
+    ${COLS.map(([k, t, ic]) => html`<section key=${k} class=${"os-col ec-" + COR_ETAPA[k]}><div class="col-cab">${ic}<h3>${t}</h3><span>${por[k].length}</span></div>
       <div class="os-col-lista">${por[k].length ? por[k].map(carta) : html`<p class="os-col-vazia">Nenhuma O.S. nesta etapa.</p>`}</div></section>`)}
-    ${resto.length ? html`<section class="os-col ec-fec"><h3>Fechadas, recusadas e canceladas<span>${resto.length}</span></h3>
+    ${resto.length ? html`<section class="os-col ec-fec"><div class="col-cab">${I.lista}<h3>Fechadas, recusadas e canceladas</h3><span>${resto.length}</span></div>
       <div class="os-col-lista">${resto.map(carta)}</div></section>` : null}
   </div>`;
 }

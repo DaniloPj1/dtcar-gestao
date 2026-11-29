@@ -6,6 +6,14 @@
    29/11/2026: pesquisar a geração certa e não mudar o modelo do ano). Sem window/document: o app do celular também usa. */
 
 export const PASTA_FIGURAS = "catalogo/veiculos/";
+/* No programa do Windows as telas abrem pelo esquema app:// e só os arquivos da lista do sw.js existem
+   localmente — as figuras ficam fora dela de propósito (pesariam na instalação). Lá, a figura é buscada
+   direto do site; sem internet o card fica só com os dados (o onError da tela esconde a moldura). */
+const SITE = "https://gestao.dtcarcentroautomotivo.com.br/";
+function pastaFiguras() {
+  try { if (typeof location !== "undefined" && location.protocol && !/^https?:$/.test(location.protocol)) return SITE + PASTA_FIGURAS; } catch (e) { }
+  return PASTA_FIGURAS;
+}
 
 /* Uma entrada por arquivo. "chaves" são as palavras que precisam aparecer em marca + modelo do veículo;
    entre as entradas que casam, vence a de MAIS palavras (HILUX CS ganha de HILUX quando o modelo diz CS).
@@ -99,5 +107,5 @@ export function figuraDoCarro(v) {
   const cor = corChave(v.cor);
   const porCor = c => casam.find(f => f.cor === c);
   const f = (cor && porCor(cor)) || porCor("branco") || porCor("prata") || casam[0];
-  return f ? PASTA_FIGURAS + f.arq : "";
+  return f ? pastaFiguras() + f.arq : "";
 }

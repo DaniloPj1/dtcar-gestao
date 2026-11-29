@@ -63,5 +63,11 @@ for (const fig of FIGURAS) if (!noDisco.has(fig.arq)) { erro++; console.log("ERR
 for (const arq of noDisco) if (!FIGURAS.some(x => x.arq === arq)) { erro++; console.log("ERRO arquivo sem entrada na lista:", arq); }
 confere("lista e pasta conferidas", true, true);
 
+// --- programa do Windows (esquema app://): a figura vem do site, porque ela não existe nos arquivos locais
+globalThis.location = { protocol: "app:" };
+confere("programa do Windows busca do site", figuraDoCarro({ marca: "Fiat", modelo: "UNO MILLE FIRE FLEX", ano: "2006", cor: "Branca" }),
+  "https://gestao.dtcarcentroautomotivo.com.br/catalogo/veiculos/fiat-uno-mille-branco.jpg");
+delete globalThis.location;
+
 console.log(erro ? `FALHOU: ${erro} erro(s), ${ok} ok` : `OK: ${ok} conferências`);
 process.exit(erro ? 1 : 0);

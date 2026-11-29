@@ -77,7 +77,7 @@ def rodar(b, nome, w, h):
       and ":" in pg.inner_text(".clima-relogio b") and "de" in pg.inner_text(".clima-relogio span"), pg.inner_text(".clima-relogio"))
   chk(T("tempo: mini calendário da semana com 7 dias, o de hoje marcado e o nome do tempo escrito"),
       pg.locator(".clima-cal .clima-dia").count() == 7 and pg.locator(".clima-dia.clima-hoje").count() == 1
-      and "Hoje" in pg.inner_text(".clima-dia.clima-hoje") and "Chuva" in pg.inner_text(".clima-cal"), pg.inner_text(".clima-cal")[:200])
+      and "hoje" in pg.inner_text(".clima-dia.clima-hoje").lower() and "Chuva" in pg.inner_text(".clima-cal"), pg.inner_text(".clima-cal")[:200])
   chk(T("tempo: link para a previsão completa"), pg.locator(".clima-link").count() == 1
       and pg.locator(".clima-link").get_attribute("target") == "_blank")
 
@@ -95,7 +95,7 @@ def rodar(b, nome, w, h):
   pg.locator(".clima-dia").nth(3).click(); pg.wait_for_timeout(300)
   chk(T("cena: tocar num dia de chuva põe chuva no fundo e mostra a previsão dele"), cena() == "chuva" and pg.get_attribute(".clima-tela", "data-cena") == "chuva"
       and "Chuva" in pg.inner_text(".clima-ag strong") and "Previsão de" in pg.inner_text(".clima-ag") and "27" in pg.inner_text(".clima-t")
-      and "Chuva 80%" in pg.inner_text(".clima-relogio small") and pg.get_attribute(".clima-dia:nth-child(4)", "aria-pressed") == "true", [cena(), pg.inner_text(".clima-ag")])
+      and "Chuva 80%" in pg.inner_text(".clima-mm") and pg.get_attribute(".clima-dia:nth-child(4)", "aria-pressed") == "true", [cena(), pg.inner_text(".clima-ag")])
   chk(T("cena: com um dia escolhido o cabeçalho não fica espremido (uma palavra por linha)"),
       pg.evaluate("document.querySelector('.clima-ag span').getBoundingClientRect().height") < 40, pg.evaluate("document.querySelector('.clima-ag span').getBoundingClientRect().height"))
   pg.locator(".clima-dia").nth(4).click(); pg.wait_for_timeout(300)
@@ -106,7 +106,7 @@ def rodar(b, nome, w, h):
   pg.locator(".clima-dia").nth(2).click(); pg.wait_for_timeout(300)
   chk(T("cena: nublado no fundo"), cena() == "nublado" and pg.get_attribute(".clima-tela", "data-cena") == "nublado", cena())
   pg.locator(".clima-dia").nth(2).click(); pg.wait_for_timeout(300)
-  chk(T("cena: tocar de novo no dia escolhido volta para o tempo de agora"), cena().startswith("parcial") and "Colatina · ES" in pg.inner_text(".clima-ag"), cena())
+  chk(T("cena: tocar de novo no dia escolhido volta para o tempo de agora"), cena().startswith("parcial") and "Colatina · ES" in pg.inner_text(".clima-cidade") and "Previsão de" not in pg.inner_text(".clima-ag"), cena())
   pg.locator(".clima-dia").nth(4).click(); pg.locator(".clima-dia").nth(0).click(); pg.wait_for_timeout(300)
   chk(T("cena: o botão Hoje também volta para agora"), cena().startswith("parcial"), cena())
   noite = pg.evaluate("""import('/js/telas/casa.js').then(m => [

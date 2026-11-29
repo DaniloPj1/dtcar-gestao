@@ -41,26 +41,53 @@ export function tempoTexto(c) {
 const DIAS = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
 const DIAS_LONGOS = ["Domingo", "Segunda-feira", "Terça-feira", "Quarta-feira", "Quinta-feira", "Sexta-feira", "Sábado"];
 
-/** Desenho do tempo no estilo dos celulares: sol, sol com nuvem, nuvem, chuva ou tempestade. */
-export function IconeTempo({ cod, tam = 92, noite = false }) {
-  const sol = html`<g><circle cx="32" cy="32" r="14" fill="#ffd977"></circle>
-    <g stroke="#ffd977" stroke-width="3" stroke-linecap="round"><path d="M32 8v6"/><path d="M32 50v6"/><path d="M8 32h6"/><path d="M50 32h6"/><path d="M15 15l4 4"/><path d="M45 45l4 4"/><path d="M49 15l-4 4"/><path d="M19 45l-4 4"/></g></g>`;
-  const solNuvem = html`<g><circle cx="24" cy="23" r="11" fill="#ffd977"></circle>
-    <g stroke="#ffd977" stroke-width="2.6" stroke-linecap="round"><path d="M24 5v4"/><path d="M6 23h4"/><path d="M11 10l3 3"/><path d="M37 10l-3 3"/></g>
-    <path d="M44 51H23a9.5 9.5 0 0 1-.8-19A13 13 0 0 1 46 35.6 8 8 0 0 1 44 51Z" fill="#e8eef6"></path></g>`;
-  const nuvem = html`<path d="M44 46H22a10 10 0 0 1 0-20 14 14 0 0 1 26 2 8 8 0 0 1-4 18Z" fill="#dbe4ee"></path>`;
-  const chuva = html`<g><path d="M44 42H22a10 10 0 0 1 0-20 14 14 0 0 1 26 2 8 8 0 0 1-4 18Z" fill="#cdd9e6"></path>
-    <g stroke="#8ec5ff" stroke-width="3.4" stroke-linecap="round"><path d="M24 48l-2 8"/><path d="M34 48l-2 8"/><path d="M44 48l-2 8"/></g></g>`;
-  const raio = html`<g><path d="M44 40H22a10 10 0 0 1 0-20 14 14 0 0 1 26 2 8 8 0 0 1-4 18Z" fill="#b9c6d6"></path>
-    <path d="M32 44l-7 11h6l-3 9 10-13h-6l4-7z" fill="#ffd977"></path></g>`;
-  // à noite, céu limpo vira lua e "quase limpo" vira lua com nuvem
-  const lua = html`<path d="M40 10a22 22 0 1 0 14 38A18 18 0 0 1 40 10Z" fill="#f3e7b8"></path>`;
-  const luaNuvem = html`<g><path d="M30 6a17 17 0 1 0 11 29A14 14 0 0 1 30 6Z" fill="#f3e7b8"></path>
-    <path d="M46 53H25a9.5 9.5 0 0 1-.8-19A13 13 0 0 1 48 37.6 8 8 0 0 1 46 53Z" fill="#dde5ee"></path></g>`;
-  const d = cod >= 95 ? raio : (cod >= 61 && cod <= 82) || (cod >= 51 && cod <= 57) ? chuva : cod === 3 || cod === 45 || cod === 48 ? nuvem
-    : cod === 0 ? (noite ? lua : sol) : (noite ? luaNuvem : solNuvem);
-  return html`<svg class="clima-ic" width=${tam} height=${tam} viewBox="0 0 64 64" aria-hidden="true">${d}</svg>`;
+/** Desenho do tempo no estilo dos "gadgets" de celular que o Danilo mandou em 29/11/2026: sol com brilho e volume, nuvem
+    macia com sombra embaixo, gota de chuva e raio com brilho, lua — em vez do desenho chapado. É SVG com degradê (o mesmo
+    desenho em qualquer tamanho, nítido no 4K e leve). Os ids dos degradês são fixos e iguais em todo desenho: o navegador
+    usa a primeira definição, e todas são idênticas. Desenho de enfeite: o nome do tempo continua sempre escrito ao lado. */
+const DEFS_TEMPO = html`<defs>
+  <radialGradient id="dtw-sol" cx="38%" cy="34%" r="70%"><stop offset="0" stop-color="#fffbe6"/><stop offset=".3" stop-color="#ffe98a"/><stop offset=".72" stop-color="#ffc21a"/><stop offset="1" stop-color="#f29100"/></radialGradient>
+  <radialGradient id="dtw-halo"><stop offset="0" stop-color="#fff2b3" stop-opacity=".9"/><stop offset=".45" stop-color="#ffd54a" stop-opacity=".35"/><stop offset="1" stop-color="#ffd54a" stop-opacity="0"/></radialGradient>
+  <linearGradient id="dtw-nuvem" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset=".55" stop-color="#eef3f8"/><stop offset="1" stop-color="#b4c3d4"/></linearGradient>
+  <linearGradient id="dtw-nuvem-cinza" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e9eef3"/><stop offset=".55" stop-color="#bcc8d4"/><stop offset="1" stop-color="#7f8fa1"/></linearGradient>
+  <linearGradient id="dtw-nuvem-escura" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#c3ccd6"/><stop offset=".5" stop-color="#7d8a99"/><stop offset="1" stop-color="#46525f"/></linearGradient>
+  <linearGradient id="dtw-gota" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#8fc3ff"/></linearGradient>
+  <linearGradient id="dtw-raio" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fffde7"/><stop offset=".5" stop-color="#ffe14d"/><stop offset="1" stop-color="#ffb300"/></linearGradient>
+  <radialGradient id="dtw-lua" cx="35%" cy="35%" r="75%"><stop offset="0" stop-color="#fffdf2"/><stop offset=".6" stop-color="#f3e6b4"/><stop offset="1" stop-color="#d8c27e"/></radialGradient>
+  <filter id="dtw-sombra" x="-30%" y="-30%" width="160%" height="170%"><feDropShadow dx="0" dy="3" stdDeviation="2.6" flood-color="#0b1a2c" flood-opacity=".35"/></filter>
+  <filter id="dtw-brilho" x="-60%" y="-60%" width="220%" height="220%"><feGaussianBlur stdDeviation="2.2" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+</defs>`;
+/** nuvem fofa: bolhas unidas, pintadas com o degradê de cima para baixo (claro em cima, sombra na barriga) */
+function Nuvem({ x = 50, y = 58, e = 1, tom = "dtw-nuvem" }) {
+  const b = [[-20, 6, 13], [-5, -6, 18], [13, -1, 15], [25, 8, 10], [-27, 12, 8]];
+  return html`<g transform=${`translate(${x} ${y}) scale(${e})`} filter="url(#dtw-sombra)">
+    <g fill=${`url(#${tom})`}>${b.map(([cx, cy, r], i) => html`<circle key=${i} cx=${cx} cy=${cy} r=${r}></circle>`)}
+      <rect x="-34" y="6" width="68" height="15" rx="7.5"></rect></g>
+    <ellipse cx="-6" cy="-12" rx="10" ry="6" fill="#fff" opacity=".55"></ellipse></g>`;
 }
+const Sol = ({ x = 50, y = 50, r = 22 }) => html`<g><circle cx=${x} cy=${y} r=${r * 2.05} fill="url(#dtw-halo)"></circle>
+  <circle cx=${x} cy=${y} r=${r} fill="url(#dtw-sol)"></circle>
+  <ellipse cx=${x - r * .35} cy=${y - r * .42} rx=${r * .38} ry=${r * .24} fill="#fff" opacity=".55"></ellipse></g>`;
+const Lua = ({ x = 50, y = 46, r = 22 }) => html`<g filter="url(#dtw-sombra)"><path d=${`M${x + r * .35} ${y - r} a${r} ${r} 0 1 0 ${r * .7} ${r * 1.82} a${r * .82} ${r * .82} 0 1 1 ${-r * .7} ${-r * 1.82}Z`} fill="url(#dtw-lua)"></path></g>`;
+const Gotas = ({ n = 3, y = 82, curta = false }) => html`<g>${Array.from({ length: n }, (_, i) => { const x = 34 + i * (36 / Math.max(1, n - 1));
+  return html`<path key=${i} transform=${`translate(${x} ${y + (i % 2) * 5}) rotate(18) scale(${curta ? .7 : 1})`} d="M0 -7 C3 -1.5 4.2 1.8 0 6.5 C-4.2 1.8 -3 -1.5 0 -7Z" fill="url(#dtw-gota)" opacity=".95"></path>`; })}</g>`;
+const Raio = () => html`<path filter="url(#dtw-brilho)" d="M52 62 L40 82 H49 L44 98 L62 74 H52 L58 62Z" fill="url(#dtw-raio)" stroke="#fff6c2" stroke-width=".6"></path>`;
+const Nevoa = () => html`<g stroke="#eef3f8" stroke-linecap="round" opacity=".85">${[78, 86, 94].map((y, i) => html`<line key=${y} x1=${20 + i * 4} x2=${80 - i * 6} y1=${y} y2=${y} stroke-width="4"></line>`)}</g>`;
+
+export function IconeTempo({ cod, tam = 92, noite = false }) {
+  const cena = cenaDoTempo(cod);
+  const d = cena === "sol" ? (noite ? html`<${Lua} x=${50} y=${48} r=${26} />` : html`<${Sol} x=${50} y=${50} r=${25} />`)
+    : cena === "parcial" ? html`${noite ? html`<${Lua} x=${38} y=${36} r=${18} />` : html`<${Sol} x=${38} y=${38} r=${19} />`}<${Nuvem} x=${56} y=${62} e=${.95} />`
+    : cena === "nublado" ? html`<${Nuvem} x=${40} y=${44} e=${.72} tom="dtw-nuvem-cinza" /><${Nuvem} x=${54} y=${60} e=${1} />`
+    : cena === "neblina" ? html`<${Nuvem} x=${50} y=${50} e=${.95} /><${Nevoa} />`
+    : cena === "garoa" ? html`<${Nuvem} x=${50} y=${50} e=${1} /><${Gotas} n=${3} y=${82} curta=${true} />`
+    : cena === "chuva" ? html`<${Nuvem} x=${50} y=${48} e=${1} tom="dtw-nuvem-cinza" /><${Gotas} n=${4} y=${82} />`
+    : html`<${Nuvem} x=${50} y=${46} e=${1.02} tom="dtw-nuvem-escura" /><${Raio} /><${Gotas} n=${2} y=${84} />`;
+  return html`<svg class="clima-ic" width=${tam} height=${tam} viewBox="0 0 100 104" aria-hidden="true">${DEFS_TEMPO}${d}</svg>`;
+}
+
+/** Alfinete de lugar, ao lado do nome da cidade */
+const Alfinete = () => html`<svg width="15" height="15" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a7 7 0 0 0-7 7c0 5.2 7 13 7 13s7-7.8 7-13a7 7 0 0 0-7-7Zm0 9.6A2.6 2.6 0 1 1 12 6.4a2.6 2.6 0 0 1 0 5.2Z" fill="currentColor"></path></svg>`;
 
 /** Cena de fundo do quadro do tempo (pedido do Danilo em 28/11/2026: "se estiver sol, coloque a expressão atrás como se
     estivesse sol, se for chuva coloque chuva"). Devolve o nome da cena pelo código da OMM. */
@@ -81,15 +108,28 @@ export function eNoite(agora, nasce, poe) {
   const h = agora.getHours(); return h < 6 || h >= 18;
 }
 
+/* Fotos do céu por tempo (Unsplash, licença Unsplash: uso livre, sem atribuição obrigatória; baixadas em 29/11/2026 e
+   guardadas no próprio site em icons/clima, 20 a 80 KB cada). Fora da lista do sw.js de propósito: sem internet o quadro
+   mostra só a cor do céu, sem ocupar o espaço do programa no computador.
+   sol 1664983208786 · parcial 1597571063304 · nublado 1532178910 · neblina 1502058665739 · garoa 1614959909713 ·
+   chuva 1776260701301 · tempestade 1594760467013 · noite 1615926978230 · noite com nuvem/chuva 1581886573745 */
+export function fotoDoCeu(cena, noite) {
+  if (noite) return cena === "sol" || cena === "parcial" ? "noite" : cena === "tempestade" ? "tempestade" : "noite-nublado";
+  return cena;
+}
+
 /** O desenho de fundo (js/climacena.js): céu, sol com raios e reflexo, lua e estrelas, nuvens andando, névoa, garoa,
     chuva com respingos ou tempestade com relâmpago. Fica atrás dos desenhos e do texto; só enfeite (aria-hidden). */
 function CenaTempo({ cena, noite }) {
   const ref = useRef(null);
   useEffect(() => { const c = ref.current; if (!c) return undefined;
     const parado = !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
-    try { return animarCena(c, { cena, noite, parado }); } catch (e) { return undefined; }   // sem canvas: fica o céu do quadro
+    try { return animarCena(c, { cena, noite, parado, foto: true }); } catch (e) { return undefined; }   // sem canvas: fica a foto
   }, [cena, noite]);
+  // a FOTO do céu (icons/clima/*.webp, fotos do Unsplash, licença livre) fica atrás; a camada escura da esquerda segura a leitura do texto
   return html`<div class=${"clima-cena cena-" + cena + (noite ? " cena-noite" : "")} aria-hidden="true">
+    <div class="clima-foto" style=${{ backgroundImage: `url(icons/clima/${fotoDoCeu(cena, noite)}.webp)` }}></div>
+    <div class="clima-veu"></div>
     <canvas ref=${ref} class="clima-tela" data-cena=${cena + (noite ? "-noite" : "")}></canvas></div>`;
 }
 
@@ -127,23 +167,23 @@ export function ClimaJanela() {
   return html`<div class=${"clima ceu-" + cena + (noite ? " ceu-noite" : "")} data-cena=${cena + (noite ? "-noite" : "")}>
     <${CenaTempo} key=${cena + (noite ? "-n" : "")} cena=${cena} noite=${noite} />
     <div class="clima-ln">
-      <${IconeTempo} cod=${cod} noite=${noite} />
-      ${dia
-        ? html`<div class="clima-ag"><div class="clima-t">${dia.max}<sup>°C</sup></div>
-            <strong>${tempoTexto(dia.cod)}</strong><span>Previsão de ${nomeDia(dia)}</span></div>`
-        : html`<div class="clima-ag"><div class="clima-t">${d.agora}<sup>°C</sup></div>
-            <strong>${tempoTexto(d.cod)}${noite ? " · noite" : ""}</strong><span>Colatina · ES</span></div>`}
-      <div class="clima-relogio"><b>${hhmm}</b><span>${dataLonga}</span>
-        <small>Máxima ${ref.max}° · Mínima ${ref.min}° · Chuva ${ref.chuva}%</small></div>
+      <div class="clima-esq">
+        <div class="clima-cidade"><${Alfinete} />Colatina · ES</div>
+        <div class="clima-relogio"><b>${hhmm}</b><span>${dataLonga}</span></div>
+        <div class="clima-ag"><div class="clima-t">${dia ? dia.max : d.agora}<sup>°C</sup></div>
+          <strong>${tempoTexto(cod)}${noite ? " · noite" : ""}</strong>
+          ${dia ? html`<span>Previsão de ${nomeDia(dia)}</span>` : null}</div>
+        <small class="clima-mm">Máxima ${ref.max}° · Mínima ${ref.min}° · Chuva ${ref.chuva}%</small>
+      </div>
+      <div class="clima-icone"><${IconeTempo} cod=${cod} noite=${noite} tam=${180} /></div>
     </div>
     <div class="clima-cal" role="group" aria-label="Previsão da semana: toque num dia para ver o tempo dele">${d.dias.map((x, n) => { const dt = new Date(x.t + "T12:00:00");
-      return html`<button type="button" key=${x.t} class=${"clima-dia" + (n === 0 ? " clima-hoje" : "") + (n === sel ? " clima-sel" : "")}
+      return html`<button type="button" key=${x.t} class=${"clima-dia" + (n === 0 ? " clima-hoje" : "") + (n === sel && sel ? " clima-sel" : "")}
         aria-pressed=${n === sel} title=${n === 0 ? "Voltar para o tempo de agora" : "Ver o tempo de " + nomeDia(x)}
         onClick=${() => setSel(n === sel ? 0 : n)}>
-        <span class="clima-dia-nome">${n === 0 ? "Hoje" : DIAS[dt.getDay()]}</span>
-        <span class="clima-dia-num">${dt.getDate()}</span>
-        <${IconeTempo} cod=${x.cod} tam=${30} />
-        <b>${x.max}°</b><span class="clima-dia-min">${x.min}°</span>
+        <span class="clima-dia-nome">${n === 0 ? "Hoje" : DIAS[dt.getDay()]} <span class="clima-dia-num">${dt.getDate()}</span></span>
+        <${IconeTempo} cod=${x.cod} tam=${46} />
+        <span class="clima-dia-t"><b>${x.max}°</b><span class="clima-dia-min">/${x.min}°</span></span>
         <small>${tempoTexto(x.cod)}${x.chuva >= 30 ? " · " + x.chuva + "%" : ""}</small></button>`; })}</div>
     <a class="clima-link" href=${"https://www.google.com/search?q=previs%C3%A3o+do+tempo+Colatina+ES"} target="_blank" rel="noopener noreferrer">Ver a previsão completa de Colatina</a>
   </div>`;

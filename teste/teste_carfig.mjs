@@ -1,0 +1,57 @@
+// Figura do carro nos cards de O.S. (js/carfig.js): casamento por modelo, ano e cor.
+// Roda sem navegador: node teste/teste_carfig.mjs
+import { figuraDoCarro, corChave, anoModelo, FIGURAS, PASTA_FIGURAS } from "../js/carfig.js";
+import { readdirSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { dirname, join } from "node:path";
+
+let ok = 0, erro = 0;
+const confere = (nome, obtido, esperado) => {
+  if (obtido === esperado) { ok++; return; }
+  erro++; console.log(`ERRO ${nome}: esperado "${esperado}", veio "${obtido}"`);
+};
+const f = v => figuraDoCarro(v).replace(PASTA_FIGURAS, "");
+
+// --- cor: nome do cadastro vira a chave da figura
+confere("cor Branca", corChave("Branca"), "branco");
+confere("cor GRAFITE", corChave("GRAFITE"), "cinza");
+confere("cor Prata", corChave("Prata"), "prata");
+confere("cor vazia", corChave(""), "");
+
+// --- ano-modelo: vale o segundo ano de "fab/modelo"
+confere("ano 2005/2006", anoModelo("2005/2006"), 2006);
+confere("ano 2015", anoModelo("2015"), 2015);
+confere("ano vazio", anoModelo(""), 0);
+
+// --- os carros do pátio (dados reais das O.S. de 29/11/2026)
+confere("Uno Mille 2006 branca", f({ marca: "Fiat", modelo: "UNO MILLE FIRE FLEX", ano: "2005/2006", cor: "Branca" }), "fiat-uno-mille-branco.jpg");
+confere("Hilux 2015 branca", f({ marca: "Toyota", modelo: "HILUX", ano: "2015", cor: "Branca" }), "toyota-hilux-2013-branco.jpg");
+confere("Hilux CS4X4 2015 branca", f({ marca: "Toyota", modelo: "HILUX CS4X4", ano: "2015", cor: "Branca" }), "toyota-hilux-2013-branco.jpg");
+confere("Hilux 2014 prata", f({ marca: "Toyota", modelo: "HILUX CD4X4 SRV", ano: "2013/2014", cor: "Prata" }), "toyota-hilux-2013-prata.jpg");
+
+// --- a figura segue a GERAÇÃO do ano cadastrado; fora da faixa, melhor nenhuma que a errada
+confere("S10 2015 → frente 2012-2016", f({ marca: "Chevrolet", modelo: "S10 LT", ano: "2014/2015", cor: "Branca" }), "chevrolet-s10-2013-branco.jpg");
+confere("S10 2018 → frente 2017-2020", f({ marca: "Chevrolet", modelo: "S10 LS", ano: "2018", cor: "Prata" }), "chevrolet-s10-2017-prata.jpg");
+confere("S10 2023: geração sem figura ainda", f({ marca: "Chevrolet", modelo: "S10 LS DD4", ano: "2022/2023", cor: "Branca" }), "");
+confere("Hilux 2020: geração sem figura ainda", f({ marca: "Toyota", modelo: "HILUX SRX", ano: "2020", cor: "Branca" }), "");
+confere("Uno novo 2012 não ganha figura do Mille", f({ marca: "Fiat", modelo: "UNO VIVACE", ano: "2012", cor: "Branca" }), "");
+
+// --- cor: exata primeiro; sem a exata, branco; grafite conta como cinza
+confere("Fox 2012 preto", f({ marca: "Volkswagen", modelo: "FOX 1.0 GII", ano: "2012", cor: "Preta" }), "volkswagen-fox-2011-preto.jpg");
+confere("Fox 2012 grafite → cinza", f({ marca: "Volkswagen", modelo: "FOX 1.0 GII", ano: "2012", cor: "Grafite" }), "volkswagen-fox-2011-cinza.jpg");
+confere("Cruze 2014 vermelho → branco (cor sem figura)", f({ marca: "Chevrolet", modelo: "CRUZE LT NB", ano: "2014", cor: "Vermelha" }), "chevrolet-cruze-2012-branco.jpg");
+
+// --- quem não está no catálogo fica sem figura (sem silhueta: decisão do Danilo)
+confere("Amarok 2012 (ainda sem figura da geração)", f({ marca: "Volkswagen", modelo: "AMAROK CD 4X4 TREND", ano: "2011/2012", cor: "Cinza" }), "");
+confere("CrossFox não ganha figura do Fox", f({ marca: "Volkswagen", modelo: "CROSSFOX", ano: "2012", cor: "Laranja" }), "");
+confere("sem veículo", figuraDoCarro(null), "");
+
+// --- todo arquivo da lista existe na pasta, e nada órfão
+const pasta = join(dirname(fileURLToPath(import.meta.url)), "..", "catalogo", "veiculos");
+const noDisco = new Set(readdirSync(pasta));
+for (const fig of FIGURAS) if (!noDisco.has(fig.arq)) { erro++; console.log("ERRO arquivo da lista não existe:", fig.arq); }
+for (const arq of noDisco) if (!FIGURAS.some(x => x.arq === arq)) { erro++; console.log("ERRO arquivo sem entrada na lista:", arq); }
+confere("lista e pasta conferidas", true, true);
+
+console.log(erro ? `FALHOU: ${erro} erro(s), ${ok} ok` : `OK: ${ok} conferências`);
+process.exit(erro ? 1 : 0);

@@ -1410,51 +1410,65 @@ button.kpi{text-align:left;font:inherit;color:inherit;cursor:pointer}
 @media (max-width:900px){.os-grade4{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}}
 @media (max-width:640px){.os-grade4{grid-template-columns:minmax(0,1fr)}}
 .os-ver-mais{justify-content:center;margin-top:12px}
-.os-col{--colc:var(--muted);background:var(--surface-2);border:1px solid var(--line);border-top:3px solid var(--colc);border-radius:var(--r);padding:12px;min-width:0}
-.os-col.ec-orc{--colc:#b47708}
+.os-col{--colc:var(--muted);--colsoft:var(--surface-2);min-width:0}
+.os-col.ec-orc{--colc:#b47708;--colsoft:var(--warn-soft)}
 @media (prefers-color-scheme: dark){:root:not([data-tema="claro"]) .os-col.ec-orc{--colc:#f1aa45}}
-:root[data-tema="escuro"] .os-col.ec-orc{--colc:#f1aa45}.os-col.ec-exe{--colc:var(--brand)}.os-col.ec-pag{--colc:var(--ok)}
-.os-col>h3{display:flex;align-items:center;gap:9px;margin:2px 4px 12px;font-size:14px;letter-spacing:.01em;color:var(--colc)}
-.os-col>h3 span{margin-left:auto;font-size:12.5px;font-weight:700;color:inherit;background:var(--surface);border:1px solid var(--line);border-radius:99px;padding:1px 9px;font-variant-numeric:tabular-nums}
+:root[data-tema="escuro"] .os-col.ec-orc{--colc:#f1aa45}
+.os-col.ec-exe{--colc:var(--brand);--colsoft:var(--brand-soft)}.os-col.ec-pag{--colc:var(--ok);--colsoft:var(--ok-soft)}
+/* cabeçalho da coluna: faixa suave na cor da etapa, com o nome SEMPRE escrito e a contagem */
+.col-cab{display:flex;align-items:center;gap:10px;background:var(--colsoft);border:1px solid color-mix(in srgb, var(--colc) 22%, var(--line));border-radius:var(--r);padding:10px 14px;margin-bottom:10px}
+.col-cab svg{flex:none;width:19px;height:19px;color:var(--colc)}
+.col-cab h3{font-size:19px;color:var(--colc)}
+.col-cab>span{margin-left:auto;font:700 13px var(--f-body);color:var(--colc);background:var(--surface);border:1px solid color-mix(in srgb, var(--colc) 30%, var(--line));border-radius:99px;padding:2px 11px;font-variant-numeric:tabular-nums}
 .os-col-lista{display:flex;flex-direction:column;gap:12px}
-.os-col .os-card{box-shadow:none}
 .os-col-vazia{margin:4px;font-size:13px;color:var(--muted)}
 .os-col-tit{margin:18px 2px 10px;font-size:14px;color:var(--muted)}
-.os-card{--etapa:var(--muted);--etapa-soft:var(--surface-2);--on-etapa:#fff;display:flex;flex-direction:column;min-width:0;background:var(--surface);border:1px solid var(--line);border-radius:var(--r);overflow:hidden;box-shadow:0 1px 2px rgba(14,21,32,.05);transition:border-color .15s ease,box-shadow .15s ease}
-.os-card:hover{border-color:var(--etapa);box-shadow:0 4px 14px rgba(14,21,32,.10)}
+/* cartão do protótipo aprovado em 29/11/2026: branco, limpo, faixa da etapa na lateral esquerda e a figura do carro */
+.os-card{--etapa:var(--muted);--etapa-soft:var(--surface-2);position:relative;display:flex;flex-direction:column;min-width:0;background:var(--surface);border:1px solid var(--line);border-left:4px solid var(--etapa);border-radius:var(--r);box-shadow:var(--shadow)}
+.os-card:hover{background:color-mix(in srgb, var(--etapa) 3%, var(--surface))}
 .os-card.e-orc,.os-card.e-prov{--etapa:#b47708;--etapa-soft:var(--warn-soft)}
 @media (prefers-color-scheme: dark){:root:not([data-tema="claro"]) .os-card.e-orc,:root:not([data-tema="claro"]) .os-card.e-prov{--etapa:#f1aa45}}
 :root[data-tema="escuro"] .os-card.e-orc,:root[data-tema="escuro"] .os-card.e-prov{--etapa:#f1aa45}
 .os-card.e-exe{--etapa:var(--brand);--etapa-soft:var(--brand-soft)}
 .os-card.e-pag{--etapa:var(--ok);--etapa-soft:var(--ok-soft)}
 .os-card.e-rec{--etapa:var(--bad);--etapa-soft:var(--bad-soft)}
-@media (prefers-color-scheme: dark){:root:not([data-tema="claro"]) .os-card{--on-etapa:#0a0e14}}
-:root[data-tema="escuro"] .os-card{--on-etapa:#0a0e14}
-.osc-corpo{flex:1;display:flex;flex-direction:column;gap:8px;min-width:0;padding:0 0 10px;text-align:left;color:inherit}
-.osc-cab{display:flex;align-items:flex-start;gap:12px;padding:14px 14px 10px;background:color-mix(in srgb, var(--etapa) 9%, var(--surface));border-bottom:1px solid color-mix(in srgb, var(--etapa) 18%, var(--line))}
-.osc-id{flex:1;min-width:0;display:flex;flex-direction:column}
-.osc-id small{display:flex;align-items:baseline;gap:6px;font-size:12.5px;color:var(--muted);font-variant-numeric:tabular-nums}
-.osc-num{font-family:var(--f-display);font-size:16.5px;font-weight:700;color:var(--brand-strong);letter-spacing:.02em}
-.osc-id strong{font-family:var(--f-display);font-size:22px;font-weight:700;line-height:1.12;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-
-.osc-id span{font-size:13.5px;color:var(--muted);font-variant-numeric:tabular-nums}
-.osc-cli,.osc-recl,.osc-meta{padding:0 14px;font-size:14px}
-.osc-cli{display:flex;justify-content:space-between;gap:8px;min-width:0}
-.osc-cli b{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.osc-cli span{flex:none;color:var(--muted);font-variant-numeric:tabular-nums}
-.osc-recl{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.os-card.os-sel{outline:2px solid var(--brand);outline-offset:1px}
+.osc-corpo{flex:1;display:flex;flex-direction:column;gap:9px;min-width:0;padding:12px 14px;text-align:left;color:inherit}
+/* linha 1: nº da O.S. e a data de abertura */
+.osc-l1{display:flex;align-items:center;gap:8px;min-width:0}
+.osc-num{font-family:var(--f-display);font-size:19px;font-weight:700;color:var(--brand-strong);letter-spacing:.02em;white-space:nowrap}
+.osc-data{display:inline-flex;align-items:center;gap:5px;font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.osc-data svg{flex:none;width:14px;height:14px}
+/* linha 2: a figura do carro, o modelo com ano e cor, e a placa */
+.osc-veic{display:flex;align-items:center;gap:12px;min-width:0}
+.osc-carro{flex:none;width:112px;display:flex;align-items:center;justify-content:center}
+.osc-carro img{max-width:112px;max-height:64px;object-fit:contain}
+.osc-mod{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}
+.osc-mod strong{font-size:15.5px;font-weight:700;line-height:1.22;overflow-wrap:anywhere}
+.osc-mod span{font-size:13.5px;color:var(--muted);font-variant-numeric:tabular-nums}
+.osc-veic .placa{align-self:center;background:#fff}
+/* linhas com ícone: cliente e serviço */
+.osc-li{display:flex;align-items:flex-start;gap:8px;font-size:14px;min-width:0}
+.osc-li svg{flex:none;width:15px;height:15px;color:var(--muted);margin-top:2.5px}
+.osc-cli b{font-weight:600;overflow-wrap:anywhere}
+.osc-cli span{flex:none;margin-left:auto;color:var(--muted);font-variant-numeric:tabular-nums}
+.osc-recl>span{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .osc-meta{font-size:13px;color:var(--muted)}
-.osc-rodape{margin-top:auto;display:flex;flex-direction:column;align-items:flex-start;gap:7px;padding:10px 14px 8px}
-.osc-etapa{display:inline-flex;align-items:center;padding:3px 10px;border-radius:99px;background:color-mix(in srgb, var(--etapa) 14%, var(--surface));color:var(--etapa);font-size:12.5px;font-weight:700}
-.osc-valor{align-self:stretch;display:flex;align-items:baseline;justify-content:space-between;gap:10px}
-.osc-valor small{font-size:12.5px;color:var(--muted)}
-.osc-valor small.c-bad{color:var(--bad);font-weight:600}
-.osc-valor b{font-family:var(--f-display);font-size:20px;font-variant-numeric:tabular-nums;white-space:nowrap}
-.osc-acoes{display:flex;align-items:center;gap:8px;padding:10px 14px;background:var(--brand-soft);border-top:1px solid var(--line)}
-.osc-acoes .btn-avancar,.osc-acoes .btn-encerrar{flex:1;min-height:38px;background:var(--brand);color:#fff;border-color:transparent}
+/* situação e tempo à esquerda, valor à direita */
+.osc-pe{margin-top:auto;display:flex;align-items:flex-end;justify-content:space-between;gap:10px;min-width:0}
+.osc-sit{display:flex;flex-direction:column;align-items:flex-start;gap:4px;min-width:0}
+.osc-etapa{display:inline-flex;padding:3px 11px;border-radius:99px;background:color-mix(in srgb, var(--etapa) 13%, var(--surface));color:var(--etapa);font-size:12.5px;font-weight:700;text-align:left}
+.osc-tempo{font-size:12.5px;color:var(--muted)}
+.osc-tempo.c-bad{color:var(--bad);font-weight:600}
+.osc-valor{font-family:var(--f-display);font-size:21px;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
+/* botão de ação da etapa (o mesmo avançar/receber da lista) e o menu */
+.osc-acoes{display:flex;align-items:center;gap:8px;padding:10px 14px;border-top:1px solid var(--line)}
+.osc-acoes .btn-avancar,.osc-acoes .btn-encerrar{flex:1;min-height:40px;background:var(--brand);color:#fff;border-color:transparent;border-radius:9px}
 .osc-acoes .btn-avancar:hover,.osc-acoes .btn-encerrar:hover{background:var(--brand-strong);color:#fff}
+.e-pag .osc-acoes :is(.btn-avancar,.btn-encerrar){background:var(--ok)}
+.e-pag .osc-acoes :is(.btn-avancar,.btn-encerrar):hover{background:color-mix(in srgb, var(--ok) 82%, #000)}
 .osc-acoes .menu-os-lista{flex:0 0 auto;margin-left:auto}
-.osc-acoes .menu-os-lista .btn-mais{width:auto;min-height:38px;padding:0 14px;background:var(--surface)}
+.osc-acoes .menu-os-lista .btn-mais{width:auto;min-height:40px;padding:0 15px;background:var(--surface);border-radius:9px}
 /* o valor mora na faixa? não: fica no corpo, grande e tabular; a faixa leva só a ação */
 /* no modo Cards, o resumo do topo usa as mesmas cores dos cards */
 .visao-cards .osr-orcamento{border-top-color:var(--warn)}.visao-cards .osr-execucao{border-top-color:var(--brand)}
@@ -2232,36 +2246,11 @@ button.kpi{text-align:left;font:inherit;color:inherit;cursor:pointer}
   }
   .tela-ordens .grade-dados tbody td:first-child{color:var(--brand-strong);font-weight:700}
   .tela-ordens .grade-dados tbody tr:nth-child(even):not(.g-prov,:hover,:focus) td{background:var(--surface-2)}
-  .tela-ordens .os-colunas{grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+  .tela-ordens .os-colunas{grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
   .tela-ordens .os-colunas.c4{grid-template-columns:repeat(4,minmax(0,1fr))}
-  .tela-ordens .os-col{padding:8px}
   .tela-ordens .os-col.ec-orc{--colc:var(--warn)}
-  .tela-ordens .os-col>h3{font:700 15px var(--f-body);color:var(--ink);text-wrap:wrap}
-  .tela-ordens .os-col>h3 span{color:var(--muted)}
-  .tela-ordens .os-col .os-card{border-radius:8px}
   .tela-ordens .os-card:is(.e-orc,.e-prov){--etapa:var(--warn)}
-  .tela-ordens .os-card.e-exe{--etapa:var(--brand-strong)}
   .tela-ordens .osc-corpo:focus-visible{outline-offset:-3px}
-  .tela-ordens .osc-cab{
-    flex-wrap:wrap;gap:8px;padding:10px;border-color:var(--line);
-    background:color-mix(in srgb,var(--etapa) 8%,var(--surface));
-  }
-  .tela-ordens .osc-id{flex:1 1 100px}
-  .tela-ordens .osc-id small{flex-wrap:wrap;column-gap:4px;row-gap:0}
-  .tela-ordens .osc-id strong{font-size:20px}
-  .tela-ordens :is(.osc-id strong,.osc-cli b){white-space:normal;overflow:visible;overflow-wrap:anywhere}
-  .tela-ordens :is(.osc-cli,.osc-recl,.osc-meta,.osc-rodape){padding-inline:10px}
-  .tela-ordens :is(.osc-cli,.osc-valor,.osc-acoes){flex-wrap:wrap}
-  .tela-ordens .osc-recl{display:block;overflow:visible;overflow-wrap:anywhere}
-  .tela-ordens .osc-etapa{background:var(--etapa-soft);text-align:left}
-  .tela-ordens .osc-rodape{padding-block:6px 0}
-  .tela-ordens .osc-valor b{margin-left:auto;font-size:19px;white-space:normal;text-align:right}
-  .tela-ordens .osc-acoes{padding:8px 10px;background:var(--surface-2)}
-  .tela-ordens .osc-acoes .btn{min-height:34px}
-  .tela-ordens .osc-acoes .btn:is(.btn-avancar,.btn-encerrar){
-    background:var(--azul-acao);white-space:normal;line-height:1.2;
-  }
-  .tela-ordens .osc-acoes .btn:is(.btn-avancar,.btn-encerrar):hover{background:var(--azul-acao-hover)}
   .tela-ordens .mol-lista{white-space:normal}
 
   /* Financeiro: indicadores, gráficos e tabelas com hierarquias próprias. */

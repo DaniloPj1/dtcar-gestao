@@ -699,45 +699,65 @@ body{font-size:15px}
 .clima-cena{position:absolute;inset:0;overflow:hidden;pointer-events:none;z-index:0}
 /* o desenho é feito num canvas (js/climacena.js); a cor de fundo do quadro fica por baixo enquanto ele não desenha */
 .clima-tela{display:block;position:absolute;left:0;top:0;width:100%;height:100%}
-.clima.clima-off{background:var(--surface);color:var(--ink);border:1px solid var(--line)}
-.clima-ln{display:flex;align-items:center;gap:14px;position:relative;z-index:1}
-.clima-ic{filter:drop-shadow(0 8px 14px rgba(0,0,0,.22));animation:clima-flut 5s ease-in-out infinite;flex:none}
-@keyframes clima-flut{0%,100%{transform:translateY(0)}50%{transform:translateY(-6px)}}
+/* a foto do céu cobre o quadro inteiro em qualquer tamanho (cover) e anda devagar, como o céu; o véu escurece só o lado do texto */
+.clima-foto{position:absolute;inset:-4%;background-size:cover;background-position:center;animation:clima-ceu 46s ease-in-out infinite alternate}
+@keyframes clima-ceu{from{transform:scale(1) translate(0,0)}to{transform:scale(1.08) translate(-2%,-1%)}}
+.clima-veu{position:absolute;inset:0;background:linear-gradient(100deg,rgba(6,16,30,.5) 0%,rgba(6,16,30,.28) 46%,rgba(6,16,30,0) 72%),linear-gradient(0deg,rgba(6,16,30,.55) 0%,rgba(6,16,30,.2) 30%,rgba(6,16,30,0) 45%)}
+.cena-noite .clima-veu,.cena-tempestade .clima-veu,.cena-chuva .clima-veu{background:linear-gradient(100deg,rgba(4,10,20,.42) 0%,rgba(4,10,20,.18) 50%,rgba(4,10,20,0) 75%),linear-gradient(0deg,rgba(4,10,20,.4) 0%,rgba(4,10,20,0) 38%)}
+.cena-neblina .clima-veu,.cena-garoa .clima-veu,.cena-nublado .clima-veu{background:linear-gradient(100deg,rgba(10,20,32,.55) 0%,rgba(10,20,32,.35) 50%,rgba(10,20,32,.12) 80%),linear-gradient(0deg,rgba(10,20,32,.45) 0%,rgba(10,20,32,0) 40%)}
+/* a foto da noite limpa tem lua no alto: fica de fora, para não ter duas luas com o desenho */
+.cena-noite.cena-sol .clima-foto,.cena-noite.cena-parcial .clima-foto{background-position:center 92%}
+@media (prefers-reduced-motion:reduce){.clima-foto{animation:none}}
+.clima.clima-off{background:var(--surface);color:var(--ink);border:1px solid var(--line);min-height:0;text-shadow:none}
+/* ===== Leiaute do "gadget" do tempo (pedido do Danilo em 29/11/2026, com as fotos de dois aplicativos de celular) =====
+   Em cima: cidade com o alfinete, a HORA grande e fina, a data, a temperatura e o nome do tempo; à direita o desenho grande
+   com volume. Embaixo, depois de uma linha clara, os dias da semana lado a lado. Tudo se ajusta à largura do quadro
+   (container query): o mesmo quadro fica bom no celular, no Compacto e na tela cheia — os números crescem com o quadro e,
+   quando falta largura, os dias rolam de lado em vez de espremer. O nome do tempo fica sempre escrito. */
+.clima{padding:clamp(14px,4.5cqi,26px) clamp(14px,5cqi,30px) clamp(10px,3cqi,18px);min-height:clamp(250px,62cqi,360px);display:flex;flex-direction:column}
+.clima-ln{display:flex;align-items:flex-start;gap:8px;position:relative;z-index:1;flex:1}
+.clima-esq{flex:1 1 auto;min-width:0;display:flex;flex-direction:column}
+.clima-cidade{display:flex;align-items:center;gap:6px;font-size:clamp(14px,4.4cqi,19px);font-weight:500;color:#f3f8fd}
+.clima-relogio{margin-top:clamp(4px,2cqi,12px)}
+.clima-relogio b{display:block;font-family:var(--f-body);font-weight:300;font-size:clamp(44px,17cqi,96px);line-height:.95;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.clima-relogio span{display:block;font-size:clamp(13px,3.9cqi,17px);color:#eaf2fb;margin-top:clamp(3px,1.2cqi,8px)}
+.clima-ag{margin-top:clamp(8px,3cqi,16px)}
+.clima-t{font-family:var(--f-body);font-weight:300;font-size:clamp(30px,9.5cqi,54px);line-height:1;font-variant-numeric:tabular-nums}
+.clima-t sup{font-size:.45em;vertical-align:super;margin-left:2px}
+.clima-ag strong{display:block;font-size:clamp(14px,4.2cqi,18px);font-weight:500;margin-top:3px}
+.clima-ag span{display:block;font-size:12.5px;color:#e1ecf8;margin-top:1px}
+.clima-mm{display:block;font-size:12px;color:#e1ecf8;margin-top:4px}
+.clima-icone{flex:0 0 auto;width:clamp(96px,40cqi,230px);margin:clamp(-10px,-2cqi,-4px) clamp(-12px,-2cqi,-4px) 0 0}
+.clima-icone .clima-ic{width:100%;height:auto;display:block}
+.clima-ic{animation:clima-flut 6s ease-in-out infinite;flex:none;overflow:visible}
+.clima-cal .clima-ic{animation:none}
+@keyframes clima-flut{0%,100%{transform:translateY(0)}50%{transform:translateY(-5px)}}
 @media (prefers-reduced-motion:reduce){.clima-ic{animation:none}}
-.clima-ag{flex:1 0 auto;min-width:0;max-width:52%}
-.clima-t{font-family:var(--f-display);font-size:46px;font-weight:700;line-height:1;font-variant-numeric:tabular-nums}
-.clima-t sup{font-size:21px;vertical-align:super}
-.clima-ag strong{display:block;font-size:15px;margin-top:2px}
-.clima-ag span{font-size:12.5px;color:#e1ecf8}
-/* hora de agora e o dia por extenso, ao lado da temperatura (pedido do Danilo em 25/11/2026) */
-.clima-relogio{margin-left:auto;text-align:right;flex:0 1 auto;min-width:0;position:relative;z-index:1}
-.clima-relogio b{display:block;font-family:var(--f-display);font-size:30px;line-height:1;font-variant-numeric:tabular-nums}
-.clima-relogio span{display:block;font-size:12.5px;color:#e1ecf8;margin-top:2px}
-.clima-relogio small{display:block;font-size:11.5px;color:#e1ecf8;margin-top:4px}
-/* mini calendário da semana: um quadradinho por dia, com o dia, o número, o desenho do tempo e as temperaturas */
-.clima-cal{display:grid;grid-template-columns:repeat(7,1fr);gap:6px;margin-top:12px;position:relative;z-index:1}
-.clima-dia{background:rgba(12,26,44,.24);border:0;border-radius:10px;padding:7px 4px;display:flex;flex-direction:column;align-items:center;gap:1px;min-width:0;text-align:center;
+/* dias da semana: faixa embaixo da linha clara, sem caixas (como no celular); passa de 7 colunas para rolagem lateral quando aperta */
+.clima-cal{position:relative;z-index:1;display:grid;grid-auto-flow:column;grid-auto-columns:calc((100% - 6 * 2px) / 7);gap:2px;scroll-snap-type:x mandatory;
+  margin-top:clamp(10px,3cqi,18px);padding-top:clamp(8px,2.4cqi,14px);border-top:1px solid rgba(255,255,255,.38);overflow-x:auto;scrollbar-width:none}
+.clima-cal::-webkit-scrollbar{display:none}
+.clima-dia{scroll-snap-align:start;background:transparent;border:0;border-radius:10px;padding:6px 2px;display:flex;flex-direction:column;align-items:center;gap:1px;min-width:0;text-align:center;
   color:#fff;font:inherit;cursor:pointer;transition:background-color .15s}
-.clima-dia:hover{background:rgba(12,26,44,.36)}
+.clima-dia:hover{background:rgba(255,255,255,.12)}
 .clima-dia:focus-visible{outline:2px solid #fff;outline-offset:2px}
-/* hoje tem contorno; o dia escolhido (o que está no fundo) fica mais claro */
-.clima-dia.clima-hoje{box-shadow:inset 0 0 0 1px rgba(255,255,255,.5)}
-.clima-dia.clima-sel{background:rgba(12,26,44,.42);box-shadow:inset 0 0 0 2px rgba(255,255,255,.75)}
-.clima-dia-nome{font-size:11.5px;font-weight:700;color:#eaf2fb}
-.clima-dia-num{font-size:12px;color:#e1ecf8;font-variant-numeric:tabular-nums}
-.clima-dia b{font-size:14px;font-variant-numeric:tabular-nums}
-.clima-dia-min{font-size:11.5px;color:#e1ecf8;font-variant-numeric:tabular-nums}
+.clima-dia.clima-sel{background:rgba(255,255,255,.2);box-shadow:inset 0 0 0 1px rgba(255,255,255,.6)}
+.clima-dia-nome{font-size:clamp(12px,3.4cqi,14px);font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#f3f8fd}
+.clima-hoje .clima-dia-nome{text-decoration:underline;text-underline-offset:3px}
+.clima-dia-num{font-weight:500;letter-spacing:0;color:#e1ecf8;font-variant-numeric:tabular-nums}
+.clima-dia .clima-ic{width:clamp(38px,11cqi,56px);height:auto}
+.clima-dia-t{font-variant-numeric:tabular-nums}
+.clima-dia b{font-size:clamp(14px,3.8cqi,17px)}
+.clima-dia-min{font-size:clamp(12px,3.2cqi,14px);color:#e1ecf8}
 /* o nome do tempo fica escrito sempre, inclusive no celular: o desenho sozinho não diz se é garoa ou tempestade */
 .clima-dia small{font-size:10.5px;color:#e1ecf8;line-height:1.2;width:100%;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
-.clima-link{display:inline-block;margin-top:10px;position:relative;z-index:1;color:#eaf2fb;font-size:12.5px;text-decoration:underline}
+.clima-link{display:inline-block;margin-top:8px;position:relative;z-index:1;color:#eaf2fb;font-size:12px;text-decoration:underline;align-self:flex-start}
 .clima-link:hover{color:#fff}
-@media (max-width:900px){.clima-cal{grid-template-columns:repeat(4,1fr)}.clima-dia small{-webkit-line-clamp:3}}
-/* quadro de clima estreito (Compacto, ou dividindo a linha com outro quadro): 4 dias por linha, para o nome do tempo caber inteiro */
-@container (max-width:600px){.clima-cal{grid-template-columns:repeat(4,1fr)}.clima-dia small{-webkit-line-clamp:3}}
-/* quadro bem estreito (celular): o relógio não espreme mais o nome do tempo nem encavala no "Colatina · ES";
-   a linha de máxima/mínima quebra embaixo da data */
-@container (max-width:380px){.clima-ln{gap:10px}.clima-ln .clima-ic{width:72px;height:72px}
-  .clima-ag{flex:1 1 auto}.clima-relogio{flex:0 1 46%;min-width:0}.clima-relogio small{white-space:normal}}
+/* quadro estreito (celular, Compacto): o desenho grande encolhe e a coluna da esquerda fica com o espaço */
+/* quantos dias cabem inteiros por largura do quadro (o resto rola de lado, nunca aparece cortado ao meio) */
+@container (max-width:640px){.clima-cal{grid-auto-columns:calc((100% - 4 * 2px) / 5)}}
+@container (max-width:460px){.clima-cal{grid-auto-columns:calc((100% - 3 * 2px) / 4)}}
+@container (max-width:420px){.clima-icone{width:clamp(88px,34cqi,140px)}.clima-mm{font-size:11.5px}}
 
 /* Notícias: hora à esquerda, manchete à direita */
 .noticias{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:13px 15px;display:flex;flex-direction:column}

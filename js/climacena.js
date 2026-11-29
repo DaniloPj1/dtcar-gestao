@@ -86,7 +86,9 @@ function fazRaio(r, W, H) {
  * Liga a cena no canvas. Devolve a função que desliga (o componente chama ao trocar de tempo ou sair do Painel).
  * opts: { cena, noite, parado }
  */
-export function animarCena(canvas, { cena = "parcial", noite = false, parado = false } = {}) {
+export function animarCena(canvas, { cena = "parcial", noite = false, parado = false, foto = false } = {}) {
+  // foto = true (29/11/2026, pedido do Danilo: "mais realismo, igual às imagens"): o céu é uma FOTO de verdade atrás do canvas;
+  // aqui só entra o que se mexe por cima dela — chuva, garoa, relâmpago, névoa passando, o brilho do sol e poucas nuvens leves.
   const ctx = canvas.getContext("2d"); if (!ctx) return () => {};
   const cfg = CFG[cena] || CFG.parcial, ceu = (noite ? CEU_NOITE : CEU)[cena] || CEU.parcial;
   const quadro = canvas.closest(".clima") || canvas.parentElement;
@@ -109,7 +111,7 @@ export function animarCena(canvas, { cena = "parcial", noite = false, parado = f
         v: (5 + z * 11) * (cfg.vento ? 1.6 : 1), a: cfg.alfa * (.55 + z * .45) }; }).sort((a, b) => a.z - b.z);
     nevoas = cfg.nevoa ? [.3, .52, .74, .94].map((p, i) => ({ img: fazNevoa(r, W * 1.8, 70 + r() * 40), y: H * p - 55, x: -r() * W * .6,
       v: (6 + i * 3) * (i % 2 ? -1 : 1), a: cfg.nevoa * (.55 + r() * .35) })) : [];
-    estrelas = noite ? Array.from({ length: 70 }, () => ({ x: r() * W, y: r() * H * .75, s: .4 + r() * 1.2, f: .6 + r() * 2.2, p: r() * 6 })) : [];
+    estrelas = noite ? Array.from({ length: foto ? (cena === "sol" || cena === "parcial" ? 60 : 14) : 70 }, () => ({ x: r() * W, y: r() * H * .75, s: .4 + r() * 1.2, f: .6 + r() * 2.2, p: r() * 6 })) : [];
     gotas = Array.from({ length: cfg.gotas || 0 }, () => novaGota(r, true));
     return true;
   };
@@ -122,9 +124,9 @@ export function animarCena(canvas, { cena = "parcial", noite = false, parado = f
 
   const desenhar = dt => {
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    // céu
-    const g = ctx.createLinearGradient(0, 0, 0, H); g.addColorStop(0, ceu[0]); g.addColorStop(1, ceu[1]);
-    ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+    // céu (com foto atrás, o canvas é transparente e só leva o movimento)
+    if (foto) ctx.clearRect(0, 0, W, H);
+    else { const g = ctx.createLinearGradient(0, 0, 0, H); g.addColorStop(0, ceu[0]); g.addColorStop(1, ceu[1]); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H); }
 
     // estrelas e estrela cadente
     if (estrelas.length) {
@@ -147,7 +149,7 @@ export function animarCena(canvas, { cena = "parcial", noite = false, parado = f
       brilho.addColorStop(0, `rgba(255,240,190,${.5 * forca})`); brilho.addColorStop(.25, `rgba(255,226,150,${.2 * forca})`);
       brilho.addColorStop(1, "rgba(255,226,150,0)"); ctx.fillStyle = brilho; ctx.fillRect(0, 0, W, H);
       ctx.save(); ctx.translate(solX, solY); ctx.rotate(t * .025);
-      for (let i = 0; i < 16; i++) { const ang = i / 16 * Math.PI * 2, comp = 260 + 160 * (.5 + .5 * Math.sin(i * 2.7)),
+      for (let i = 0; i < (foto ? 0 : 16); i++) { const ang = i / 16 * Math.PI * 2, comp = 260 + 160 * (.5 + .5 * Math.sin(i * 2.7)),
           a = (.05 + .04 * (.5 + .5 * Math.sin(t * .8 + i * 1.9))) * forca, lg = ctx.createRadialGradient(0, 0, 20, 0, 0, comp);
         lg.addColorStop(0, `rgba(255,240,200,${a})`); lg.addColorStop(1, "rgba(255,240,200,0)"); ctx.fillStyle = lg;
         ctx.beginPath(); ctx.moveTo(0, 0); ctx.arc(0, 0, comp, ang - .045, ang + .045); ctx.closePath(); ctx.fill(); }
@@ -167,7 +169,7 @@ export function animarCena(canvas, { cena = "parcial", noite = false, parado = f
     for (const n of nuvens) {
       n.x += (n.v + Math.max(0, -v) * .12 * n.z) * dt;
       if (n.x > W + 10) n.x = -n.img.width;
-      ctx.globalAlpha = n.a * (noite ? .55 : 1); ctx.drawImage(n.img, n.x, n.y, n.img.width, n.img.height);
+      ctx.globalAlpha = n.a * (noite ? .55 : 1) * (foto ? .38 : 1); ctx.drawImage(n.img, n.x, n.y, n.img.width, n.img.height);
     }
     ctx.globalAlpha = 1;
 

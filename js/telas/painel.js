@@ -466,7 +466,9 @@ function GradeOS({ lista, ver, ir, soma, total, acoesDe, prox = {}, sel, onVer }
 /** O.S. em cards (só no computador): card branco com a faixa da etapa na lateral e a FIGURA DO CARRO
     (protótipo aprovado pelo Danilo em 29/11/2026), o mesmo botão de avançar etapa e o mesmo menu da lista */
 const COR_ETAPA = { orcamento: "orc", execucao: "exe", pagamento: "pag", fechada: "fec", recusado: "rec", cancelado: "can" };
-const esconderFigura = e => { const f = e.target.closest(".osc-carro"); if (f) f.hidden = true; };
+/* figura que não carregou (veículo sem arquivo, ou programa do Windows sem internet): some com a moldura,
+   nos cards e também na visão de lista, para a linha não ficar com um buraco no lugar do carro */
+const esconderFigura = e => { const f = e.target.closest(".osc-carro, .los-carro"); if (f) f.hidden = true; };
 function CardsOS({ lista, ver, ir, acoesDe, prox = {}, sel, onVer, grade = false }) {
   const abrir = o => onVer ? onVer(o.id) : ir("/os/" + o.id);
   const hoje = hojeISO();
@@ -634,7 +636,9 @@ export function LinhaOS({ o, verValores, onClick, acoes, parcela, sel }) {
       verValores && aReceber ? ["Falta receber", reais(Math.max(0, Number(o.total || 0) - Number(o.recebido || 0))), true] : null,
       verValores && parcela ? ["Vencimento", fmtData(parcela.vencimento) + (parcela.parcelas > 1 ? " (" + parcela.parcela + "/" + parcela.parcelas + ")" : "") + " · " + situacaoParcela(parcela).t.toLowerCase(), parcela.vencimento <= hojeISO()] : null,
       verValores && aReceber && !parcela && o.recebido !== undefined ? ["Prazo", "não combinado", true] : null].filter(Boolean);
+    const fig = figuraDoCarro(o.veiculo);
     return html`<div class=${"linha linha-os-acoes" + (atrasada ? " atrasada" : "") + (sel ? " os-sel" : "")}><button type="button" class="botao-limpo los-corpo" onClick=${onClick}><${Placa} placa=${o.veiculo.placa} />
+      ${fig ? html`<span class="los-carro"><img src=${fig} alt="" loading="lazy" onError=${esconderFigura} /></span>` : null}
       <span class="meio"><strong><span class="los-num">${o._provisorio || numOS(o.numero)}</span> ${[o.veiculo.marca, o.veiculo.modelo].filter(Boolean).join(" ") || "Veículo"}${o.veiculo.ano ? " " + o.veiculo.ano : ""}${o.situacao ? html` <em class="tag">${o.situacao}</em>` : null}</strong>
         <span>${o.cliente.nome}${o.cliente.telefone ? " · " + fmtTel(o.cliente.telefone) : ""}${o.contato ? " · contato: " + o.contato : ""}</span>
         ${o.reclamacao ? html`<span class="los-recl">${o.reclamacao}</span>` : null}

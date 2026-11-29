@@ -1262,6 +1262,10 @@ button.kpi{text-align:left;font:inherit;color:inherit;cursor:pointer}
 }
 .linha-os-acoes .los-corpo{flex:1;display:flex;align-items:center;gap:12px;min-width:0;padding:10px 12px;text-align:left;color:inherit}
 .linha-os-acoes .los-corpo .meio{flex:1;min-width:0}
+/* figura do carro na visão de lista (pedido do Danilo, 29/11/2026): a mesma do card, menor, ao lado da placa.
+   Só no computador — no celular a linha já é apertada e a placa também sai (regra do @media abaixo). */
+.linha-os-acoes .los-carro{flex:none;width:70px;display:flex;align-items:center;justify-content:center}
+.linha-os-acoes .los-carro img{max-width:70px;max-height:42px;object-fit:contain}
 .los-acoes{display:flex;flex-direction:column;justify-content:center;gap:5px;padding:8px 10px 8px 0}
 .btn-avancar{background:var(--brand-soft);color:var(--brand);border-color:transparent;font-weight:700;white-space:nowrap}
 .btn-avancar:hover{background:var(--brand);color:#fff}
@@ -1269,7 +1273,7 @@ button.kpi{text-align:left;font:inherit;color:inherit;cursor:pointer}
 .btn-cancelar:hover{border-color:var(--bad)}
 .grade-dados td.acoes-td{white-space:nowrap;cursor:default}
 .grade-dados td.acoes-td .btn{margin-left:4px;padding:3px 9px;min-height:28px}
-@media (max-width:640px){.los-acoes{padding:8px 8px 8px 0}.linha-os-acoes .los-corpo .placa{display:none}}
+@media (max-width:640px){.los-acoes{padding:8px 8px 8px 0}.linha-os-acoes .los-corpo .placa,.linha-os-acoes .los-carro{display:none}}
 .btn-lixo{display:grid;place-items:center;width:34px;height:34px;flex:none;border:1px solid transparent;border-radius:8px;background:none;color:var(--muted);cursor:pointer;align-self:center}
 .btn-lixo:hover{color:var(--bad);border-color:var(--bad);background:var(--bad-soft)}
 .btn-lixo svg{width:18px;height:18px}

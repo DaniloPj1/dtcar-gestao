@@ -6,6 +6,7 @@
 // as janelas explicam em uma linha, e nome/descrição sempre escritos (nunca só um ícone ou cor).
 import { html, useState, useEffect, useRef } from "../lib.js";
 import { animarCena } from "../climacena.js";
+import { URL_AVISOS, LINK_AVISOS, avisosDoMunicipio, diasDoAviso, periodoDoAviso } from "../avisosinmet.js";
 import { useApp, I } from "../ui.js";
 import { api } from "../api.js";
 import { pode } from "../regras.js";
@@ -144,7 +145,14 @@ const MESES = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julh
 export function ClimaJanela() {
   const [d, setD] = useState(() => doCache("dtcar-clima")), [erro, setErro] = useState("");
   const [sel, setSel] = useState(0);   // dia do calendário escolhido (0 = agora)
+  // avisos oficiais do INMET para Colatina (extra: se a API cair, o quadro segue só com a previsão)
+  const [avisos, setAvisos] = useState(() => doCache("dtcar-avisos-inmet"));
   const agora = useAgora();
+  useEffect(() => { let vivo = true;
+    if (avisos) return;
+    buscar(URL_AVISOS).then(r => r.json()).then(j => { if (!vivo) return; const l = avisosDoMunicipio(j); setAvisos(l); paraCache("dtcar-avisos-inmet", l); })
+      .catch(() => {});
+    return () => { vivo = false; }; }, []);
   useEffect(() => { let vivo = true;
     if (d) return;
     buscar(`https://api.open-meteo.com/v1/forecast?latitude=${LAT}&longitude=${LON}&current=temperature_2m,weather_code&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,sunrise,sunset&timezone=America%2FSao_Paulo&forecast_days=7`)
@@ -164,6 +172,10 @@ export function ClimaJanela() {
   const ref = dia || hoje;
   const hhmm = agora.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
   const dataLonga = DIAS_LONGOS[agora.getDay()] + ", " + agora.getDate() + " de " + MESES[agora.getMonth()];
+  // avisos que ainda valem; com um dia escolhido, só os que pegam aquele dia
+  const vale = (avisos || []).filter(a => new Date(a.fim) > agora);
+  const doDia = t => vale.filter(a => diasDoAviso(a).includes(t));
+  const mostrar = dia ? doDia(dia.t) : vale;
   return html`<div class=${"clima ceu-" + cena + (noite ? " ceu-noite" : "")} data-cena=${cena + (noite ? "-noite" : "")}>
     <${CenaTempo} key=${cena + (noite ? "-n" : "")} cena=${cena} noite=${noite} />
     <div class="clima-ln">
@@ -183,10 +195,20 @@ export function ClimaJanela() {
           aria-pressed=${n === sel} title=${n === 0 ? "Voltar para o tempo de agora" : "Ver o tempo de " + nomeDia(x)}
           onClick=${() => setSel(n === sel ? 0 : n)}>
           <span class="clima-dia-nome">${n === 0 ? "Hoje" : DIAS[dt.getDay()]} <span class="clima-dia-num">${dt.getDate()}</span></span>
+          ${(() => { const av = doDia(x.t); if (!av.length) return null; const pior = av.reduce((m, a) => a.nivel > m.nivel ? a : m, av[0]);
+            return html`<span class="clima-dia-aviso" style=${{ background: pior.cor }} title=${av.map(a => a.nome + ": " + a.tipo).join(" · ")}>AVISO</span>`; })()}
           <${IconeTempo} cod=${x.cod} tam=${46} />
           <span class="clima-dia-t"><b>${x.max}°</b><span class="clima-dia-min">/${x.min}°</span></span>
           <small>${tempoTexto(x.cod)}${x.chuva >= 30 ? " · " + x.chuva + "%" : ""}</small></button>`; })}</div>
-      <a class="clima-link" href=${"https://www.google.com/search?q=previs%C3%A3o+do+tempo+Colatina+ES"} target="_blank" rel="noopener noreferrer">Ver a previsão completa de Colatina</a>
+      <div class="clima-rod">
+        ${mostrar.length ? html`<div class="clima-avisos" aria-label="Avisos do INMET para Colatina">
+          ${mostrar.slice(0, 2).map(a => html`<a key=${a.id} class="clima-aviso" style=${{ "--aviso-cor": a.cor }} data-nivel=${a.nivel}
+            href=${LINK_AVISOS} target="_blank" rel="noopener noreferrer" title=${a.riscos || a.tipo}>
+            <b>${a.nome}</b><span>INMET: ${a.tipo} · ${periodoDoAviso(a, agora)}</span></a>`)}
+          ${mostrar.length > 2 ? html`<span class="clima-aviso-mais">e mais ${mostrar.length - 2} aviso(s) do INMET</span>` : null}</div>` : null}
+        <a class="clima-link" href=${"https://www.google.com/search?q=previs%C3%A3o+do+tempo+Colatina+ES"} target="_blank" rel="noopener noreferrer">Previsão completa</a>
+        <span class="clima-fonte"><a href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer">Open-Meteo.com</a> · <a href=${LINK_AVISOS} target="_blank" rel="noopener noreferrer">INMET</a></span>
+      </div>
     </div>
   </div>`;
 }

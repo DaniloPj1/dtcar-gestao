@@ -72,7 +72,7 @@ export const JANELAS = {
   busca: { t: "Busca rápida", tam: 12 },
   acoes: { t: "Ações do dia a dia", tam: 12 },
   atalhos: { t: "Atalhos", tam: 12 },
-  clima: { t: "Previsão do tempo — Colatina/ES", tam: 4 },
+  clima: { t: "Previsão do tempo — Colatina/ES", tam: 6, max: 6 },
   noticias: { t: "Notícias — cidade, estado e país", tam: 8 },
   moedas: { t: "Dólar e outras moedas", tam: 4 },
   emails: { t: "E-mails recebidos", tam: 4 },
@@ -103,6 +103,19 @@ export const JANELAS = {
 export const LAYOUT_PADRAO = [["clima", 4], ["noticias", 8], ["moedas", 4], ["emails", 4], ["busca", 12], ["acoes", 12], ["atalhos", 12], ["hoje", 7], ["patio", 5], ["resultado", 12], ["caixames", 12], ["analise", 12], ["gastos", 12], ["agenda", 12], ["contas", 12], ["alertas", 8], ["estoque", 4], ["quadro", 12], ["indicadores", 12], ["grafico", 8], ["composicao", 4],
   ["servicos", 4], ["pecas", 4], ["formas", 4], ["manutencao", 6], ["recuperar", 3], ["aniversarios", 3]].map(([k, tam]) => ({ k, tam }));
 const TAMANHOS = [[3, "¼"], [4, "⅓"], [6, "½"], [8, "⅔"], [12, "Inteira"]];
+// janela com tamanho máximo (o quadro do tempo: no máximo meia tela, na altura dos outros — pedido do Danilo em 29/11/2026)
+const tamDe = j => Math.min(j.tam, (JANELAS[j.k] && JANELAS[j.k].max) || 12);
+/** Versão 11: quadro do tempo com mais de meia tela vira meia tela e o dólar vai para o lado dele; os Indicadores que
+ *  estavam entre os dois em meia tela passam a linha inteira (senão ficaria meia linha vazia). Não mexe no resto. */
+export function layoutV11(salvo) {
+  const c = salvo.find(j => j.k === "clima");
+  if (!c || c.tam <= 6) return salvo;
+  let l = salvo.map(j => j.k === "clima" ? { ...j, tam: 6 } : j);
+  const m = l.find(j => j.k === "moedas");
+  if (m) { l = l.filter(j => j.k !== "moedas"); const i = l.findIndex(j => j.k === "clima"); l = [...l.slice(0, i + 1), { ...m, tam: 6 }, ...l.slice(i + 1)];
+    const ind = l[i + 2]; if (ind && ind.k === "indicadores" && ind.tam === 6) l = l.map(j => j.k === "indicadores" ? { ...j, tam: 12 } : j); }
+  return l;
+}
 
 function ContasJanela({ l }) {
   const { ir } = useApp();
@@ -227,6 +240,9 @@ export function Painel() {
     if (!salvo.some(j => j.k === "atalhos")) { const i = Math.max(0, salvo.findIndex(j => j.k === "acoes")); salvo = [...salvo.slice(0, i + 1), { k: "atalhos", tam: 12 }, ...salvo.slice(i + 1)]; }
     if (!salvo.some(j => j.k === "noticias")) { const i = Math.max(0, salvo.findIndex(j => j.k === "agenda")); salvo = [...salvo.slice(0, i + 1), { k: "noticias", tam: 8 }, { k: "clima", tam: 4 }, ...salvo.slice(i + 1)]; }
   }
+  // versão 11 (pedido do Danilo em 29/11/2026: "quadro do tempo padrão como os outros"): o tempo fica em meia tela, ao lado
+  // do dólar, e os Indicadores, que ficavam sobrando meia linha, ocupam a linha inteira. Entra uma vez; depois vale o Personalizar.
+  if (!cfg.painelV11) salvo = layoutV11(salvo);
   const layout = editar ? rascunho : salvo;
   let visiveis = layout.filter(j => (ver || !JANELAS[j.k].valores) && (fin || !JANELAS[j.k].fin));
   const [contasAb, setContasAb] = useState(null), [sefazNovas, setSefazNovas] = useState(0);
@@ -366,7 +382,7 @@ export function Painel() {
   const mover = (i, d) => setRascunho(l => { const n = [...l], j = i + d; if (j < 0 || j >= n.length) return l; [n[i], n[j]] = [n[j], n[i]]; return n; });
   const soltar = (alvo) => { if (arrastando === null || arrastando === alvo) return; setRascunho(l => { const n = [...l]; const [x] = n.splice(arrastando, 1); n.splice(alvo, 0, x); return n; }); setArrastando(null); };
   const salvarLayout = async () => { setSalvando(true);
-    try { await api.salvarConfig({ ...cfg, painel: rascunho, painelV5: true, painelV6: true, painelV7: true, painelV8: true, painelV9: true, painelV10: true }); await recarregar(["config"]); setEditar(false); avisar("Painel salvo para toda a equipe."); } catch (e) { avisar(e.message, true); } finally { setSalvando(false); } };
+    try { await api.salvarConfig({ ...cfg, painel: rascunho, painelV5: true, painelV6: true, painelV7: true, painelV8: true, painelV9: true, painelV10: true, painelV11: true }); await recarregar(["config"]); setEditar(false); avisar("Painel salvo para toda a equipe."); } catch (e) { avisar(e.message, true); } finally { setSalvando(false); } };
   const restaurar = async () => { if (await confirmar({ titulo: "Restaurar painel padrão", texto: "As janelas voltam para a organização original.", botao: "Restaurar" })) setRascunho(LAYOUT_PADRAO.map(j => ({ ...j }))); };
   const ocultas = Object.keys(JANELAS).filter(k => !(rascunho || []).some(j => j.k === k));
 
@@ -389,11 +405,11 @@ export function Painel() {
     </div>` : null}
     <div class=${"grade-painel" + (editar ? " editando" : "")}>
       ${visiveis.map((j, i) => { const def = JANELAS[j.k], idx = layout.indexOf(j); const semTitulo = ["busca", "acoes", "atalhos", "patio", "clima", "noticias", "moedas", "emails"].includes(j.k) && !editar;
-        return html`<section key=${j.k} class=${"janela t" + j.tam + " j-" + j.k + (semTitulo ? " sem-moldura" : "") + (arrastando === idx ? " arrastando" : "")} style=${{ "--tam": j.tam }}
+        return html`<section key=${j.k} class=${"janela t" + tamDe(j) + " j-" + j.k + (semTitulo ? " sem-moldura" : "") + (arrastando === idx ? " arrastando" : "")} style=${{ "--tam": tamDe(j) }}
           draggable=${editar ? "true" : "false"} onDragStart=${e => { setArrastando(idx); e.dataTransfer.effectAllowed = "move"; }} onDragOver=${e => editar && e.preventDefault()} onDrop=${e => { e.preventDefault(); soltar(idx); }} onDragEnd=${() => setArrastando(null)}
           aria-label=${def.t}>
           ${editar ? html`<div class="janela-ctrl"><span class="pegador" aria-hidden="true">⠿</span><b>${def.t}</b>
-            <select class="inp inp-curto" aria-label=${"Tamanho de " + def.t} value=${j.tam} onChange=${e => setRascunho(l => l.map(x => x.k === j.k ? { ...x, tam: +e.target.value } : x))}>${TAMANHOS.map(([v, t]) => html`<option value=${v}>${t}</option>`)}</select>
+            <select class="inp inp-curto" aria-label=${"Tamanho de " + def.t} value=${tamDe(j)} onChange=${e => setRascunho(l => l.map(x => x.k === j.k ? { ...x, tam: +e.target.value } : x))}>${TAMANHOS.filter(([v]) => v <= (def.max || 12)).map(([v, t]) => html`<option value=${v}>${t}</option>`)}</select>
             <button type="button" class="btn btn-sm" aria-label="Mover para antes" onClick=${() => mover(idx, -1)}>↑</button><button type="button" class="btn btn-sm" aria-label="Mover para depois" onClick=${() => mover(idx, 1)}>↓</button>
             <button type="button" class="btn btn-sm btn-perigo" aria-label=${"Remover " + def.t} onClick=${() => setRascunho(l => l.filter(x => x.k !== j.k))}>Remover</button></div>`
           : !semTitulo ? html`<header class="janela-cab"><h3>${def.t}</h3>${def.res ? html`<span class="sub">${PERIODOS.find(p => p[0] === per)[1]}</span>` : def.obs ? html`<span class="sub">${def.obs}</span>` : j.k === "alertas" && nAlerta ? html`<span class="pill p-warn">${nAlerta}</span>` : null}</header>` : null}

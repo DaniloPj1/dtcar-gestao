@@ -227,6 +227,13 @@ Tudo o que aparece na tela, nos textos e nos comentários do código fica em **p
   acaba, saem mesmo fora do horário comercial (sem o motor, o agendamento de 1 min acorda a zap para elas: v39). IA: depois de uma falha, nova tentativa só depois de 45 s. Configuração em `whatsapp_conexao.avisos`
   (padrões em `whatsapp_avisos_cfg()`). Tabelas fora do backup, do banco do PC e do espelho. Mudou `paraGuardar`/`mensagemCitada`? Mude
   as duas cópias e marque `motor-vX.Y`. Testes: `python3 teste/teste_v36.py` (Postgres local) e `deno run -A teste/teste_zap.ts`.
+  **Grupos do WhatsApp (v65 envio; v68 leitura, 01/12/2026):** os grupos são escolhidos em Sistema › WhatsApp, cada um pelo apelido em
+  `cfg.zapGrupos` (`financeiro`, `servicos` = "Orçamentos e serviços"; só vale grupo cujos participantes sejam os números autorizados). O motor 3.9
+  pede `whatsapp_motor_grupos_ler` (renova a cada 5 min) e manda ao banco, por `whatsapp_motor_grupo_mensagens`, SÓ as mensagens dos grupos
+  escolhidos (`grupoParaGuardar` em `motor-zap/whats.js`); o banco confere de novo (`whatsapp_grupo_por_jid`) e descarta o resto. Ficam em
+  `whatsapp_grupo_mensagens` por 30 dias (limpeza `whatsapp_grupo_limpar`, cron 06h UTC), só o administrador lê, FORA de `whatsapp_mensagens`
+  (conversa de cliente, avisos e resumo não veem grupo), do backup, do banco do PC e do espelho. Parte 1 só guarda; a interpretação (agendar placa,
+  cadastrar contato, resumo no número do Danilo e OK para postar no grupo) é a parte 2, na função `zap`. Testes: `bash teste/teste_v68.sh` e `node teste/teste_motor.js`.
   **Agente de mensagens (23/11/2026, sem SQL): o texto que manda na FORMA das mensagens.** O Danilo dita o conteúdo; o agente dá a forma.
   O molde que ele aprovou: título em negrito com **um** ícone (o único da mensagem, escolhido pelo assunto), saudação pela hora do envio
   ("Sr."/"Sra." + primeiro nome; empresa = o contato pelo nome, com a empresa junto do veículo; "Boa noite" das 18h em diante), informações

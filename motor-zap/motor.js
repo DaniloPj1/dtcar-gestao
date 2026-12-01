@@ -23,9 +23,9 @@ import { homedir, hostname, platform, release } from "node:os";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { randomUUID } from "node:crypto";
-import { paraGuardar, jidParaEnvio, midiaParaBaixar, enviarComArquivo, pdfConfere, conferirGrupoAgora, listarGrupos, numeroDoSock } from "./whats.js";
+import { paraGuardar, grupoParaGuardar, jidParaEnvio, midiaParaBaixar, enviarComArquivo, pdfConfere, conferirGrupoAgora, listarGrupos, numeroDoSock } from "./whats.js";
 
-export const VERSAO = "3.8";
+export const VERSAO = "3.9";
 
 /** Versão do WhatsApp Web que o servidor aceita HOJE (cópia em supabase/functions/zap/index.ts: mudou aqui, mude lá).
  *  A versão que vem embutida na biblioteca envelhece. Quando o WhatsApp corta as antigas, ele recusa a conexão com
@@ -91,7 +91,7 @@ export function criarMotor({ config, buscar = globalThis.fetch, criarSocket = ma
   const st = { sock: null, aberto: false, conectando: false, parado: false, semVinculo: false, chaveRuim: false,
     ultimoPulsoOk: 0, tentativas: 0, proximaTentativa: 0, desde: null, recebidas: 0, ultimaRecebida: null, erros: 0,
     numero: "", situacaoGravada: "", inicio: agora(), guarda: null, ultimaGravacao: null,
-    enviadas: 0, ultimoEnvio: null, motivoFila: "", aGuardar: [], resultados: [],
+    enviadas: 0, ultimoEnvio: null, motivoFila: "", aGuardar: [], aGuardarGrupo: [], gruposOuvidos: [], gruposEm: 0, resultados: [],
     entregas: [], midias: [], midiasFeitas: 0, midiasErro: 0, semEntregaNoBanco: false };
   let fila = Promise.resolve(); // gravações da sessão em ordem
   // mudanças da sessão ainda não confirmadas pelo banco (chave -> valor serializado; null = apagar). Ficam aqui até
@@ -215,6 +215,9 @@ export function criarMotor({ config, buscar = globalThis.fetch, criarSocket = ma
       s.ev.on("messages.upsert", ({ messages, type }) => {
         const lista = (messages || []).map(paraGuardar).filter(Boolean);
         if (lista.length) { st.aGuardar.push(...lista); guardarMensagens(); }
+        // v68: grupo escolhido na tela (só estes; qualquer outro grupo é ignorado aqui, sem guardar)
+        const doGrupo = (messages || []).map((m) => grupoParaGuardar(m, st.gruposOuvidos)).filter(Boolean);
+        if (doGrupo.length && st.aGuardarGrupo.length < 2000) { st.aGuardarGrupo.push(...doGrupo); guardarGrupo(); }
         if (type !== "notify") return;
         // v32: áudio e foto recebidos vão para a função zap (depois que a mensagem estiver gravada no banco)
         for (const m of messages || []) { const md = midiaParaBaixar(m); if (md && st.midias.length < 50) st.midias.push({ ...md, m, tentativas: 0 }); }
@@ -272,6 +275,22 @@ export function criarMotor({ config, buscar = globalThis.fetch, criarSocket = ma
         (e) => { st.aGuardar.unshift(...lote); if (!/function|does not exist|PGRST202/i.test(e.message)) log("não guardou mensagens (tenta de novo):", e.message); })
       .finally(() => { guardando = null; });
     return guardando;
+  }
+  /** v68: quais grupos ouvir (os escolhidos em Sistema › WhatsApp); renova a cada 5 min. Sem o v68 no banco, não ouve nenhum. */
+  async function atualizarGruposOuvidos() {
+    if (agora() - st.gruposEm < 300000) return;
+    st.gruposEm = agora();
+    try { const r = await rpc("whatsapp_motor_grupos_ler", { p_chave: config.chave }); st.gruposOuvidos = (Array.isArray(r) ? r : []).filter((x) => x && x.jid); }
+    catch (e) { if (chaveInvalida(e)) throw e; if (!/function|does not exist|PGRST202/i.test(e.message)) log("grupos a ouvir (tenta de novo):", e.message); st.gruposEm = agora() - 240000; }
+  }
+  let guardandoGrupo = null;
+  function guardarGrupo() {
+    if (guardandoGrupo || !st.aGuardarGrupo.length) return guardandoGrupo || Promise.resolve();
+    const lote = st.aGuardarGrupo.splice(0, 200);
+    guardandoGrupo = rpc("whatsapp_motor_grupo_mensagens", { ...base(), p_msgs: lote })
+      .catch((e) => { if (/function|does not exist|PGRST202/i.test(e.message)) return; st.aGuardarGrupo.unshift(...lote); log("não guardou mensagens de grupo (tenta de novo):", e.message); })
+      .finally(() => { guardandoGrupo = null; });
+    return guardandoGrupo;
   }
   /** v32: manda os tiques ao banco (em lote). Sem o v32 no banco, descarta (não há onde guardar). */
   async function mandarEntregas() {
@@ -526,7 +545,7 @@ export function criarMotor({ config, buscar = globalThis.fetch, criarSocket = ma
     if (r.pedido === "desconectar") return desconectarAPedido();
     if (r.pedido === "grupos") return listarGruposAPedido();
     await tentarPendentes();
-    await mandarResultados(); await guardarMensagens(); await mandarEntregas();
+    await mandarResultados(); await guardarMensagens(); await guardarGrupo(); await atualizarGruposOuvidos().catch(() => {}); await mandarEntregas();
     processarMidias(); // em segundo plano
     if (!st.sock && !st.conectando && agora() >= st.proximaTentativa) await conectar();
     else if (st.aberto) await enviarSeguidas();

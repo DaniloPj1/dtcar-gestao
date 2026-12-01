@@ -1,7 +1,7 @@
 // Teste do motor do WhatsApp (motor-zap/motor.js) sem rede: banco e WhatsApp simulados.
 // Rodar: (cd motor-zap && npm ci) && node teste/teste_motor.js
 import { criarMotor, vinculado, lerConfig } from "../motor-zap/motor.js";
-import { paraGuardar, variacoes, jidParaEnvio, enviarTexto, midiaParaBaixar, pdfConfere, chaveTel, participantesDoGrupo, grupoLiberado, grupoIgualAoEscolhido, listarGrupos, conferirGrupoAgora } from "../motor-zap/whats.js";
+import { paraGuardar, grupoParaGuardar, variacoes, jidParaEnvio, enviarTexto, midiaParaBaixar, pdfConfere, chaveTel, participantesDoGrupo, grupoLiberado, grupoIgualAoEscolhido, listarGrupos, conferirGrupoAgora } from "../motor-zap/whats.js";
 import { readFileSync } from "node:fs";
 import { DisconnectReason } from "../motor-zap/node_modules/baileys/lib/index.js";
 import { writeFileSync, mkdtempSync } from "node:fs";
@@ -57,6 +57,8 @@ function banco() {
     }
     if (nome === "whatsapp_motor_avisos") { b.avisosPedidos = (b.avisosPedidos || 0) + 1; return resp(0); }
     if (nome === "whatsapp_motor_mensagens") { for (const x of a.p_msgs) if (!b.msgs.some((y) => y.msg_id === x.msg_id)) b.msgs.push(x); return resp(a.p_msgs.length); }
+    if (nome === "whatsapp_motor_grupos_ler") { if (b.semV68) return erro("Could not find the function public.whatsapp_motor_grupos_ler", "PGRST202"); return resp(b.gruposLer || []); }
+    if (nome === "whatsapp_motor_grupo_mensagens") { b.grupoMsgs = b.grupoMsgs || []; if (b.grupoForaDoAr) return { ok: false, status: 503, text: async () => "{}" }; for (const x of a.p_msgs) if (!b.grupoMsgs.some((y) => y.msg_id === x.msg_id)) b.grupoMsgs.push(x); return resp(a.p_msgs.length); }
     if (nome === "whatsapp_motor_entrega") { if (b.semV28) return erro("Could not find the function public.whatsapp_motor_entrega", "PGRST202"); b.entregas.push(...a.p_lista); return resp(a.p_lista.length); }
     if (nome === "whatsapp_motor_resultado") {
       b.resultados.push(a); const f = b.fila.find((x) => x.id === a.p_fila_id); if (f) f.status = a.p_ok ? "enviada" : "erro";
@@ -256,6 +258,40 @@ function sessaoVinculada(b) {
   await m.encerrar();
 }
 
+// 1f2) v68 (motor 3.9): mensagens do grupo escolhido na tela são guardadas; qualquer outro grupo é ignorado
+{
+  const b = banco(), f = fabrica(); sessaoVinculada(b); const m = novo(b, f);
+  b.gruposLer = [{ apelido: "servicos", jid: "120363000000000002@g.us" }];
+  await m.pulso(); await espera(); const s = f.sockets[0]; await s.emitir("connection.update", { connection: "open" }); await espera();
+  await m.pulso(); await espera(); // o sinal renova a lista de grupos a ouvir
+  confere("grupo: motor pediu a lista de grupos escolhidos", m.st.gruposOuvidos.length === 1 && m.st.gruposOuvidos[0].jid === "120363000000000002@g.us", JSON.stringify(m.st.gruposOuvidos));
+  await s.emitir("messages.upsert", { type: "notify", messages: [
+    { key: { id: "GA1", remoteJid: "120363000000000002@g.us", participant: "5527999674855@s.whatsapp.net" }, pushName: "Tiago", messageTimestamp: 1793736000, message: { conversation: "Agendamento placa ABC1D23 sexta" } },
+    { key: { id: "GB1", remoteJid: "120363000000000009@g.us", participant: "5527911112222@s.whatsapp.net" }, message: { conversation: "outro grupo" } },
+    { key: { id: "RI1", remoteJid: "5527999112233@s.whatsapp.net" }, message: { conversation: "individual" } }] });
+  await espera();
+  confere("grupo: guarda a do grupo escolhido, com quem escreveu", (b.grupoMsgs || []).length === 1 && b.grupoMsgs[0].msg_id === "GA1" && b.grupoMsgs[0].remetente_tel === "5527999674855" && b.grupoMsgs[0].remetente_nome === "Tiago", JSON.stringify(b.grupoMsgs));
+  confere("grupo: outro grupo não é guardado nem vai ao banco", !(b.grupoMsgs || []).some((x) => x.msg_id === "GB1"));
+  confere("grupo: a individual continua indo só para as conversas de cliente", b.msgs.length === 1 && b.msgs[0].msg_id === "RI1" && !(b.grupoMsgs || []).some((x) => x.msg_id === "RI1"));
+  // minha própria mensagem no grupo (fromMe)
+  await s.emitir("messages.upsert", { type: "notify", messages: [{ key: { id: "GA2", remoteJid: "120363000000000002@g.us", fromMe: true }, message: { conversation: "Resumo do agendamento" } }] }); await espera();
+  confere("grupo: mensagem da oficina no grupo também é guardada (de_mim)", b.grupoMsgs.some((x) => x.msg_id === "GA2" && x.de_mim === true));
+  // banco fora: fica aqui e vai no próximo sinal
+  b.grupoForaDoAr = true;
+  await s.emitir("messages.upsert", { type: "notify", messages: [{ key: { id: "GA3", remoteJid: "120363000000000002@g.us", participant: "5527999674855@s.whatsapp.net" }, message: { conversation: "Contato do cliente" } }] }); await espera();
+  confere("grupo: banco fora, a mensagem fica guardada no motor", m.st.aGuardarGrupo.length === 1 && !b.grupoMsgs.some((x) => x.msg_id === "GA3"));
+  b.grupoForaDoAr = false; await m.pulso(); await espera();
+  confere("grupo: vai no próximo sinal", m.st.aGuardarGrupo.length === 0 && b.grupoMsgs.some((x) => x.msg_id === "GA3"));
+  await m.encerrar();
+}
+{ // sem o v68 no banco: nenhum grupo é ouvido e o motor segue normal
+  const b = banco(), f = fabrica(); sessaoVinculada(b); b.semV68 = true; const m = novo(b, f);
+  await m.pulso(); await espera(); const s = f.sockets[0]; await s.emitir("connection.update", { connection: "open" }); await espera(); await m.pulso(); await espera();
+  await s.emitir("messages.upsert", { type: "notify", messages: [{ key: { id: "GZ1", remoteJid: "120363000000000002@g.us" }, message: { conversation: "oi" } }] }); await espera();
+  confere("grupo: sem o v68 no banco não ouve grupo nenhum", m.st.gruposOuvidos.length === 0 && m.st.aGuardarGrupo.length === 0);
+  await m.encerrar();
+}
+
 // 1g) v38 (motor 3.4): pacote — mensagens seguidas para o mesmo número saem no mesmo sinal; outro número espera o intervalo
 {
   const b = banco(), f = fabrica(); sessaoVinculada(b); b.intervalos = true; const esperas = [];
@@ -340,6 +376,15 @@ function sessaoVinculada(b) {
     const r = paraGuardar(c.m);
     const certo = c.esperado === null ? r === null : r && Object.entries(c.esperado).every(([k, v]) => r[k] === v);
     confere("paraGuardar: " + c.nome, certo, JSON.stringify(r));
+  }
+  { // v68: grupoParaGuardar
+    const gr = [{ apelido: "servicos", jid: "120363000000000002@g.us" }];
+    const ok = grupoParaGuardar({ key: { id: "Q1", remoteJid: "120363000000000002@g.us", participant: "111@lid", participantAlt: "5527999674855@s.whatsapp.net" }, pushName: "Tiago", messageTimestamp: 1793736000, message: { extendedTextMessage: { text: "oi" } } }, gr);
+    confere("grupoParaGuardar: número vem do participantAlt quando o participante é @lid", ok && ok.remetente_tel === "5527999674855" && ok.grupo_jid === "120363000000000002@g.us" && ok.texto === "oi", JSON.stringify(ok));
+    confere("grupoParaGuardar: grupo fora da lista = null", grupoParaGuardar({ key: { id: "Q2", remoteJid: "1@g.us" }, message: { conversation: "x" } }, gr) === null);
+    confere("grupoParaGuardar: conversa individual = null", grupoParaGuardar({ key: { id: "Q3", remoteJid: "5527999112233@s.whatsapp.net" }, message: { conversation: "x" } }, gr) === null);
+    confere("grupoParaGuardar: mensagem sem conteúdo (aviso interno) = null", grupoParaGuardar({ key: { id: "Q4", remoteJid: "120363000000000002@g.us" }, message: { protocolMessage: {} } }, gr) === null);
+    confere("grupoParaGuardar: contato vira tipo contato", (grupoParaGuardar({ key: { id: "Q5", remoteJid: "120363000000000002@g.us" }, message: { contactMessage: { displayName: "Maria", vcard: "BEGIN:VCARD" } } }, gr) || {}).tipo === "contato");
   }
   for (const c of casos.midiaParaBaixar || []) {
     const r = midiaParaBaixar(c.m);

@@ -670,7 +670,7 @@ export function criarServidor(db: Banco): McpServer {
       "(resumo das O.S. em aberto do cliente ou do veículo da O.S. da mensagem: itens, total, recebido e falta receber de cada uma e o total geral). " +
       "Par usual: orcamento + PDF do orçamento; entrega + PDF da O.S.; cobranca + boleto. " +
       "Destinatário: telefone com DDD (qualquer número), cliente_id (veja buscar_cliente) ou numero_os (usa o cliente da O.S.). Nunca em massa. " +
-      "Grupo (v65, resumo interno da oficina — nunca para cliente): grupo=\"financeiro\" manda para o grupo que o Danilo escolheu em Sistema › WhatsApp, " +
+      "Grupo (v65, resumo interno da oficina — nunca para cliente): grupo=\"financeiro\" ou grupo=\"servicos\" (Orçamentos e serviços, v68) manda para o grupo que o Danilo escolheu em Sistema › WhatsApp para aquele nome, " +
       "que só vale se os participantes forem ele e o sócio. Só texto (sem modelo e sem PDF); quem envia confere os participantes na hora e não manda se entrou alguém.",
     inputSchema: z.object({
       texto: z.string().max(2000).optional().describe("Mensagem exatamente como vai (ditada ou aprovada pelo Danilo). Vale por cima do modelo"),
@@ -688,7 +688,7 @@ export function criarServidor(db: Banco): McpServer {
         id: z.string().optional().describe("fonte nf: id da nota, se a O.S. tiver mais de uma"),
       }).optional().describe("Um PDF gerado pelo sistema (nunca caminho de arquivo); usa a O.S. de numero_os"),
       cliente_id: z.string().uuid().optional(), numero_os: z.number().int().positive().optional(), telefone: z.string().optional(),
-      grupo: z.string().max(40).optional().describe("Apelido do grupo escolhido na tela (ex.: financeiro) para resumo interno; não vai para cliente e não aceita modelo nem PDF"),
+      grupo: z.string().max(40).optional().describe("Apelido do grupo escolhido na tela (financeiro ou servicos) para resumo interno; não vai para cliente e não aceita modelo nem PDF"),
       fora_do_horario: z.boolean().default(false).describe("true só se o Danilo pediu para mandar agora, fora do horário comercial"),
       pedido: z.string().optional().describe("O pedido do Danilo, resumido, para o histórico"),
       confirmar: z.boolean().default(false),

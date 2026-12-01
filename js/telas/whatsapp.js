@@ -22,6 +22,11 @@ function regrasTexto(r) {
   return `Envio: ${d.length ? d.join(", ") : "nenhum dia"}, ${r.inicio}–${r.fim}${(r.dias || []).includes(6) && r.sabado_fim ? ` (sábado até ${r.sabado_fim})` : ""} · intervalo de ${r.intervalo_min} a ${r.intervalo_max} s entre mensagens (para o mesmo contato, em seguida: 3 s) · até ${r.por_hora} por hora e ${r.por_dia} por dia.`;
 }
 
+// Grupos que o sistema usa, cada um escolhido pelo nome (v65 financeiro; v68 servicos, que o sistema também LÊ por 30 dias)
+const SLOTS_GRUPO = [
+  { chave: "financeiro", nome: "Financeiro", efeito: "Ele recebe os resumos do financeiro.", tirar: "Os resumos do financeiro param de ir para o grupo. As mensagens já na fila para ele não são enviadas.", vazio: "Os resumos vão para o número dos avisos." },
+  { chave: "servicos", nome: "Orçamentos e serviços", efeito: "O sistema passa a guardar as mensagens dele por 30 dias.", tirar: "O sistema para de guardar as mensagens do grupo. O que já foi guardado some em até 30 dias.", vazio: "O sistema ainda não lê nenhum grupo." }
+];
 const SIT = { desligado: ["Desligado", "muted"], pareando: ["Pareando…", "info"], conectado: ["Vinculado", "ok"], erro: ["Com problema", "bad"] };
 
 export function WhatsApp() {
@@ -143,15 +148,20 @@ export function WhatsApp() {
     avisar(r.pedido ? r.detalhe : "Grupos atualizados: " + (r.grupos || 0) + ".");
     if (r.pedido) setTimeout(() => ler(), 20000);
   };
-  const escolherGrupo = async g => {
-    if (!await confirmar({ titulo: "Usar como grupo Financeiro", texto: 'O grupo "' + g.nome + '" passa a receber os resumos do financeiro. Se entrar ou sair alguém do grupo, o envio para sozinho até você conferir aqui de novo.', botao: "Usar este grupo" })) return;
-    await gravarGrupos({ ...(cfgG || {}), financeiro: { jid: g.jid, nome: g.nome, ids: g.ids || [], participantes: g.participantes || (g.ids || []).length, em: new Date().toISOString() } },
-      "Grupo Financeiro escolhido.", "grupo");
+  const escolherGrupo = async (g, slot) => {
+    const sl = SLOTS_GRUPO.find(x => x.chave === slot); if (!sl) return;
+    if (!await confirmar({ titulo: "Usar como grupo " + sl.nome, texto: 'O grupo "' + g.nome + '" passa a ser o grupo ' + sl.nome + '. ' + sl.efeito + ' Se entrar ou sair alguém do grupo, o envio para sozinho até você conferir aqui de novo.', botao: "Usar este grupo" })) return;
+    const novoG = { ...(cfgG || {}) };
+    // o mesmo grupo não fica em duas funções ao mesmo tempo
+    for (const o of SLOTS_GRUPO) if (o.chave !== slot && novoG[o.chave] && novoG[o.chave].jid === g.jid) delete novoG[o.chave];
+    novoG[slot] = { jid: g.jid, nome: g.nome, ids: g.ids || [], participantes: g.participantes || (g.ids || []).length, em: new Date().toISOString() };
+    await gravarGrupos(novoG, "Grupo " + sl.nome + " escolhido.", "grupo");
   };
-  const tirarGrupo = async () => {
-    if (!await confirmar({ titulo: "Tirar o grupo Financeiro", texto: "Os resumos do financeiro param de ir para o grupo. As mensagens já na fila para ele não são enviadas.", botao: "Tirar o grupo", perigo: true })) return;
-    const novo = { ...(cfgG || {}) }; delete novo.financeiro;
-    await gravarGrupos(novo, "Grupo Financeiro retirado.", "grupo");
+  const tirarGrupo = async slot => {
+    const sl = SLOTS_GRUPO.find(x => x.chave === slot); if (!sl) return;
+    if (!await confirmar({ titulo: "Tirar o grupo " + sl.nome, texto: sl.tirar, botao: "Tirar o grupo", perigo: true })) return;
+    const novo = { ...(cfgG || {}) }; delete novo[slot];
+    await gravarGrupos(novo, "Grupo " + sl.nome + " retirado.", "grupo");
   };
   const salvarAgente = async () => {
     const t = (txtAgente === null ? (agente && agente.texto) || "" : txtAgente).trim();
@@ -327,7 +337,7 @@ export function WhatsApp() {
 
     <div class="card">
       <h3>7. Grupos (resumos internos)</h3>
-      <p class="sub">Grupo do WhatsApp serve para os resumos internos da oficina — o financeiro, por exemplo. <b>Só grupo em que estão apenas os números autorizados abaixo</b> (o seu e o do seu sócio) pode receber: se entrar um cliente, um fornecedor ou qualquer outro número, o envio para sozinho e o motivo aparece na fila.</p>
+      <p class="sub">Grupo do WhatsApp serve para o trabalho interno da oficina: os resumos do financeiro e o grupo Orçamentos e serviços, que o sistema lê por 30 dias. <b>Só grupo em que estão apenas os números autorizados abaixo</b> (o seu e o do seu sócio) pode receber: se entrar um cliente, um fornecedor ou qualquer outro número, o envio para sozinho e o motivo aparece na fila.</p>
       <p class="sub">Só muda por aqui: o conector não escolhe grupo nem mexe nos números, como já acontece com o número dos avisos.</p>
       <div class="campo"><label for="zap-grupo-nums">Números autorizados (DDD + número, separados por vírgula)</label>
         <input id="zap-grupo-nums" class="inp" inputmode="tel" value=${numsTexto()} onInput=${e => setNums(e.target.value)} /></div>
@@ -335,9 +345,10 @@ export function WhatsApp() {
         <button type="button" class="btn btn-pri" disabled=${!!fazendo} onClick=${salvarNumeros}>${fazendo === "nums" ? "Salvando…" : "Salvar números"}</button>
         <button type="button" class="btn" id="zap-buscar-grupos" disabled=${!!fazendo || !((cfgG && cfgG.numeros || []).length)} onClick=${buscarGrupos}>${fazendo === "grupos" ? "Buscando…" : "Buscar grupos"}</button>
       </div>
-      ${cfgG && cfgG.financeiro ? html`<p class="sub">Grupo Financeiro: <b>${cfgG.financeiro.nome || cfgG.financeiro.jid}</b> · ${cfgG.financeiro.participantes || (cfgG.financeiro.ids || []).length} participantes conferidos em ${fmtDataHora(cfgG.financeiro.em)}
-        <button type="button" class="btn btn-sm btn-perigo" disabled=${!!fazendo} onClick=${tirarGrupo}>Tirar</button></p>`
-      : html`<p class="sub">Nenhum grupo escolhido ainda: os resumos vão para o número dos avisos.</p>`}
+      ${SLOTS_GRUPO.map(sl => cfgG && cfgG[sl.chave]
+        ? html`<p class="sub" key=${sl.chave}>Grupo ${sl.nome}: <b>${cfgG[sl.chave].nome || cfgG[sl.chave].jid}</b> · ${cfgG[sl.chave].participantes || (cfgG[sl.chave].ids || []).length} participantes conferidos em ${fmtDataHora(cfgG[sl.chave].em)}
+          <button type="button" class="btn btn-sm btn-perigo" disabled=${!!fazendo} onClick=${() => tirarGrupo(sl.chave)}>Tirar</button></p>`
+        : html`<p class="sub" key=${sl.chave}>Grupo ${sl.nome}: nenhum escolhido. ${sl.vazio}</p>`)}
       ${st && st.grupos && (st.grupos.lista || []).length ? html`
         <h4>Grupos do WhatsApp da oficina</h4>
         <p class="sub">Lista de ${fmtDataHora(st.grupos.em)}.</p>
@@ -345,9 +356,9 @@ export function WhatsApp() {
           ${(st.grupos.lista || []).map(g => html`<li key=${g.jid}>
             <div><span class=${"pill p-" + (g.autorizado ? "ok" : "muted")}>${g.autorizado ? "Autorizado" : "Não autorizado"}</span> <b>${g.nome || g.jid}</b> <span class="sub">· ${g.participantes} participantes</span></div>
             ${g.autorizado ? null : html`<div class="sub">${g.motivo}</div>`}
-            ${g.autorizado && !(cfgG && cfgG.financeiro && cfgG.financeiro.jid === g.jid)
-              ? html`<button type="button" class="btn btn-sm" disabled=${!!fazendo} onClick=${() => escolherGrupo(g)}>Usar como Financeiro</button>` : null}
-            ${cfgG && cfgG.financeiro && cfgG.financeiro.jid === g.jid ? html`<div class="sub">É o grupo Financeiro de agora.</div>` : null}
+            ${SLOTS_GRUPO.map(sl => g.autorizado && !(cfgG && cfgG[sl.chave] && cfgG[sl.chave].jid === g.jid)
+              ? html`<button type="button" class="btn btn-sm" key=${sl.chave} disabled=${!!fazendo} onClick=${() => escolherGrupo(g, sl.chave)}>Usar como ${sl.nome}</button>` : null)}
+            ${SLOTS_GRUPO.map(sl => cfgG && cfgG[sl.chave] && cfgG[sl.chave].jid === g.jid ? html`<div class="sub" key=${sl.chave}>É o grupo ${sl.nome} de agora.</div>` : null)}
           </li>`)}
         </ul>` : st && st.grupos ? html`<p class="sub">O levantamento não encontrou grupo nenhum no WhatsApp da oficina.</p>` : null}
       ${st && st.pedido === "grupos" ? html`<p class="sub">Buscando os grupos no tablet… a lista aparece aqui em até 30 segundos.</p>` : null}

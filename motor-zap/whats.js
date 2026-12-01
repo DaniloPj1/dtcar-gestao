@@ -46,6 +46,21 @@ export function paraGuardar(m) {
   return r;
 }
 
+/** v68: mensagem de GRUPO para guardar (só quando o grupo está escolhido na tela: "grupos" = JIDs escolhidos).
+ *  Quem escreveu vem de participant (telefone ou @lid). null = não guarda. */
+export function grupoParaGuardar(m, grupos) {
+  const k = m && m.key; if (!k || !k.id || !/@g\.us$/.test(String(k.remoteJid || ""))) return null;
+  const g = (grupos || []).find((x) => x && x.jid === k.remoteJid); if (!g) return null;
+  const t = textoDaMensagem(m); if (!t) return null;
+  const ts = Number(m.messageTimestamp && (m.messageTimestamp.low ?? m.messageTimestamp)) || 0;
+  const quem = [k.participantAlt, k.participantPn, k.participant].find((j) => /@s\.whatsapp\.net$/.test(String(j || "")));
+  const r = { msg_id: k.id, grupo_jid: k.remoteJid, remetente_tel: k.fromMe ? "" : (quem ? digitosJid(quem) : ""),
+    remetente_nome: k.fromMe ? "" : String(m.pushName || "").slice(0, 80), de_mim: !!k.fromMe,
+    texto: t.texto.slice(0, 4000), tipo: t.tipo, em: new Date(ts ? ts * 1000 : Date.now()).toISOString() };
+  const cit = mensagemCitada(m); if (cit) r.responde_a = cit;
+  return r;
+}
+
 /** v36: id da mensagem citada com "Responder" (o Danilo responde em cima do aviso para dizer de qual cliente é). */
 export function mensagemCitada(m) {
   const c = conteudo(m); if (!c) return "";

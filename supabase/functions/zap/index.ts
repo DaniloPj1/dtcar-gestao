@@ -1054,7 +1054,8 @@ export const atender = withSupabase({ auth: "user" }, async (req, ctx) => {
     const autorizados: string[] = (((aut as any)?.dados?.zapGrupos?.numeros) || []).map(String);
     if (!autorizados.length) return json({ erro: "Cadastre os números autorizados (o seu e o do sócio) antes de buscar os grupos." }, 400);
     if ((await vez.motor()).ativo) {
-      const { error } = await adm.rpc("whatsapp_pedir_grupos");
+      // com o cliente do USUÁRIO (admin já conferido acima): a função do banco confere e_admin() e com a chave de servidor ele é falso
+      const { error } = await ctx.supabase.rpc("whatsapp_pedir_grupos");
       if (error) return json({ erro: /function|does not exist|PGRST202/i.test(error.message) ? "Falta rodar o supabase/v65.sql no Supabase." : error.message }, 400);
       return json({ ok: true, ms: ms(), pedido: true, detalhe: "Pedido enviado ao motor do tablet: a lista chega em até 30 segundos." });
     }

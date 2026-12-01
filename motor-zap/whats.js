@@ -46,12 +46,33 @@ export function paraGuardar(m) {
   return r;
 }
 
+/** v69: contatos (vCard) de uma mensagem de contato: "Nome: telefone" por linha (o WhatsApp manda o telefone só dentro do vCard). */
+export function contatosDaMensagem(m) {
+  const c = conteudo(m); if (!c) return [];
+  const cards = c.contactMessage ? [c.contactMessage] : (c.contactsArrayMessage && Array.isArray(c.contactsArrayMessage.contacts) ? c.contactsArrayMessage.contacts : []);
+  const out = [];
+  for (const x of cards.slice(0, 5)) {
+    const v = String((x && x.vcard) || "");
+    const nome = String((x && x.displayName) || (v.match(/^FN[^:]*:(.*)$/m) || [])[1] || "").trim().slice(0, 80);
+    const tels = [];
+    for (const l of v.split(/\r?\n/)) {
+      if (!/^(?:[\w-]+\.)?TEL/i.test(l)) continue;
+      const wa = (l.match(/waid=(\d+)/i) || [])[1];
+      const d = (wa || (l.split(":").slice(1).join(":") || "").replace(/\D/g, ""));
+      if (d.length >= 10 && !tels.includes(d)) tels.push(d);
+    }
+    if (tels.length) out.push((nome || "sem nome") + ": " + tels.join(", "));
+  }
+  return out;
+}
+
 /** v68: mensagem de GRUPO para guardar (só quando o grupo está escolhido na tela: "grupos" = JIDs escolhidos).
  *  Quem escreveu vem de participant (telefone ou @lid). null = não guarda. */
 export function grupoParaGuardar(m, grupos) {
   const k = m && m.key; if (!k || !k.id || !/@g\.us$/.test(String(k.remoteJid || ""))) return null;
   const g = (grupos || []).find((x) => x && x.jid === k.remoteJid); if (!g) return null;
   const t = textoDaMensagem(m); if (!t) return null;
+  if (t.tipo === "contato") { const cs = contatosDaMensagem(m); if (cs.length) t.texto = "[contato] " + cs.join(" | "); }
   const ts = Number(m.messageTimestamp && (m.messageTimestamp.low ?? m.messageTimestamp)) || 0;
   const quem = [k.participantAlt, k.participantPn, k.participant].find((j) => /@s\.whatsapp\.net$/.test(String(j || "")));
   const r = { msg_id: k.id, grupo_jid: k.remoteJid, remetente_tel: k.fromMe ? "" : (quem ? digitosJid(quem) : ""),

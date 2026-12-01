@@ -25,7 +25,7 @@ import { fileURLToPath } from "node:url";
 import { randomUUID } from "node:crypto";
 import { paraGuardar, grupoParaGuardar, jidParaEnvio, midiaParaBaixar, enviarComArquivo, pdfConfere, conferirGrupoAgora, listarGrupos, numeroDoSock } from "./whats.js";
 
-export const VERSAO = "3.9";
+export const VERSAO = "3.10";
 
 /** Versão do WhatsApp Web que o servidor aceita HOJE (cópia em supabase/functions/zap/index.ts: mudou aqui, mude lá).
  *  A versão que vem embutida na biblioteca envelhece. Quando o WhatsApp corta as antigas, ele recusa a conexão com

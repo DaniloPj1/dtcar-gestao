@@ -275,13 +275,16 @@
         if (!vao.length) erros.push("Nenhum item aprovado: o orçamento precisa de pelo menos um item para virar O.S.");
         const tel = String(o.cliente.telefone || "").replace(/\D/g, "");
         if (!o.cliente_id && (tel.length < 10 || tel.length > 11)) erros.push("Cliente sem cadastro: informe o telefone com DDD no orçamento (a O.S. precisa do cadastro do cliente).");
-        if (!o.veiculo_id && !/^[A-Z]{3}[0-9][A-Z0-9][0-9]{2}$/.test(o.veiculo.placa || "")) erros.push("Informe a placa do veículo no orçamento (ABC1234 ou ABC1D23): a O.S. precisa do veículo.");
+        const semPlaca = !o.veiculo_id && !(o.veiculo.placa || "") && !!String(o.veiculo.marca || "").trim() && !!String(o.veiculo.modelo || "").trim(); // v70
+        if (semPlaca) avisos.push("Veículo sem placa: a O.S. abre sem veículo no cadastro (marca e modelo ficam só na O.S.).");
+        else if (!o.veiculo_id && !(o.veiculo.placa || "")) erros.push("Informe a placa do veículo no orçamento (ABC1234 ou ABC1D23). Se o carro não tem placa, informe a marca e o modelo.");
+        else if (!o.veiculo_id && !/^[A-Z]{3}[0-9][A-Z0-9][0-9]{2}$/.test(o.veiculo.placa || "")) erros.push("Placa inválida no orçamento (ABC1234 ou ABC1D23). Se o carro não tem placa, deixe a placa em branco e informe a marca e o modelo.");
         if ((o.desconto || 0) > sub + 0.001 && vao.length) erros.push("O desconto do orçamento ficou maior que os itens aprovados.");
         const resumo = { orcamento: ref, itens_aprovados: vao.length, itens_nao_aprovados: ficam.length, nao_aprovados: ficam.map(i => i.descricao).join("; "), subtotal: sub, desconto: o.desconto || 0, total: Math.max(0, sub - (o.desconto || 0)), cliente_novo: !o.cliente_id, veiculo_novo: !o.veiculo_id, avisos };
         if (erros.length) return { ...resumo, pode_aprovar: false, gravado: false, erros };
         if (!gravar) return { ...resumo, pode_aprovar: true, gravado: false };
         let cli = o.cliente_id && db.clientes.find(c => c.id === o.cliente_id); if (!cli) { cli = { id: uid(), nome: o.cliente.nome, telefone: tel, codigo: 900 + db.clientes.length }; db.clientes.push(cli); }
-        let vei = o.veiculo_id && db.veiculos.find(v => v.id === o.veiculo_id); if (!vei) { vei = { id: uid(), ...o.veiculo, cliente_id: cli.id }; db.veiculos.push(vei); }
+        let vei = o.veiculo_id && db.veiculos.find(v => v.id === o.veiculo_id); if (!vei && semPlaca) vei = { id: null, ...o.veiculo }; else if (!vei) { vei = { id: uid(), ...o.veiculo, cliente_id: cli.id }; db.veiculos.push(vei); }
         window.__SEQ = Math.max(window.__SEQ || 0, ...db.ordens.map(x => Number(x.numero) || 0)) + 1;
         const os = { id: uid(), numero: window.__SEQ, status: "execucao", cliente_id: cli.id, veiculo_id: vei.id, cliente: { nome: cli.nome, telefone: cli.telefone }, veiculo: { placa: vei.placa, marca: vei.marca || "", modelo: vei.modelo || "", ano: vei.ano || "" },
           km_entrada: null, reclamacao: o.reclamacao, checkin: { feito: false, aguardando_veiculo: true, orcamento: ref }, total: resumo.total, desconto: o.desconto || 0, recebido: 0, tabela_preco: o.tabela_preco, condicoes_pagamento: o.condicoes_pagamento,

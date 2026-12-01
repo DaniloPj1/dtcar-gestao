@@ -56,7 +56,7 @@ export function contatosDaMensagem(m) {
     const nome = String((x && x.displayName) || (v.match(/^FN[^:]*:(.*)$/m) || [])[1] || "").trim().slice(0, 80);
     const tels = [];
     for (const l of v.split(/\r?\n/)) {
-      if (!/^TEL/i.test(l)) continue;
+      if (!/^(?:[\w-]+\.)?TEL/i.test(l)) continue;
       const wa = (l.match(/waid=(\d+)/i) || [])[1];
       const d = (wa || (l.split(":").slice(1).join(":") || "").replace(/\D/g, ""));
       if (d.length >= 10 && !tels.includes(d)) tels.push(d);

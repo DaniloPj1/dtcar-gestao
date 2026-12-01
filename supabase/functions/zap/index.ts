@@ -763,7 +763,7 @@ Responda SOMENTE com um objeto JSON, sem texto fora dele. Campos:
 Se "agendamento": "placa" (7 caracteres, só letras e números), "data" (AAAA-MM-DD), "hora" (HH:MM ou vazio), "servico" (o que fazer, curto, com a primeira letra maiúscula), "cliente" (nome, se a mensagem disser), "telefone" (do cliente, se vier), "marca" e "modelo" (se vierem).
 Se "contato": "cliente" (nome) e "telefone" (com DDD).
 Se "duvida" ou "certeza" baixa: "pergunta" (uma pergunta curta ao dono, em português, dizendo o que falta).
-Datas: use "hoje" e "dia_semana" que vêm no pedido. "segunda", "sexta" etc. = a PRÓXIMA ocorrência depois de hoje; "amanhã" = hoje+1; "dia 17" = o próximo dia 17. Nunca invente placa, telefone, data ou serviço: se faltar, é "duvida". Mensagem que fala de agendamento já feito (resumo, confirmação) é "conversa". Se houver "contexto" (resposta do dono a uma pergunta sua), use-o para completar o que faltava.`;
+Datas: use "hoje" e "dia_semana" que vêm no pedido. "segunda", "sexta" etc. = a PRÓXIMA ocorrência depois de hoje; "amanhã" = hoje+1; "dia 17" = o próximo dia 17. Nunca invente placa, telefone, data ou serviço: se faltar, é "duvida". Mensagem que fala de agendamento já feito (resumo, confirmação) é "conversa". Pedido para CANCELAR, DESMARCAR ou REMARCAR um agendamento é "duvida" (o sistema só cria agendamentos novos; pergunte ao dono). Se a mensagem trouxer mais de um carro ou cliente, é "duvida". Se houver "contexto" (resposta do dono a uma pergunta sua), use-o para completar o que faltava.`;
 
 export function pedidoGrupo(it: ItemGrupo): string {
   // texto de terceiros nunca fecha nem abre as tags do pedido (mesma regra do v36)
@@ -814,7 +814,11 @@ export async function grupo(adm: any, buscar: typeof fetch = fetch, limiteMs = 1
     for (const it of lista) {
       const r = await classificarGrupo(it, buscar);
       const { error: e2 } = await adm.rpc("whatsapp_grupo_resultado", { p_id: it.id, p_dados: r.dados || null, p_erro: r.erro || null, p_final: !!r.final });
-      if (e2) return json({ erro: e2.message, feitos, falhas }, 500);
+      if (e2) {
+        // o banco recusou a gravação: conta como tentativa (3 e desiste) para não travar as mensagens seguintes
+        await adm.rpc("whatsapp_grupo_resultado", { p_id: it.id, p_dados: null, p_erro: "banco: " + String(e2.message).slice(0, 200), p_final: false });
+        falhas++; continue;
+      }
       if (r.dados) feitos++; else falhas++;
     }
   }

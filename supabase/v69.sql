@@ -58,7 +58,7 @@ declare v jsonb;
 begin
   -- mensagem velha (motor parado, histórico) não vira agendamento: seria agendar por conversa de ontem
   update public.whatsapp_grupo_mensagens set interpretada_em = now(), interpretacao_erro = 'antiga'
-   where interpretada_em is null and em < now() - interval '6 hours';
+   where interpretada_em is null and contexto = '' and em < now() - interval '6 hours';
   select coalesce(jsonb_agg(x order by x.em), '[]'::jsonb) into v from (
     select m.id, m.msg_id, m.texto, m.tipo, m.remetente_nome, m.remetente_tel, m.em, m.contexto,
            (select coalesce(jsonb_agg(jsonb_build_object('quem', case when r.de_mim then 'sistema' else coalesce(nullif(r.remetente_nome, ''), r.remetente_tel) end,
@@ -134,11 +134,11 @@ begin
     v_serv := left(btrim(coalesce(d ->> 'servico', '')), 200);
     begin v_data := (d ->> 'data')::date; exception when others then v_data := null; end;
     begin v_hora := nullif(btrim(coalesce(d ->> 'hora', '')), '')::time; exception when others then v_hora := null; end;
-    if v_placa !~ '^[A-Z]{3}[0-9][A-Z0-9][0-9]{2}$' or v_data is null or v_data < v_hoje or v_data > v_hoje + 400 or v_serv = '' then
+    if v_placa !~ '^[A-Z]{3}[0-9][A-Z0-9][0-9]{2}$' or v_data is null or v_data < v_hoje or v_data > v_hoje + 120 or v_serv = '' then
       v_res := public.whatsapp_grupo_duvida(m, 'Entendi como agendamento, mas faltou algo certo: '
         || concat_ws(', ',
              case when v_placa !~ '^[A-Z]{3}[0-9][A-Z0-9][0-9]{2}$' then 'a placa' end,
-             case when v_data is null or v_data < v_hoje or v_data > v_hoje + 400 then 'o dia' end,
+             case when v_data is null or v_data < v_hoje or v_data > v_hoje + 120 then 'o dia' end,
              case when v_serv = '' then 'o serviço' end) || '. Me diga o que falta.');
       update public.whatsapp_grupo_mensagens set interpretada_em = now(), interpretacao = d, interpretacao_erro = null where id = p_id;
       return v_res;
@@ -229,7 +229,7 @@ end $$;
 create or replace function public.whatsapp_grupo_acordar() returns void
 language plpgsql security definer set search_path = public as $$
 begin
-  if not exists (select 1 from public.whatsapp_grupo_mensagens where interpretada_em is null and not de_mim and tentativas < 3 and grupo_apelido = 'servicos' and em > now() - interval '6 hours') then return; end if;
+  if not exists (select 1 from public.whatsapp_grupo_mensagens where interpretada_em is null and not de_mim and tentativas < 3 and grupo_apelido = 'servicos' and (contexto <> '' or em > now() - interval '6 hours')) then return; end if;
   if to_regprocedure('net.http_post(text,jsonb,jsonb,jsonb,integer)') is null then return; end if;
   execute $q$ select net.http_post(
       url := 'https://vbbklawlbxznsemkgtvg.supabase.co/functions/v1/zap',
@@ -319,6 +319,17 @@ begin
     if p.resumo = '' then
       perform public.whatsapp_interno('⚠️ Não postei: este aviso não tem resumo para o grupo.');
       return 'sem resumo';
+    end if;
+    if p.tipo = 'agendamento' then
+      -- o resumo é de uma agenda de dias atrás? Só posta se o agendamento continua como estava
+      if p.criado_em < now() - interval '48 hours' or not exists (
+           select 1 from public.agendamentos a where a.id = p.agendamento_id and a.situacao not in ('cancelado', 'faltou')
+              and a.data >= (now() at time zone 'America/Sao_Paulo')::date
+              and a.data = (p.dados ->> 'data')::date and coalesce(a.servico, '') <> '') then
+        update public.whatsapp_grupo_propostas set situacao = 'expirada', atualizado_em = now() where id = p.id;
+        perform public.whatsapp_interno('⚠️ Não postei: este agendamento mudou ou foi cancelado na Agenda (ou o aviso é antigo). Confira a Agenda.');
+        return 'proposta desatualizada';
+      end if;
     end if;
     insert into public.whatsapp_fila (telefone, grupo_jid, texto, cliente_nome, origem, pedido_por, fora_horario, interno)
     values ('', v_jid, left(p.resumo, 2000), left('Grupo ' || coalesce(v_g ->> 'nome', p.grupo_apelido), 120), 'sistema', 'OK do Danilo ao resumo do agendamento', true, true)

@@ -417,6 +417,16 @@ for (const f of ["telefoneDaChave", "textoDaMensagem", "paraGuardar", "mensagemC
   const j = await resp.json();
   const res = chamadas.find((x) => x[0] === "whatsapp_grupo_resultado");
   confere("v69: ciclo devolve o resultado ao banco", j.ok && j.feitos === 1 && res && res[1].p_id === 5 && res[1].p_dados.tipo === "conversa" && res[1].p_erro === null, JSON.stringify(j));
+  // o banco recusa a gravação de uma mensagem: ela conta como tentativa e a seguinte é processada
+  const it2 = { ...it, id: 6, msg_id: "G6" }; let lote = 0; const chamadas2: any[] = [];
+  const adm2 = { rpc: async (nome: string, args: any) => { chamadas2.push([nome, args]);
+    if (nome === "whatsapp_grupo_pegar") { return { data: lote++ === 0 ? [it, it2] : [], error: null }; }
+    if (nome === "whatsapp_grupo_resultado" && args.p_id === 5 && args.p_dados) return { data: null, error: { message: "violates check constraint" } };
+    return { data: "ok", error: null }; } };
+  const rb = await (await grupo(adm2, iaG({ content: [{ type: "text", text: '{"tipo":"conversa"}' }] }), 5000)).json();
+  confere("v69: erro do banco numa mensagem não trava as seguintes", rb.ok && rb.falhas === 1 && rb.feitos === 1
+    && chamadas2.some((x) => x[0] === "whatsapp_grupo_resultado" && x[1].p_id === 5 && /^banco:/.test(x[1].p_erro || "")), JSON.stringify(rb));
+  confere("v69: regras tratam cancelar/remarcar como dúvida", /CANCELAR, DESMARCAR ou REMARCAR/.test(SISTEMA_GRUPO));
   const semV69 = { rpc: async () => ({ data: null, error: { message: "Could not find the function public.whatsapp_grupo_pegar (PGRST202)" } }) };
   const r2 = await grupo(semV69, iaG({}), 1000);
   confere("v69: sem rodar o v69: mensagem clara", r2.status === 500 && /v69\.sql/.test((await r2.json()).erro));

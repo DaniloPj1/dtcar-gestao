@@ -99,6 +99,25 @@ do $$ declare r jsonb; s text; i bigint; n int; q record; d date := (now() at ti
   insert into public.whatsapp_mensagens (msg_id, jid, telefone, de_mim, texto, tipo, em) values ('R3', '5527997696545@s.whatsapp.net', '5527997696545', false, 'OK', 'texto', now());
   perform public.whatsapp_comando((select m from public.whatsapp_mensagens m where msg_id = 'R3'));
 
+  -- 11. dúvida respondida sobre mensagem de mais de 6 h NÃO é descartada
+  insert into public.whatsapp_grupo_mensagens (msg_id, grupo_jid, grupo_apelido, texto, em, contexto) values ('M12', '120363000000000002@g.us', 'servicos', 'agenda aquele carro', now() - interval '9 hours', 'Resposta do Danilo: placa ABC1D23');
+  if not exists (select 1 from jsonb_array_elements(public.whatsapp_grupo_pegar(10)) e where e ->> 'msg_id' = 'M12') then raise exception 'FALHOU 11: reaberta com contexto foi descartada por ser antiga'; end if;
+
+  -- 12. agendamento cancelado na Agenda antes do OK: não posta resumo velho
+  declare v_fila text; v_ag uuid; v_prop bigint; begin
+    insert into public.whatsapp_grupo_mensagens (msg_id, grupo_jid, grupo_apelido, texto) values ('M13', '120363000000000002@g.us', 'servicos', 'agenda ABC1D23');
+    i := (select id from public.whatsapp_grupo_mensagens where msg_id = 'M13');
+    s := public.whatsapp_grupo_resultado(i, jsonb_build_object('tipo','agendamento','placa','ABC1D23','cliente','Carlos','data',(d + 5)::text,'servico','Freio'));
+    if s <> 'agendado' then raise exception 'FALHOU 12: %', s; end if;
+    select id, agendamento_id into v_prop, v_ag from public.whatsapp_grupo_propostas where tipo = 'agendamento' and situacao = 'aguardando_ok' order by id desc limit 1;
+    update public.whatsapp_fila set msg_id = 'FILA-AG2' where id = (select fila_id from public.whatsapp_grupo_propostas where id = v_prop);
+    update public.agendamentos set situacao = 'cancelado', motivo = 'cliente desistiu' where id = v_ag;
+    insert into public.whatsapp_mensagens (msg_id, jid, telefone, de_mim, texto, responde_a, tipo, em) values ('R4', '5527997696545@s.whatsapp.net', '5527997696545', false, 'OK', 'FILA-AG2', 'texto', now());
+    n := (select count(*) from public.whatsapp_fila where grupo_jid = '120363000000000002@g.us');
+    s := public.whatsapp_comando((select m from public.whatsapp_mensagens m where msg_id = 'R4'));
+    if s <> 'proposta desatualizada' or (select count(*) from public.whatsapp_fila where grupo_jid = '120363000000000002@g.us') <> n then raise exception 'FALHOU 12b: % (postou resumo de agendamento cancelado)', s; end if;
+  end;
+
   -- 10. só o administrador lê as propostas; permissões
   if has_table_privilege('anon', 'public.whatsapp_grupo_propostas', 'select') then raise exception 'FALHOU 10: anon lê'; end if;
   if has_function_privilege('anon', 'public.whatsapp_grupo_resultado(bigint,jsonb,text,boolean)', 'execute') then raise exception 'FALHOU 10b: anon executa'; end if;

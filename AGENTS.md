@@ -232,8 +232,16 @@ Tudo o que aparece na tela, nos textos e nos comentários do código fica em **p
   pede `whatsapp_motor_grupos_ler` (renova a cada 5 min) e manda ao banco, por `whatsapp_motor_grupo_mensagens`, SÓ as mensagens dos grupos
   escolhidos (`grupoParaGuardar` em `motor-zap/whats.js`); o banco confere de novo (`whatsapp_grupo_por_jid`) e descarta o resto. Ficam em
   `whatsapp_grupo_mensagens` por 30 dias (limpeza `whatsapp_grupo_limpar`, cron 06h UTC), só o administrador lê, FORA de `whatsapp_mensagens`
-  (conversa de cliente, avisos e resumo não veem grupo), do backup, do banco do PC e do espelho. Parte 1 só guarda; a interpretação (agendar placa,
-  cadastrar contato, resumo no número do Danilo e OK para postar no grupo) é a parte 2, na função `zap`. Testes: `bash teste/teste_v68.sh` e `node teste/teste_motor.js`.
+  (conversa de cliente, avisos e resumo não veem grupo), do backup, do banco do PC e do espelho. Parte 1 só guarda (v68). **Parte 2 (v69, 01/12/2026): a IA
+  interpreta o grupo "servicos".** A função `zap` (ação `grupo`, acordada por cron `dtcar-zap-grupo` de 1 min via `whatsapp_grupo_acordar`) pega as
+  mensagens novas (`whatsapp_grupo_pegar`; ignora as do próprio sistema `de_mim` e as de mais de 6 h), a IA (Haiku) só CLASSIFICA e devolve JSON
+  (agendamento | contato | duvida | conversa) e o BANCO (`whatsapp_grupo_resultado`) confere placa/data/telefone e grava: agendamento na Agenda
+  (não duplica carro+dia; exige nome do cliente), contato em `clientes` (não duplica telefone). Sempre manda um aviso ao número privado do Danilo
+  (`whatsapp_interno`); dúvida = pergunta lá, e a resposta dele (Responder em cima do aviso) reabre a mensagem com contexto. O resumo do
+  agendamento só vai ao grupo com **OK** do Danilo em cima do aviso (`whatsapp_comando` agora é um porteiro: resposta a uma proposta é tratada
+  em `whatsapp_grupo_propostas`; o resto cai em `whatsapp_comando_cliente`, o comando antigo do v36). CANCELAR não posta e NÃO desfaz a agenda.
+  Motor 3.10 lê o telefone do vCard de contato mandado no grupo (`contatosDaMensagem`). `whatsapp_grupo_propostas` é log de 30 dias (fora do backup,
+  como as mensagens do grupo). Testes: `bash teste/teste_v68.sh`, `bash teste/teste_v69.sh`, `node teste/teste_motor.js`, `deno run -A teste/teste_zap.ts`.
   **Agente de mensagens (23/11/2026, sem SQL): o texto que manda na FORMA das mensagens.** O Danilo dita o conteúdo; o agente dá a forma.
   O molde que ele aprovou: título em negrito com **um** ícone (o único da mensagem, escolhido pelo assunto), saudação pela hora do envio
   ("Sr."/"Sra." + primeiro nome; empresa = o contato pelo nome, com a empresa junto do veículo; "Boa noite" das 18h em diante), informações

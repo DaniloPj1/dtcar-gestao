@@ -385,6 +385,11 @@ function sessaoVinculada(b) {
     confere("grupoParaGuardar: conversa individual = null", grupoParaGuardar({ key: { id: "Q3", remoteJid: "5527999112233@s.whatsapp.net" }, message: { conversation: "x" } }, gr) === null);
     confere("grupoParaGuardar: mensagem sem conteúdo (aviso interno) = null", grupoParaGuardar({ key: { id: "Q4", remoteJid: "120363000000000002@g.us" }, message: { protocolMessage: {} } }, gr) === null);
     confere("grupoParaGuardar: contato vira tipo contato", (grupoParaGuardar({ key: { id: "Q5", remoteJid: "120363000000000002@g.us" }, message: { contactMessage: { displayName: "Maria", vcard: "BEGIN:VCARD" } } }, gr) || {}).tipo === "contato");
+    // v69 (motor 3.10): o telefone do contato vem só dentro do vCard
+    const cc = grupoParaGuardar({ key: { id: "Q6", remoteJid: "120363000000000002@g.us" }, message: { contactMessage: { displayName: "João Silva", vcard: "BEGIN:VCARD\nVERSION:3.0\nFN:João Silva\nTEL;type=CELL;type=VOICE;waid=5527998881234:+55 27 99888-1234\nEND:VCARD" } } }, gr);
+    confere("grupoParaGuardar: contato leva nome e telefone do vCard", cc && cc.texto === "[contato] João Silva: 5527998881234", JSON.stringify(cc));
+    const c2 = grupoParaGuardar({ key: { id: "Q7", remoteJid: "120363000000000002@g.us" }, message: { contactsArrayMessage: { contacts: [{ displayName: "Ana", vcard: "BEGIN:VCARD\nTEL:(27) 3722-1000\nEND:VCARD" }, { displayName: "Sem fone", vcard: "BEGIN:VCARD\nEND:VCARD" }] } } }, gr);
+    confere("grupoParaGuardar: vários contatos, sem waid usa os dígitos; sem telefone é ignorado", c2 && c2.texto === "[contato] Ana: 2737221000", JSON.stringify(c2));
   }
   for (const c of casos.midiaParaBaixar || []) {
     const r = midiaParaBaixar(c.m);

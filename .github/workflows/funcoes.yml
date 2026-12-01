@@ -94,7 +94,7 @@ jobs:
           set -euo pipefail
           for f in ${{ steps.lista.outputs.funcoes }}; do
             echo "::group::$f"
-            supabase functions deploy "$f" --project-ref "$PROJETO"
+            supabase functions deploy "$f" --project-ref "$PROJETO" --yes
             echo "::endgroup::"
           done
 

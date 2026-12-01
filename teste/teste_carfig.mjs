@@ -69,5 +69,23 @@ confere("programa do Windows busca do site", figuraDoCarro({ marca: "Fiat", mode
   "https://gestao.dtcarcentroautomotivo.com.br/catalogo/veiculos/fiat-uno-mille-branco.jpg");
 delete globalThis.location;
 
+// --- marca escrita de outro jeito no cadastro: a figura tem de aparecer do mesmo jeito.
+// "Wolkswagem" é como quase toda a frota VW está gravada; antes disto nenhum VW recebia figura.
+confere("Wolkswagem casa com volkswagen", f({ marca: "Wolkswagem", modelo: "FOX 1.0 GII", ano: "2014", cor: "Cinza" }),
+  "volkswagen-fox-2011-cinza.jpg");
+// sem a cor exata (não há Fox prata) continua valendo a regra de sempre: branco antes de prata
+confere("Wolkswagem prata cai no branco", f({ marca: "Wolkswagem", modelo: "FOX 1.0 GII", ano: "2014", cor: "Prata" }),
+  "volkswagen-fox-2011-branco.jpg");
+confere("Volkswagen escrito certo continua casando", f({ marca: "Volkswagen", modelo: "FOX 1.0 GII", ano: "2013", cor: "Preto" }),
+  "volkswagen-fox-2011-preto.jpg");
+confere("VW no modelo casa", f({ marca: "", modelo: "VW/FOX 1.0 GII", ano: "2012", cor: "Branco" }),
+  "volkswagen-fox-2011-branco.jpg");
+confere("GM no modelo casa com chevrolet", f({ marca: "", modelo: "GM/CELTA 1.0L LT", ano: "2013", cor: "Prata" }),
+  "chevrolet-celta-2012-prata.jpg");
+confere("CHEV no modelo casa com chevrolet", f({ marca: "", modelo: "CHEV/ONIX 1.4MT LT", ano: "2013", cor: "Vermelho" }),
+  "chevrolet-onix-2012-vermelho.jpg");
+// a variante não pode inventar figura para carro de outra marca
+confere("marca desconhecida continua sem figura", f({ marca: "Chery", modelo: "TIGGO 5X", ano: "2022", cor: "Branco" }), "");
+
 console.log(erro ? `FALHOU: ${erro} erro(s), ${ok} ok` : `OK: ${ok} conferências`);
 process.exit(erro ? 1 : 0);

@@ -70,12 +70,25 @@ export function anoModelo(ano) {
 
 const semAcento = s => String(s || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
 
+/* A marca vem escrita de várias formas no cadastro ("Wolkswagem", "VW/GOL", "GM/CELTA", "Mercedez Benz").
+   Sem isto a figura existe no catálogo e mesmo assim não aparece no card, porque a chave da figura usa o
+   nome certo da marca. Cada variante entra também com o nome canônico. */
+export const MARCAS_VARIANTES = {
+  wolkswagem: "volkswagen", wolksvagem: "volkswagen", volkswagem: "volkswagen",
+  volksvagen: "volkswagen", volks: "volkswagen", vw: "volkswagen",
+  gm: "chevrolet", chev: "chevrolet", chevrolett: "chevrolet",
+  mercedez: "mercedes", mbenz: "mercedes", benz: "mercedes",
+  hyunday: "hyundai",
+};
+
 /** Palavras de marca + modelo, também separando letra de número ("CS4X4" → cs, 4, x; "S10" continua s10 inteiro). */
 export function palavrasDoVeiculo(v) {
   const texto = semAcento([v && v.marca, v && v.modelo].filter(Boolean).join(" "));
   const brutas = texto.split(/[^a-z0-9]+/).filter(Boolean);
   const partidas = texto.replace(/([a-z])(\d)/g, "$1 $2").replace(/(\d)([a-z])/g, "$1 $2").split(/[^a-z0-9]+/).filter(Boolean);
-  return new Set([...brutas, ...partidas]);
+  const palavras = new Set([...brutas, ...partidas]);
+  for (const p of [...palavras]) { const canonico = MARCAS_VARIANTES[p]; if (canonico) palavras.add(canonico); }
+  return palavras;
 }
 
 /** Nome padronizado da cor do cadastro ("Branca" → branco, "Grafite" → cinza). */

@@ -25,7 +25,7 @@ const adm = { from: () => ({ select: () => q("select"), upsert: (d: unknown) => 
 Deno.env.set("SUPABASE_URL", "https://vbbklawlbxznsemkgtvg.supabase.co");
 Deno.env.set("SUPABASE_PUBLISHABLE_KEYS", JSON.stringify({ default: "sb_publishable_teste" }));
 Deno.env.set("SUPABASE_JWKS", JSON.stringify({ keys: [] }));
-const { sessaoNoBanco, atender, enviarTexto, vinculado, vezNoBanco, semV24, paraGuardar, variacoes, jidParaEnvio, guardaDaVez, midiaParaBaixar, tratarMidia, atenderMotor, atenderAgendamento, pdfDaPasta, enviarComArquivo, assistente, reescrever, limparProposta, pedidoAssistente, SISTEMA_ASSISTENTE, textoDoAgente, garantirAssinatura, ASSINATURA, comSaudacaoDoEnvio, horaBrasilia, chaveTel, participantesDoGrupo, grupoLiberado, grupoIgualAoEscolhido, listarGrupos, conferirGrupoAgora } = await import("../supabase/functions/zap/index.ts");
+const { sessaoNoBanco, atender, enviarTexto, vinculado, vezNoBanco, semV24, paraGuardar, variacoes, jidParaEnvio, guardaDaVez, midiaParaBaixar, tratarMidia, atenderMotor, atenderAgendamento, pdfDaPasta, enviarComArquivo, assistente, reescrever, limparProposta, pedidoAssistente, SISTEMA_ASSISTENTE, textoDoAgente, garantirAssinatura, ASSINATURA, comSaudacaoDoEnvio, horaBrasilia, chaveTel, participantesDoGrupo, grupoLiberado, grupoIgualAoEscolhido, listarGrupos, conferirGrupoAgora, versaoWaWeb, VERSAO_WA_MS } = await import("../supabase/functions/zap/index.ts");
 const s = sessaoNoBanco(adm as any);
 
 let c = await s.carregar();
@@ -358,6 +358,31 @@ for (const f of ["telefoneDaChave", "textoDaMensagem", "paraGuardar", "mensagemC
   await reescrever({ id: 1, base: "avisa que ficou pronto" }, iaOk, await textoDoAgente(admMeu));
   confere("agente: o pedido à IA leva o texto gravado na tela", vistos.length === 1 && vistos[0].system === meu, JSON.stringify(vistos[0] || {}).slice(0, 120));
   Deno.env.delete("ANTHROPIC_API_KEY");
+}
+
+// ---------- versão do WhatsApp Web ao vivo (01/12/2026: a embutida foi recusada com "Connection Failure") ----------
+{
+  const VIVA = [2, 3000, 1056670190], DA_LIB = [2, 3000, 1043857760];
+  let t = 0; const agora = () => t;
+  const web = () => Promise.resolve({ version: VIVA, isLatest: true } as any);
+  const lib = () => Promise.resolve({ version: DA_LIB, isLatest: true } as any);
+  const quebrado = () => Promise.reject(new Error("sem rede"));
+  const nunca = () => new Promise<any>(() => {});
+
+  confere("versão: usa a do web.whatsapp.com", JSON.stringify(await versaoWaWeb(web, lib, agora)) === JSON.stringify(VIVA));
+  confere("versão: guardada por 1 hora (não pede de novo)", JSON.stringify(await versaoWaWeb(quebrado as any, quebrado as any, agora)) === JSON.stringify(VIVA) && VERSAO_WA_MS === 3600000);
+
+  t += VERSAO_WA_MS + 1;
+  confere("versão: web fora do ar cai na biblioteca", JSON.stringify(await versaoWaWeb(quebrado as any, lib, agora)) === JSON.stringify(DA_LIB));
+
+  t += VERSAO_WA_MS + 1;
+  const i = Date.now();
+  const r = await versaoWaWeb(nunca as any, quebrado as any, agora, 150);
+  confere("versão: web que não responde não trava a conexão", Date.now() - i < 2000 && JSON.stringify(r) === JSON.stringify(DA_LIB), String(Date.now() - i) + " ms");
+
+  // nada guardado e tudo fora do ar: undefined = a biblioteca usa a embutida (melhor tentar do que não conectar)
+  const m = await import("../supabase/functions/zap/index.ts?limpo=1");
+  confere("versão: tudo fora do ar devolve undefined", (await m.versaoWaWeb(quebrado as any, quebrado as any)) === undefined);
 }
 
 console.log(ok.map((x) => "OK " + x).join("\n")); console.log("FALHAS", JSON.stringify(falhas));

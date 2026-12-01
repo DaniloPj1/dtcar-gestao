@@ -103,7 +103,7 @@ const silencioso = { log() {}, error() {} };
 const fechamento = (codigo) => ({ connection: "close", lastDisconnect: { error: Object.assign(new Error("caiu " + codigo), { output: { statusCode: codigo } }) } });
 
 function novo(b, f, extra = {}) {
-  return criarMotor({ config: { url: "https://x.supabase.co", publica: "pub", chave: CHAVE, aparelho: "Galaxy A15" }, buscar: (u, o) => b.buscar(u, o), criarSocket: f.criar, saida: silencioso, agora: () => b.agora, esperasGravar: [0, 0, 0], esperarDigitando: async () => {}, ...extra });
+  return criarMotor({ config: { url: "https://x.supabase.co", publica: "pub", chave: CHAVE, aparelho: "Galaxy A15" }, buscar: (u, o) => b.buscar(u, o), criarSocket: f.criar, saida: silencioso, agora: () => b.agora, esperasGravar: [0, 0, 0], esperarDigitando: async () => {}, versaoWa: async () => [2, 3000, 1], ...extra });
 }
 // sessão vinculada pelo QR (só creds.me), com bytes no formato do conversor da biblioteca
 function sessaoVinculada(b) {

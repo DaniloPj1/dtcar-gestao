@@ -17,7 +17,7 @@
 // v36 (motor 3.3): guarda também qual mensagem foi citada com "Responder" (responde_a): é assim que o banco sabe para qual
 // cliente é a resposta que o Danilo manda em cima do aviso.
 // Biblioteca: SOMENTE o pacote oficial "baileys" (WhiskeySockets), versão travada no package.json.
-import makeWASocket, { BufferJSON, Browsers, DisconnectReason, initAuthCreds, makeCacheableSignalKeyStore, proto, downloadMediaMessage } from "baileys";
+import makeWASocket, { BufferJSON, Browsers, DisconnectReason, initAuthCreds, makeCacheableSignalKeyStore, proto, downloadMediaMessage, fetchLatestWaWebVersion, fetchLatestBaileysVersion } from "baileys";
 import { readFileSync } from "node:fs";
 import { homedir, hostname, platform, release } from "node:os";
 import { join, dirname } from "node:path";
@@ -25,7 +25,30 @@ import { fileURLToPath } from "node:url";
 import { randomUUID } from "node:crypto";
 import { paraGuardar, jidParaEnvio, midiaParaBaixar, enviarComArquivo, pdfConfere, conferirGrupoAgora, listarGrupos, numeroDoSock } from "./whats.js";
 
-export const VERSAO = "3.7";
+export const VERSAO = "3.8";
+
+/** Versão do WhatsApp Web que o servidor aceita HOJE (cópia em supabase/functions/zap/index.ts: mudou aqui, mude lá).
+ *  A versão que vem embutida na biblioteca envelhece. Quando o WhatsApp corta as antigas, ele recusa a conexão com
+ *  "Connection Failure" (405, cliente velho demais) ANTES de mandar o QR: o motor para de enviar e de receber, o QR Code
+ *  não aparece na tela e no registro não fica erro nenhum que explique. Foi o que parou a oficina em 01/12/2026 (a
+ *  baileys 7.0.0-rc14 anuncia 2.3000.1043857760, que o WhatsApp passou a recusar de madrugada).
+ *  Por isso a versão é buscada ao vivo em web.whatsapp.com antes de conectar; sem resposta, tenta o repositório da
+ *  biblioteca e, por último, devolve undefined (a biblioteca usa a embutida — melhor tentar do que não conectar).
+ *  Fica guardada por 1 hora para não pedir a cada reconexão (o motor reconecta sozinho várias vezes por dia). */
+export const VERSAO_WA_MS = 3600000;
+let versaoWa = null;
+export async function versaoWaWeb(doWeb = fetchLatestWaWebVersion, daBiblioteca = fetchLatestBaileysVersion, agora = Date.now, limiteMs = 8000) {
+  if (versaoWa && agora() - versaoWa.em < VERSAO_WA_MS) return versaoWa.v;
+  for (const buscar of [doWeb, daBiblioteca]) {
+    let t;
+    try {
+      const r = await Promise.race([buscar({}),
+        new Promise((_, x) => { t = setTimeout(() => x(new Error("não respondeu a tempo")), limiteMs); })]);
+      if (r && !r.error && Array.isArray(r.version) && r.version.length === 3) { versaoWa = { v: r.version, em: agora() }; return r.version; }
+    } catch (e) { console.error(hora(), "versão do WhatsApp Web", e.message); } finally { clearTimeout(t); }
+  }
+  return versaoWa ? versaoWa.v : undefined;
+}
 export const PULSO_MS = 30000;          // sinal ao banco
 export const SEM_PULSO_MS = 70000;      // sem sinal aceito há isso: larga a conexão (a vez vence em 90 s)
 export const ROBO_EMAIL_MS = 5 * 60000; // robô do e-mail (v64): de quanto em quanto tempo dar o pulso na função "email"
@@ -60,7 +83,8 @@ function registro(saida) {
 
 export function criarMotor({ config, buscar = globalThis.fetch, criarSocket = makeWASocket, saida = console, agora = Date.now,
                              relogio = { iniciar: setTimeout, parar: clearTimeout }, recarregar = null, esperasGravar = [0, 1000, 3000], esperarDigitando,
-                             baixarMidia = downloadMediaMessage, esperarPacote = (ms) => new Promise((r) => setTimeout(r, ms)) } = {}) {
+                             baixarMidia = downloadMediaMessage, esperarPacote = (ms) => new Promise((r) => setTimeout(r, ms)),
+                             versaoWa = versaoWaWeb } = {}) {
   const id = randomUUID();
   const log = (...a) => saida.log(hora(), ...a);
   const blog = registro(saida);
@@ -172,7 +196,9 @@ export function criarMotor({ config, buscar = globalThis.fetch, criarSocket = ma
         st.semVinculo = true; st.conectando = false; st.proximaTentativa = agora() + 60000; return;
       }
       st.semVinculo = false;
-      const s = criarSocket({ auth: { creds, keys: makeCacheableSignalKeyStore(keys, blog) }, logger: blog, browser: Browsers.ubuntu("DTCar Gestão"),
+      // versão do WhatsApp Web ao vivo: sem isso, o WhatsApp recusa a conexão quando corta as versões antigas (405)
+      const versao = await versaoWa();
+      const s = criarSocket({ version: versao, auth: { creds, keys: makeCacheableSignalKeyStore(keys, blog) }, logger: blog, browser: Browsers.ubuntu("DTCar Gestão"),
         printQRInTerminal: false, markOnlineOnConnect: false, syncFullHistory: false, shouldSyncHistoryMessage: () => false,
         connectTimeoutMs: 30000, keepAliveIntervalMs: 25000, defaultQueryTimeoutMs: 30000 });
       st.sock = s;

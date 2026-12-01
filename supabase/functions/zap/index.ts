@@ -26,7 +26,7 @@
 // Publicar com "Verify JWT" desligado (a função confere o login com withSupabase).
 // Biblioteca: SOMENTE o pacote oficial "baileys" (WhiskeySockets), com a versão travada.
 import { withSupabase } from "npm:@supabase/server@1.9.2";
-import makeWASocket, { BufferJSON, Browsers, DisconnectReason, initAuthCreds, makeCacheableSignalKeyStore, proto, downloadMediaMessage } from "npm:baileys@7.0.0-rc14";
+import makeWASocket, { BufferJSON, Browsers, DisconnectReason, initAuthCreds, makeCacheableSignalKeyStore, proto, downloadMediaMessage, fetchLatestWaWebVersion, fetchLatestBaileysVersion } from "npm:baileys@7.0.0-rc14";
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { createCipheriv } from "node:crypto";
 import { Buffer } from "node:buffer";
@@ -380,9 +380,33 @@ export function cifras() {
   return { ctr: t("aes-256-ctr", 16), gcm: t("aes-256-gcm", 12), cbc: t("aes-256-cbc", 16) };
 }
 
+/** Versão do WhatsApp Web que o servidor aceita HOJE (cópia de motor-zap/motor.js: mudou aqui, mude lá).
+ *  A versão que vem embutida na biblioteca envelhece. Quando o WhatsApp corta as antigas, ele recusa a conexão com
+ *  "Connection Failure" (405, cliente velho demais) ANTES de mandar o QR: o robô para de enviar e de receber, o QR Code
+ *  não aparece e no registro não fica erro nenhum que explique. Foi o que parou a oficina em 01/12/2026 (a baileys
+ *  7.0.0-rc14 anuncia 2.3000.1043857760, que o WhatsApp passou a recusar de madrugada).
+ *  Por isso a versão é buscada ao vivo em web.whatsapp.com antes de conectar; sem resposta, tenta o repositório da
+ *  biblioteca e, por último, devolve undefined (a biblioteca usa a embutida — melhor tentar do que não conectar).
+ *  Fica guardada por 1 hora para não pedir a cada conexão. */
+export const VERSAO_WA_MS = 3600000;
+let versaoWa: { v: number[]; em: number } | null = null;
+export async function versaoWaWeb(doWeb = fetchLatestWaWebVersion, daBiblioteca = fetchLatestBaileysVersion, agora = Date.now, limiteMs = 8000): Promise<number[] | undefined> {
+  if (versaoWa && agora() - versaoWa.em < VERSAO_WA_MS) return versaoWa.v;
+  for (const buscar of [doWeb, daBiblioteca]) {
+    let t: ReturnType<typeof setTimeout> | undefined;
+    try {
+      const r: any = await Promise.race([buscar({} as any),
+        new Promise((_, x) => { t = setTimeout(() => x(new Error("não respondeu a tempo")), limiteMs); })]);
+      if (r && !r.error && Array.isArray(r.version) && r.version.length === 3) { versaoWa = { v: r.version, em: agora() }; return r.version; }
+    } catch (e) { console.error("versão do WhatsApp Web", (e as Error).message); } finally { clearTimeout(t); }
+  }
+  return versaoWa ? versaoWa.v : undefined;
+}
+
 type Sock = ReturnType<typeof makeWASocket>;
-function abrir(creds: any, keys: any, aoMudarCreds?: () => Promise<void>): Sock {
+async function abrir(creds: any, keys: any, aoMudarCreds?: () => Promise<void>): Promise<Sock> {
   const sock = makeWASocket({
+    version: await versaoWaWeb() as any,
     auth: { creds, keys: makeCacheableSignalKeyStore(keys, log) }, logger: log, browser: Browsers.ubuntu("DTCar Gestão"),
     printQRInTerminal: false, syncFullHistory: false, markOnlineOnConnect: false, shouldSyncHistoryMessage: () => false,
     connectTimeoutMs: 20000, defaultQueryTimeoutMs: 20000,
@@ -428,7 +452,7 @@ async function processar(adm: Db, ms: () => number): Promise<Response> {
     if (!guarda.valida()) { await vez.soltar(); return json(ocupada(ms())); }
     const t0 = Date.now();
     const trabalho = (async () => {
-      const s = abrir(creds, keys, salvarCreds); guarda.vigiar(s);
+      const s = await abrir(creds, keys, salvarCreds); guarda.vigiar(s);
       const aGuardar: any[] = []; let guardadas = 0, enviadas = 0, motivo = "";
       const tiques: any[] = []; const midias: any[] = [];
       s.ev.on("messages.upsert", ({ messages }: any) => { for (const x of messages || []) {
@@ -814,7 +838,7 @@ export const atender = withSupabase({ auth: "user" }, async (req, ctx) => {
 
   if (acao === "testar") {
     // sessão nova só na memória: conecta e espera o WhatsApp oferecer o pareamento; nada é gravado e nenhum celular é contatado
-    const s = abrir(initAuthCreds(), { get: async () => ({}), set: async () => {} });
+    const s = await abrir(initAuthCreds(), { get: async () => ({}), set: async () => {} });
     const r = await proximo(s, 40000); fechar(s);
     const ok = r.tipo === "qr";
     const resultado = { ok, ms: ms(), resposta: r.tipo, detalhe: r.msg || "", cifras: cifras(), em: new Date().toISOString() };
@@ -851,7 +875,7 @@ export const atender = withSupabase({ auth: "user" }, async (req, ctx) => {
     await sessao.apagar(false);
     const { creds, keys, salvarCreds } = await sessao.carregar();
     const salvarSeMinha = async () => { if (await minha()) await salvarCreds(); };
-    let s = abrir(creds, keys, salvarSeMinha);
+    let s = await abrir(creds, keys, salvarSeMinha);
     const r = await proximo(s, 30000);
     if (r.tipo !== "qr") { console.error("parear: sem resposta", r); fechar(s); await sessao.liberar(reserva); await vez.soltar(); return json({ erro: "O WhatsApp não respondeu (" + (r.msg || r.tipo) + ")." }, 502); }
     let codigo = "";
@@ -873,7 +897,7 @@ export const atender = withSupabase({ auth: "user" }, async (req, ctx) => {
       let ev = await proximo(s, Math.max(1000, limite - Date.now()), false);
       // depois do pareamento o WhatsApp pede para reconectar (restartRequired): reconecta com a sessão nova
       if (ev.tipo === "close" && ev.codigo === DisconnectReason.restartRequired) {
-        await salvarSeMinha(); s = abrir(creds, keys, salvarSeMinha);
+        await salvarSeMinha(); s = await abrir(creds, keys, salvarSeMinha);
         ev = await proximo(s, Math.max(1000, limite - Date.now()), false);
       }
       if (ev.tipo === "open") {
@@ -905,7 +929,7 @@ export const atender = withSupabase({ auth: "user" }, async (req, ctx) => {
       const { creds, keys, salvarCreds } = await sessao.carregar();
       if (!vinculado(creds)) return json({ ok: false, ms: ms(), detalhe: "Nenhum celular vinculado ainda." });
       if (!guarda.valida()) return json(ocupada(ms())); // a leitura demorou e a vez está para vencer: não conecta
-      const s = abrir(creds, keys, salvarCreds); guarda.vigiar(s);
+      const s = await abrir(creds, keys, salvarCreds); guarda.vigiar(s);
       const r = await proximo(s, 40000);
       const ok = r.tipo === "open";
       if (ok) await esperar(1500);
@@ -933,7 +957,7 @@ export const atender = withSupabase({ auth: "user" }, async (req, ctx) => {
       const { creds, keys } = await sessao.carregar();
       if (vinculado(creds)) {
         if (!guarda.valida()) return json(ocupada(ms()));
-        const s = abrir(creds, keys); guarda.vigiar(s);
+        const s = await abrir(creds, keys); guarda.vigiar(s);
         const r = await proximo(s, 25000);
         if (r.tipo === "open") { try { await s.logout(); } catch (_) { /* segue apagando */ } }
         fechar(s);
@@ -963,7 +987,7 @@ export const atender = withSupabase({ auth: "user" }, async (req, ctx) => {
       const { creds, keys, salvarCreds } = await sessao.carregar();
       if (!vinculado(creds)) return json({ ok: false, ms: ms(), detalhe: "Nenhum celular vinculado ainda." });
       if (!guarda.valida()) return json(ocupada(ms()));
-      const s = abrir(creds, keys, salvarCreds); guarda.vigiar(s);
+      const s = await abrir(creds, keys, salvarCreds); guarda.vigiar(s);
       const r = await proximo(s, 40000);
       if (r.tipo !== "open") { fechar(s); return json({ ok: false, ms: ms(), detalhe: "Não conectou para listar os grupos: " + (r.msg || r.tipo) }); }
       let lista: any[] = [];

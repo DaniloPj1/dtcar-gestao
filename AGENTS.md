@@ -242,6 +242,10 @@ Tudo o que aparece na tela, nos textos e nos comentários do código fica em **p
   em `whatsapp_grupo_propostas`; o resto cai em `whatsapp_comando_cliente`, o comando antigo do v36). CANCELAR não posta e NÃO desfaz a agenda.
   Motor 3.10 lê o telefone do vCard de contato mandado no grupo (`contatosDaMensagem`). `whatsapp_grupo_propostas` é log de 30 dias (fora do backup,
   como as mensagens do grupo). Testes: `bash teste/teste_v68.sh`, `bash teste/teste_v69.sh`, `node teste/teste_motor.js`, `deno run -A teste/teste_zap.ts`.
+- **O.S. de carro sem placa (v70, 01/12/2026, ORC-00008 do Franco):** `orcamento_aprovar` aceita placa em BRANCO quando marca e modelo estão
+  preenchidos no orçamento: a O.S. abre com `veiculo_id` nulo (já existia assim) e marca/modelo/ano só na cópia `ordens.veiculo`; não cria veículo
+  (`veiculos.placa` é `not null unique`). Placa digitada inválida continua sendo erro, e sem placa e sem marca/modelo também. Só a função mudou
+  (sem tabela nova, sem tela). Teste: `bash teste/teste_v70.sh`.
   **Agente de mensagens (23/11/2026, sem SQL): o texto que manda na FORMA das mensagens.** O Danilo dita o conteúdo; o agente dá a forma.
   O molde que ele aprovou: título em negrito com **um** ícone (o único da mensagem, escolhido pelo assunto), saudação pela hora do envio
   ("Sr."/"Sra." + primeiro nome; empresa = o contato pelo nome, com a empresa junto do veículo; "Boa noite" das 18h em diante), informações

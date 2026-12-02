@@ -1123,6 +1123,6 @@ Branch `obd-etapas-1-4`, PR #167. **Não está na main.** Depende do `supabase/v
 
 ### Altura única das janelas do Painel (pedido do Danilo, 02/12/2026, v262)
 - Toda janela-card do Painel tem a MESMA altura em qualquer tamanho (¼, ⅓, ½, ⅔, inteira): `--janela-alt` = 420 px no PC e 460 px no celular (≤640 px). O que não couber rola dentro da janela; o que sobrar fica em branco.
-- Ficam na altura do conteúdo só as faixas: busca, ações, atalhos, hoje, resultado, caixames, gastos, agenda, contas e alertas (lista `:not(.j-…)` no CSS). Em edição do painel a altura é livre.
+- Ficam na altura do conteúdo só as faixas: busca, ações, atalhos, hoje, resultado, caixames, gastos, agenda, contas , alertas e a janela do clima (volta a esticar até o vizinho da linha, como antes) (lista `:not(.j-…)` no CSS). Em edição do painel a altura é livre.
 - Gráfico dos Indicadores reduzido (64 px PC / 52 / 42 px nos tamanhos menores) para o card caber em 420 px sem rolar.
 - Teste: `teste/teste_painel_altura.py` (todas as janelas, 5 tamanhos, PC 1366/1920 e celular).

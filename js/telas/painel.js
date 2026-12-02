@@ -134,20 +134,55 @@ function ContasJanela({ l }) {
 
 const Ranking = ({ itens, vazio, total }) => itens && itens.length ? html`<ol class="ranking">${itens.map((t, i) => html`<li key=${i}><span>${t.nome}</span><b>${reais(t.v)}</b><small>${total ? pct(t.v, total) + "%" : t.n + "×"}</small></li>`)}</ol>` : html`<span class="dica">${vazio}</span>`;
 
-function Indicadores({ r, ra, iv, per }) {
-  const n = x => Number(x) || 0, fat = n(r.faturamento), margem = fat - n(r.custo), ticket = r.saidas ? n(r.faturamento_os ?? fat) / r.saidas : 0, ant = ra || {};
-  const comp = r.composicao || {}, cobertura = n(comp.peca) ? n(comp.peca_com_custo) / n(comp.peca) : 1, duvidosa = cobertura < 0.8, taxa = r.decididos ? r.aprovados / r.decididos : null;
-  const k = (rot, valor, extra, cls) => html`<div class=${"kpi" + (cls ? " " + cls : "")}><span>${rot}</span><b class="kpi-din">${valor}</b>${extra ? html`<small>${extra}</small>` : null}</div>`;
-  return html`<div class="kpis">
-    ${k("Faturamento", reais(fat), html`<${Delta} atual=${fat} anterior=${n(ant.faturamento)} /> ${iv.titulo}`, "kpi-forte")}
-    ${k("Recebido em recibos", reais(r.recebido), n(r.recebido) && fat ? Math.round(n(r.recebido) / fat * 100) + "% do faturado" : "sem recibos no período")}
-    ${k("Margem bruta", reais(margem), duvidosa ? "Custo lançado em " + Math.round(cobertura * 100) + "% das peças: valor superestimado" : (fat ? Math.round(margem / fat * 100) : 0) + "% do faturamento", duvidosa ? "alerta-kpi" : "")}
-    ${k("Ticket médio das O.S.", reais(ticket), html`${r.saidas} saídas <${Delta} atual=${r.saidas} anterior=${n(ant.saidas)} />`)}
-    ${r.balcao !== undefined ? k("Vendas de balcão", reais(r.balcao), r.balcao_n + " venda(s)") : null}
-    ${k("Aprovação de orçamentos", taxa === null ? "—" : Math.round(taxa * 100) + "%", r.decididos + " decididos")}
-    ${k("Prazo médio", r.prazo_medio ? n(r.prazo_medio).toLocaleString("pt-BR", { maximumFractionDigits: 1 }) + " dias" : "—", "da entrada à entrega")}
-    ${k("Entradas de O.S.", r.entradas, html`<${Delta} atual=${r.entradas} anterior=${n(ant.entradas)} />`)}
-  </div>${per !== "hoje" ? null : null}`;
+/* ---------- Indicadores do período: UM card só, com os números em mini-cards (pedido do Danilo em 02/12/2026) ---------- */
+// Situação escrita pela variação do faturamento sobre o período anterior (a cor da faixa é só reforço).
+const NIV_IND = [[-15, "quedaforte", "Queda forte"], [-3, "queda", "Em queda"], [3, "estavel", "Estável"], [15, "alta", "Em alta"], [1e9, "altaforte", "Alta forte"]];
+const nivInd = p => NIV_IND.find(x => p < x[0]);
+const nfp = v => Math.abs(v).toLocaleString("pt-BR", { maximumFractionDigits: 1 });
+/** Variação escrita ("▲ 8,2% subiu"). `bomSobe` diz se subir é bom (prazo e custo: não). A palavra sempre acompanha a seta. */
+const mud = (p, num, bomSobe = true) => { const s = p > 0.05, c = p < -0.05;
+  return { txt: (s ? "▲ " : c ? "▼ " : "■ ") + (s || c ? num + " " : "") + (s ? "subiu" : c ? "caiu" : "igual"), cls: !s && !c ? "eq" : s === bomSobe ? "up" : "down" }; };
+const mudPct = (a, b, bomSobe) => { if (!b) return null; const p = (a / b - 1) * 100; return isFinite(p) ? { p, ...mud(p, nfp(p) + "%", bomSobe) } : null; };
+
+function Indicadores({ r, ra, iv, per, escolherPer }) {
+  const { ir } = useApp(); const [sel, setSel] = useState(null);
+  const n = x => Number(x) || 0, ant = ra || {}, nomePer = PERIODOS.find(p => p[0] === per)[1];
+  const fat = n(r.faturamento), fatA = n(ant.faturamento), margem = fat - n(r.custo), margemA = fatA - n(ant.custo);
+  const ticket = r.saidas ? n(r.faturamento_os ?? fat) / r.saidas : 0, ticketA = ant.saidas ? n(ant.faturamento_os ?? fatA) / ant.saidas : 0;
+  const comp = r.composicao || {}, cobertura = n(comp.peca) ? n(comp.peca_com_custo) / n(comp.peca) : 1, duvidosa = cobertura < 0.8;
+  const taxa = r.decididos ? r.aprovados / r.decididos : null, taxaA = ant.decididos ? ant.aprovados / ant.decididos : null;
+  const pf = mudPct(fat, fatA), niv = pf ? nivInd(pf.p) : NIV_IND[2];
+  const barras = per !== "hoje" && r.serie && r.serie.length ? serie(r.serie, iv.ini, iv.fim, iv.grupo) : [];
+  const antes = barras.length ? serie(ra && ra.serie, iv.iniA, iv.fimA, iv.grupo) : [];
+  const mx = Math.max(1, ...barras.map(x => x.v), ...antes.map(x => x.v));
+  const achar = e => { const t = document.elementFromPoint(e.clientX, e.clientY), el = t && t.closest && t.closest(".i-b"); setSel(el ? +el.dataset.i : null); };
+  const pt = sel != null && barras[sel] ? barras[sel] : null, ptM = pt && sel > 0 ? mudPct(pt.v, barras[sel - 1].v) : null;
+  const ptA = ra && sel != null ? antes[sel] : null;
+  const cel = (rota, rot, valor, extra, m, aviso, forte) => html`<button type="button" class=${"i-cel" + (aviso ? " aviso" : "") + (forte ? " forte" : "")} key=${rot} title=${"Abrir " + rot.toLowerCase()} onClick=${() => ir(rota)}>
+    <span>${rot}</span><b>${valor}</b>${m ? html`<small class=${"v " + m.cls}>${m.txt}</small>` : html`<small class="c">sem período anterior</small>`}<small class="c">${extra}</small></button>`;
+  const vr = pt ? (ptM ? { ...ptM, txt: ptM.txt + " sobre o ponto anterior" } : { txt: "Primeiro ponto do período", cls: "eq" }) : pf ? { ...pf, txt: pf.txt + " sobre o período anterior" } : { txt: "Sem período anterior para comparar", cls: "eq" };
+  return html`<div class="ind-caixa"><div class=${"ind e-" + niv[1]}>
+    <div class="i-topo"><span class="i-tit">Indicadores do período</span>
+      <div class="i-per" role="group" aria-label="Período dos indicadores">${PERIODOS.map(([p, t]) => html`<button type="button" key=${p} aria-pressed=${per === p} onClick=${() => escolherPer(p)}>${t}</button>`)}</div></div>
+    <div class="i-corpo">
+      <div class="i-hero"><div class="i-rot">${pt ? "Faturamento em " + pt.rot : "Faturamento · " + nomePer}</div><div class="i-val">${reais(pt ? pt.v : fat)}</div>
+        <div class=${"i-var " + vr.cls}>${vr.txt}</div>
+        ${pf ? html`<span class=${"i-sit " + pf.cls}>${niv[2]}</span>` : null}</div>
+      <div class="i-graf">${barras.length ? html`<div class="i-barras" role="img" aria-label=${"Faturamento " + nomePer + ": " + reais(fat) + (fatA ? ", período anterior " + reais(fatA) : "")}
+          onPointerMove=${achar} onPointerDown=${achar} onPointerLeave=${() => setSel(null)} onPointerUp=${e => { if (e.pointerType !== "mouse") setSel(null); }}>
+          ${barras.map((x, i) => html`<div key=${i} data-i=${i} class=${"i-b" + (sel === i ? " on" : "")}>${antes[i] ? html`<u style=${{ height: antes[i].v / mx * 100 + "%" }}></u>` : null}<i style=${{ height: Math.max(x.v ? 2 : 0, x.v / mx * 100) + "%" }}></i></div>`)}</div>
+        <div class="i-leg"><span>${nomePer}</span><span class="p">Período anterior: ${iv.titulo}</span>${ptA && sel != null ? html`<span class="q">${antes[sel] ? "então: " + reais(ptA.v) : ""}</span>` : null}</div>`
+        : html`<span class="dica">${per === "hoje" ? "Escolha um período maior para ver as barras do faturamento." : "Nenhuma saída neste período."}</span>`}</div></div>
+    <div class="i-grade">
+      ${cel("/relatorios", "Faturamento", reais(fat), iv.titulo, pf, false, true)}
+      ${cel("/recibos", "Recebido em recibos", reais(r.recebido), n(r.recebido) && fat ? Math.round(n(r.recebido) / fat * 100) + "% do faturado" : "sem recibos no período", mudPct(n(r.recebido), n(ant.recebido)))}
+      ${cel("/relatorios", "Margem bruta", reais(margem), duvidosa ? "Custo lançado em " + Math.round(cobertura * 100) + "% das peças: valor superestimado" : (fat ? Math.round(margem / fat * 100) : 0) + "% do faturamento", mudPct(margem, margemA), duvidosa)}
+      ${cel("/ordens", "Ticket médio das O.S.", reais(ticket), r.saidas + " saídas", mudPct(ticket, ticketA))}
+      ${r.balcao !== undefined ? cel("/balcao", "Vendas de balcão", reais(r.balcao), r.balcao_n + " venda(s)", mudPct(n(r.balcao), n(ant.balcao))) : null}
+      ${cel("/orcamentos", "Aprovação de orçamentos", taxa === null ? "—" : Math.round(taxa * 100) + "%", r.decididos + " decididos", taxa !== null && taxaA !== null ? mud((taxa - taxaA) * 100, Math.round(Math.abs(taxa - taxaA) * 100) + " pts") : null)}
+      ${cel("/ordens", "Prazo médio", r.prazo_medio ? n(r.prazo_medio).toLocaleString("pt-BR", { maximumFractionDigits: 1 }) + " dias" : "—", "da entrada à entrega", r.prazo_medio && ant.prazo_medio ? mudPct(n(r.prazo_medio), n(ant.prazo_medio), false) : null)}
+      ${cel("/ordens", "Entradas de O.S.", r.entradas, "no período", mudPct(n(r.entradas), n(ant.entradas)))}
+    </div></div></div>`;
 }
 
 function Composicao({ r }) {
@@ -362,7 +397,7 @@ export function Painel() {
           ${l.length ? html`<div class="lista">${(foco ? l : l.slice(0, 6)).map(o => html`<${LinhaOS} key=${o.id} o=${o} verValores=${ver} onClick=${() => ir("/os/" + o.id)} />`)}</div>
             ${!foco && l.length > 6 ? html`<button type="button" class="btn btn-sm" onClick=${() => setFoco(s)}>Ver todas (${l.length})</button>` : null}` : html`<span class="dica">Nenhuma.</span>`}</section>`; })}</div>`,
     minhas: () => minhas.length ? html`<div class="lista">${minhas.map(o => html`<${LinhaOS} key=${o.id} o=${o} verValores=${ver} onClick=${() => ir("/os/" + o.id)} />`)}</div>` : html`<span class="dica">Nenhuma O.S. atribuída a você.</span>`,
-    indicadores: () => r ? html`<${Indicadores} r=${r} ra=${ra} iv=${iv} per=${per} />` : semRes(),
+    indicadores: () => r ? html`<${Indicadores} r=${r} ra=${ra} iv=${iv} per=${per} escolherPer=${escolherPer} />` : semRes(),
     grafico: () => !r ? semRes() : r.serie && r.serie.length && per !== "hoje" ? html`<${Barras} dados=${serie(r.serie, iv.ini, iv.fim, iv.grupo)} titulo=${"Faturamento por " + (iv.grupo === "mes" ? "mês" : "dia")} />` : html`<span class="dica">${per === "hoje" ? "Escolha um período maior para ver o gráfico." : "Nenhuma saída neste período."}</span>`,
     composicao: () => r ? html`<${Composicao} r=${r} />` : semRes(),
     servicos: () => r ? html`<${Ranking} itens=${r.top_servicos} vazio="Sem serviços no período." />` : semRes(),
@@ -405,7 +440,7 @@ export function Painel() {
       ${ocultas.length ? html`<div class="chips adicionar-janela"><span class="sub">Adicionar janela:</span>${ocultas.map(k => html`<button type="button" key=${k} class="chip-f" onClick=${() => setRascunho(l => [...l, { k, tam: JANELAS[k].tam }])}>+ ${JANELAS[k].t}</button>`)}</div>` : null}
     </div>` : null}
     <div class=${"grade-painel" + (editar ? " editando" : "")}>
-      ${visiveis.map((j, i) => { const def = JANELAS[j.k], idx = layout.indexOf(j); const semTitulo = ["busca", "acoes", "atalhos", "patio", "clima", "noticias", "moedas", "emails"].includes(j.k) && !editar;
+      ${visiveis.map((j, i) => { const def = JANELAS[j.k], idx = layout.indexOf(j); const semTitulo = ["busca", "acoes", "atalhos", "patio", "clima", "noticias", "moedas", "emails", "indicadores"].includes(j.k) && !editar;
         return html`<section key=${j.k} class=${"janela t" + tamDe(j) + " j-" + j.k + (semTitulo ? " sem-moldura" : "") + (arrastando === idx ? " arrastando" : "")} style=${{ "--tam": tamDe(j) }}
           draggable=${editar ? "true" : "false"} onDragStart=${e => { setArrastando(idx); e.dataTransfer.effectAllowed = "move"; }} onDragOver=${e => editar && e.preventDefault()} onDrop=${e => { e.preventDefault(); soltar(idx); }} onDragEnd=${() => setArrastando(null)}
           aria-label=${def.t}>

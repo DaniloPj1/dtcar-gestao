@@ -1120,3 +1120,9 @@ Branch `obd-etapas-1-4`, PR #167. **Não está na main.** Depende do `supabase/v
 `teste_obdextra.mjs` · `teste_obdmodelo.mjs` 28 · `teste_obdfalhas.mjs` 16 · `teste_v63.sh` (banco inteiro) · `teste_celular.py`.
 
 - **Mudou `catalogo/falhas/*.tsv` ou `catalogo/traduz_sae.py`?** `python3 -I catalogo/gerar_falhasdados.py`. **Modelo novo do OBDb?** baixe o `signalsets/v3/default.json` como `<Marca-Modelo>.json` e rode `python3 -I tools_obdb.py <pasta>`.
+
+### Altura única das janelas do Painel (pedido do Danilo, 02/12/2026, v262)
+- Toda janela-card do Painel tem a MESMA altura em qualquer tamanho (¼, ⅓, ½, ⅔, inteira): `--janela-alt` = 420 px no PC e 460 px no celular (≤640 px). O que não couber rola dentro da janela; o que sobrar fica em branco.
+- Ficam na altura do conteúdo só as faixas: busca, ações, atalhos, hoje, resultado, caixames, gastos, agenda, contas e alertas (lista `:not(.j-…)` no CSS). Em edição do painel a altura é livre.
+- Gráfico dos Indicadores reduzido (64 px PC / 52 / 42 px nos tamanhos menores) para o card caber em 420 px sem rolar.
+- Teste: `teste/teste_painel_altura.py` (todas as janelas, 5 tamanhos, PC 1366/1920 e celular).

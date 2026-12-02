@@ -2726,8 +2726,8 @@ button.kpi{text-align:left;font:inherit;color:inherit;cursor:pointer}
 :root[data-tema="escuro"] .i-var.up,:root[data-tema="escuro"] .i-sit.up,:root[data-tema="escuro"] .i-cel .up{color:#5fd39b}
 :root[data-tema="escuro"] .i-var.down,:root[data-tema="escuro"] .i-sit.down,:root[data-tema="escuro"] .i-cel .down{color:#ff8a80}
 .i-sit{display:inline-flex;align-items:center;align-self:flex-start;border:1.5px solid currentColor;border-radius:999px;padding:1px 10px;font-size:13px;font-weight:700;margin-top:4px}
-.i-graf{min-width:0;display:flex;flex-direction:column;gap:4px;cursor:crosshair;touch-action:pan-y}
-.i-barras{position:relative;flex:1;min-height:104px;display:flex;align-items:flex-end;gap:3px;border-bottom:1.5px solid var(--line)}
+.i-graf{min-width:0;align-self:center;display:flex;flex-direction:column;gap:4px;cursor:crosshair;touch-action:pan-y}
+.i-barras{position:relative;flex:0 0 auto;height:64px;display:flex;align-items:flex-end;gap:3px;border-bottom:1.5px solid var(--line)}
 .i-b{flex:1;position:relative;height:100%;display:flex;align-items:flex-end;justify-content:center}
 .i-b i{display:block;width:100%;background:var(--brand);border-radius:3px 3px 0 0;position:relative;z-index:1}
 .i-b u{position:absolute;bottom:0;left:0;right:0;border:1.5px dashed var(--muted);border-bottom:0;border-radius:3px 3px 0 0;opacity:.55;pointer-events:none}
@@ -2748,13 +2748,22 @@ button.kpi{text-align:left;font:inherit;color:inherit;cursor:pointer}
 .i-cel.aviso{border-color:var(--warn)}.i-cel.aviso small.c{color:var(--warn)}
 .ind button:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
 /* Padrão de tamanho dos cards do Painel (regra do Danilo): a altura NÃO cresce quando o card fica estreito; o que não cabe sai (a linha de contexto vai para a dica do mini-card) */
-@container (max-width:900px){.i-grade{grid-template-columns:repeat(4,minmax(0,1fr))}.i-cel small.c{display:none}.i-cel{padding:6px 9px}.i-barras{min-height:80px}}
-@container (max-width:560px){.i-corpo{grid-template-columns:minmax(0,1fr);gap:6px}.i-grade{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;padding-top:8px}.i-cel b{font-size:16px}.i-cel small{font-size:11.5px}.i-barras{min-height:54px}
+@container (max-width:900px){.i-grade{grid-template-columns:repeat(4,minmax(0,1fr))}.i-cel small.c{display:none}.i-cel{padding:6px 9px}.i-barras{height:52px}}
+@container (max-width:560px){.i-corpo{grid-template-columns:minmax(0,1fr);gap:6px}.i-grade{grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;padding-top:6px}.i-cel b{font-size:16px}.i-cel small{font-size:11.5px}.i-barras{height:42px}
   .i-per{flex-wrap:nowrap;max-width:100%;overflow-x:auto}.i-per{gap:0;padding:2px}.i-per button{padding:3px 4px;font-size:12px;white-space:nowrap}.i-hero{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:8px;align-items:end}.i-rot,.i-var{grid-column:1/-1}.i-val{font-size:38px}.i-sit{grid-column:2;grid-row:2;align-self:center;margin:0}
-  .i-leg{display:none}.i-cel{padding:5px 8px}.i-cel span{font-size:12px}.ind{padding:10px 12px;gap:7px}.i-topo{gap:6px}}
+  .i-leg{display:none}.i-cel{padding:5px 8px}.i-cel span{font-size:12px}.ind{padding:8px 12px;gap:5px}.i-topo{gap:6px}}
 .i-cel.forte{background:var(--steel);border-color:var(--steel);color:#fff}
 .i-cel.forte:hover{background:#1b2431;border-color:#1b2431}
 .i-cel.forte span,.i-cel.forte small.c{color:#a9b6c8}
 .i-cel.forte .up{color:#5be39a}.i-cel.forte .down{color:#ff8a80}.i-cel.forte .eq{color:#a9b6c8}
 :root[data-tema="escuro"] .i-cel.forte{background:var(--brand-strong,#174f94);border-color:var(--brand-strong,#174f94)}
 :root[data-tema="escuro"] .i-cel.forte:hover{background:var(--brand)}
+
+/* Padrão de tamanho do Painel (regra do Danilo, 02/12/2026): TODA janela, em qualquer tamanho (¼, ⅓, ½, ⅔, inteira),
+   tem a mesma altura. O que não couber rola dentro da janela; o que sobrar fica em branco. Celular e PC têm a sua. Só as faixas (busca, ações, atalhos, números do dia/mês, gastos, agenda, contas, alertas) seguem a altura do que têm dentro. */
+:root{--janela-alt:420px}
+@media (max-width:640px){:root{--janela-alt:460px}}
+.grade-painel:not(.editando)>.janela:not(.j-busca):not(.j-acoes):not(.j-atalhos):not(.j-hoje):not(.j-resultado):not(.j-caixames):not(.j-gastos):not(.j-agenda):not(.j-contas):not(.j-alertas){height:var(--janela-alt);overflow:hidden}
+.grade-painel:not(.editando)>.janela>.janela-corpo{min-height:0;overflow:auto}
+.grade-painel:not(.editando)>.janela.sem-moldura>.janela-corpo{overflow:hidden}
+.grade-painel:not(.editando)>.janela.sem-moldura>.janela-corpo>*{min-height:0;overflow:auto}

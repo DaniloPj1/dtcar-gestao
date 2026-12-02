@@ -1127,3 +1127,8 @@ Branch `obd-etapas-1-4`, PR #167. **Não está na main.** Depende do `supabase/v
 - Gráfico dos Indicadores reduzido (64 px PC / 52 / 42 px nos tamanhos menores) para o card caber em 420 px sem rolar.
 - Teste: `teste/teste_painel_altura.py` (todas as janelas, 5 tamanhos, PC 1366/1920 e celular).
 - Gráfico dos Indicadores com poucos dias (ex.: "Este mês" no dia 2): cada barra tem no máximo 30 px de largura e fica à esquerda, em vez de virar bloco largo (v264).
+
+### Agenda no Painel: calendário do mês (pedido do Danilo, 02/12/2026, v267)
+- A janela `agenda` (antes "Agenda da semana") é o calendário do mês todo (`SemanaJanela` em `js/telas/agenda.js`, CSS `.agm-*`): dias com agenda destacados (fundo azul, barra embaixo e "n serv." escrito; dias passados apagados), hoje no círculo escuro, setas de mês e botão Hoje. Clicar no dia mostra a agenda dele ao lado (embaixo nos tamanhos estreitos); clicar no serviço abre o agendamento; "Abrir este dia" vai para `/agenda?d=AAAA-MM-DD`.
+- Cancelados não aparecem. Altura única do Painel (420/460 px); o dia rola por dentro. Nome da janela no Personalizar: "Agenda".
+- Teste: `teste/teste_agenda_painel.py` (PC e celular); `teste_agenda.py` ajustado ao novo quadro. Falha antiga do `teste_agenda.py` ("agenda livre: dois no mesmo horário", nome em maiúsculas) já ocorre na `main`.

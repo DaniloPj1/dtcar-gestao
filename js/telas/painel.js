@@ -82,7 +82,7 @@ export const JANELAS = {
   gastos: { t: "Para onde foi o dinheiro", tam: 12, valores: true, fin: true, obs: "contas pagas neste mês" },
   hoje: { t: "Oficina hoje", tam: 7 },
   patio: { t: "Pátio", tam: 5 },
-  agenda: { t: "Agenda da semana", tam: 12 },
+  agenda: { t: "Agenda", tam: 12 },
   alertas: { t: "Precisa de atenção", tam: 8 },
   estoque: { t: "Estoque baixo", tam: 4 },
   quadro: { t: "Quadro de O.S.", tam: 12 },

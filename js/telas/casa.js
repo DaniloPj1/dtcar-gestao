@@ -6,6 +6,7 @@
 // as janelas explicam em uma linha, e nome/descrição sempre escritos (nunca só um ícone ou cor).
 import { html, useState, useEffect, useRef } from "../lib.js";
 import { animarCena } from "../climacena.js";
+import { Mercado, Grafico, nivelDe, NIVEIS } from "../moedascena.js";
 import { URL_AVISOS, LINK_AVISOS, avisosDoMunicipio, diasDoAviso, periodoDoAviso } from "../avisosinmet.js";
 import { useApp, I } from "../ui.js";
 import { api } from "../api.js";
@@ -324,79 +325,139 @@ function CardNoticia({ n, grande = false }) {
    aprovada. O dólar fica grande, como no celular; as outras moedas ficam na lista ao lado, e a escolhida troca de
    lugar com o dólar. A variação vem SEMPRE escrita ("subiu"/"caiu"), nunca só pela cor: em P&B seria a mesma seta. */
 export const MOEDAS = [["USD", "Dólar"], ["EUR", "Euro"], ["GBP", "Libra"], ["ARS", "Peso argentino"], ["BTC", "Bitcoin"]];
-const LS_MOEDA = "dtcar-moeda";
-const DIAS_GRAFICO = 15;
+const LS_MOEDA = "dtcar-moeda", LS_PERIODO = "dtcar-moedas-dias", LS_CONV = "dtcar-moedas-conv";
+const DIAS_SERIE = 30, PERIODOS = [7, 15, 30];
 
-/** Mini gráfico dos últimos dias (pedido do Danilo em 28/11/2026): linha simples, sem eixo e sem enfeite.
- *  A conta é só regra de três entre o menor e o maior do período; com menos de 2 dias não desenha nada. */
-export function pontosDoGrafico(valores, larg = 220, alt = 54, folga = 4) {
-  const v = (valores || []).map(Number).filter(x => Number.isFinite(x));
-  if (v.length < 2) return null;
-  const min = Math.min(...v), max = Math.max(...v), faixa = max - min || 1;
-  const px = i => folga + (i * (larg - folga * 2)) / (v.length - 1);
-  const py = x => alt - folga - ((x - min) / faixa) * (alt - folga * 2);
-  const pts = v.map((x, i) => [px(i), py(x)]);
-  return { min, max, pts, linha: pts.map(([a, b]) => a.toFixed(1) + "," + b.toFixed(1)).join(" "),
-    area: "M" + pts.map(([a, b]) => a.toFixed(1) + "," + b.toFixed(1)).join(" L") + " L" + px(v.length - 1).toFixed(1) + "," + alt + " L" + folga + "," + alt + " Z",
-    fim: pts[pts.length - 1] };
+const nfm = (v, d) => Number(v).toLocaleString("pt-BR", { minimumFractionDigits: d, maximumFractionDigits: d });
+const fm = v => nfm(v, Number(v) >= 1000 ? 2 : 4);
+const diaCurto = t => new Date(t).toLocaleDateString("pt-BR", { weekday: "short", day: "2-digit", month: "2-digit" }).replace(".", "");
+/** "▲ Subiu R$ 0,05 (0,85%) hoje": a situação sempre escrita, nunca só pela seta ou pela cor */
+export const varTxt = (pct, vl, suf) => (pct > 0.005 ? "▲ Subiu " : pct < -0.005 ? "▼ Caiu " : "■ Sem variação ")
+  + (Math.abs(pct) > 0.005 ? "R$ " + fm(Math.abs(vl)) + " (" + nfm(Math.abs(pct), 2) + "%) " : "") + suf;
+const subiuTxt = pct => pct > 0.005 ? "▲ Subiu" : pct < -0.005 ? "▼ Caiu" : "■ Estável";
+const MOEDA_SVG = html`<svg class="mo-ic" viewBox="0 0 100 104" aria-hidden="true"><ellipse cx="50" cy="98" rx="26" ry="4" fill="rgba(0,0,0,.22)"/><circle cx="50" cy="50" r="42" fill="#f4b33a"/><circle cx="50" cy="50" r="33" fill="none" stroke="#c98a14" stroke-width="3"/><text x="50" y="66" text-anchor="middle" font-family="Barlow Condensed,Barlow,sans-serif" font-weight="700" font-size="46" fill="#9a6410" style="text-shadow:none">$</text><path d="M22 38 A32 32 0 0 1 46 19" stroke="#fff" stroke-opacity=".65" stroke-width="4" fill="none" stroke-linecap="round"/></svg>`;
+
+/** Dados do dia a partir da resposta "last" da AwesomeAPI */
+function doDia(x) {
+  const bid = Number(x.bid);
+  if (!Number.isFinite(bid)) return null;
+  const n = v => { const r = Number(v); return Number.isFinite(r) ? r : bid; };
+  return { bid, ask: n(x.ask), high: n(x.high), low: n(x.low), pct: Number(x.pctChange) || 0, vr: Number(x.varBid) || 0, em: x.create_date || "" };
 }
-function MiniGrafico({ valores, dias }) {
-  const g = pontosDoGrafico(valores);
-  if (!g) return null;
-  return html`<div class="moedas-graf">
-    <svg viewBox="0 0 220 54" width="100%" height="54" role="img" aria-label=${"Variação dos últimos " + dias + " dias: de R$ " + g.min.toFixed(4) + " a R$ " + g.max.toFixed(4)}>
-      <path d=${g.area} fill="rgba(255,255,255,.16)"></path>
-      <polyline points=${g.linha} fill="none" stroke="#fff" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"></polyline>
-      <circle cx=${g.fim[0]} cy=${g.fim[1]} r="3.2" fill="#fff"></circle>
-    </svg>
-    <div class="moedas-graf-pes"><span>${dias} dias</span><span>mín. ${g.min.toLocaleString("pt-BR", { maximumFractionDigits: 4 })}</span><span>máx. ${g.max.toLocaleString("pt-BR", { maximumFractionDigits: 4 })}</span></div>
-  </div>`;
+
+/** Conversor: aceita "1.234,56" e "1234.56"; R$ → moeda divide pela compra, moeda → R$ multiplica */
+export function converter(texto, sentido, bid) {
+  const t = String(texto).trim();
+  const n = parseFloat(/,/.test(t) ? t.replace(/\./g, "").replace(",", ".") : t);
+  if (!Number.isFinite(n) || !(bid > 0)) return null;
+  return sentido === "brl" ? n / bid : n * bid;
 }
-const reaisMoeda = v => Number(v).toLocaleString("pt-BR", { minimumFractionDigits: Number(v) >= 1000 ? 2 : 4, maximumFractionDigits: Number(v) >= 1000 ? 2 : 4 });
+
 export function MoedasJanela() {
-  const [d, setD] = useState(() => doCache("dtcar-moedas")), [erro, setErro] = useState("");
+  const [d, setD] = useState(() => doCache("dtcar-moedas2")), [erro, setErro] = useState("");
   const [moeda, setMoeda] = useState(() => lsGet(LS_MOEDA) || "USD");
-  const [serie, setSerie] = useState(() => doCache("dtcar-moedas-serie") || {});
+  const [per, setPer] = useState(() => PERIODOS.includes(Number(lsGet(LS_PERIODO))) ? Number(lsGet(LS_PERIODO)) : 15);
+  const [series, setSeries] = useState(() => doCache("dtcar-moedas-serie2") || {});
+  const [conv, setConv] = useState(() => lsGet(LS_CONV) || { valor: "100", sentido: "brl" });
+  const [ponto, setPonto] = useState(null);   // dia sob o cursor no gráfico (null = hoje)
+  const raiz = useRef(null), telaRef = useRef(null), graRef = useRef(null), vaoRef = useRef(null), motores = useRef({});
   useEffect(() => { let vivo = true;
     if (d) return;
     buscar("https://economia.awesomeapi.com.br/json/last/" + MOEDAS.map(([k]) => k + "-BRL").join(","))
       .then(r => r.json()).then(j => { if (!vivo) return;
         const dd = {};
-        for (const [k] of MOEDAS) { const x = j[k + "BRL"]; if (x) dd[k] = { v: Number(x.bid), pct: Number(x.pctChange), em: x.create_date }; }
+        for (const [k] of MOEDAS) { const x = j[k + "BRL"] && doDia(j[k + "BRL"]); if (x) dd[k] = x; }
         if (!Object.keys(dd).length) throw new Error("vazio");
-        setD(dd); paraCache("dtcar-moedas", dd); })
+        setD(dd); paraCache("dtcar-moedas2", dd); })
       .catch(() => { if (vivo) setErro("Não deu para buscar a cotação agora (precisa de internet)."); });
     return () => { vivo = false; }; }, []);
-  // os últimos dias da moeda escolhida, para o mini gráfico: busca uma vez por moeda e guarda no aparelho
+  // os últimos 30 dias da moeda escolhida: busca uma vez por moeda e guarda no aparelho (a API manda do mais novo para o mais velho)
   useEffect(() => { let vivo = true;
-    if (serie[moeda]) return;
-    buscar("https://economia.awesomeapi.com.br/json/daily/" + moeda + "-BRL/" + DIAS_GRAFICO)
-      .then(r => r.json()).then(j => { if (!vivo || !Array.isArray(j) || j.length < 2) return;
-        const v = j.map(x => Number(x.bid)).filter(x => Number.isFinite(x)).reverse();   // a API manda do mais novo para o mais velho
+    if (series[moeda]) return;
+    buscar("https://economia.awesomeapi.com.br/json/daily/" + moeda + "-BRL/" + DIAS_SERIE)
+      .then(r => r.json()).then(j => { if (!vivo || !Array.isArray(j)) return;
+        const v = j.map(x => [Number(x.timestamp) * 1000 || 0, Number(x.bid)]).filter(x => Number.isFinite(x[1])).reverse();
         if (v.length < 2) return;
-        setSerie(s => { const novo = { ...s, [moeda]: v }; paraCache("dtcar-moedas-serie", novo); return novo; }); })
-      .catch(() => { /* sem gráfico: o cartão segue com o número, que é o que importa */ });
-    return () => { vivo = false; }; }, [moeda, serie[moeda]]);
+        setSeries(s => { const novo = { ...s, [moeda]: v }; paraCache("dtcar-moedas-serie2", novo); return novo; }); })
+      .catch(() => { /* sem gráfico: o quadro segue com os números, que é o que importa */ });
+    return () => { vivo = false; }; }, [moeda, series[moeda]]);
+  const dia = d && (d[moeda] || d.USD);
+  const todos = (series[moeda] || []).map(([t, v]) => ({ d: t, v }));
+  const sr = todos.slice(-per);
+  const nivel = dia ? nivelDe(dia.pct) : NIVEIS[1];
+  // motores do fundo e do gráfico: criados quando o quadro aparece, desligados quando sai
+  useEffect(() => {
+    if (!d || !raiz.current) return;
+    const reduz = !!(window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches);
+    const merc = Mercado(raiz.current, telaRef.current, reduz);
+    const gra = Grafico(raiz.current, graRef.current, vaoRef.current, i => setPonto(i));
+    motores.current = { merc, gra };
+    return () => { merc.parar(); gra.parar(); motores.current = {}; };
+  }, [!!d]);
+  useEffect(() => { const m = motores.current; if (m.merc) m.merc.volatilidade(nivel[3]); }, [nivel[1], !!d]);
+  useEffect(() => { const m = motores.current;
+    if (m.merc && todos.length > 1) m.merc.serie(todos);
+    if (m.gra) { m.gra.vao(vaoRef.current); if (sr.length > 1) m.gra.serie(sr); }
+  }, [moeda, per, series[moeda], !!d]);
   if (erro && !d) return html`<div class="moedas moedas-off"><span class="dica">${erro}</span></div>`;
   if (!d) return html`<div class="moedas moedas-off"><span class="dica">Buscando a cotação…</span></div>`;
-  const escolher = k => { setMoeda(k); lsSet(LS_MOEDA, k); };
-  const atual = d[moeda] || d.USD || {};
+  const escolher = k => { setMoeda(k); lsSet(LS_MOEDA, k); setPonto(null); };
+  const periodo = n => { setPer(n); lsSet(LS_PERIODO, n); setPonto(null); };
+  const mudaConv = c => { setConv(c); lsSet(LS_CONV, c); };
   const nome = (MOEDAS.find(([k]) => k === moeda) || MOEDAS[0])[1];
-  const sobe = Number(atual.pct) > 0, cai = Number(atual.pct) < 0;
-  const quando = atual.em ? String(atual.em).slice(0, 16).replace("T", " ") : "";
-  return html`<div class="moedas">
-    <div class="moedas-ln">
-      <div class="moedas-ag"><span class="moedas-nome">${nome} hoje</span>
-        <div class="moedas-v">R$ ${reaisMoeda(atual.v)}</div>
-        <span class=${"moedas-var " + (sobe ? "c-bad" : cai ? "c-ok" : "")}>${sobe ? "Subiu" : cai ? "Caiu" : "Sem variação"} ${Math.abs(Number(atual.pct) || 0).toLocaleString("pt-BR", { maximumFractionDigits: 2 })}% hoje</span>
-        ${quando ? html`<small>Atualizado em ${quando}</small>` : null}
-        <${MiniGrafico} valores=${serie[moeda]} dias=${DIAS_GRAFICO} /></div>
-      <div class="moedas-lista">${MOEDAS.filter(([k]) => d[k]).map(([k, t]) => html`
-        <button type="button" key=${k} class=${"moedas-item" + (k === moeda ? " ativo" : "")} aria-pressed=${k === moeda ? "true" : "false"} onClick=${() => escolher(k)}>
-          <span>${t}</span><b>R$ ${reaisMoeda(d[k].v)}</b></button>`)}</div>
+  // com o cursor sobre um dia do gráfico, o quadro mostra aquele dia; fora dele, o dia de hoje
+  const sobre = ponto != null && sr[ponto] ? sr[ponto] : null;
+  const prev = sobre ? (ponto > 0 ? sr[ponto - 1].v : sobre.v) : 0;
+  const rot = sobre ? nome + " em " + diaCurto(sobre.d) : nome + " hoje";
+  const valor = sobre ? sobre.v : dia.bid;
+  const linhaVar = !sobre ? varTxt(dia.pct, dia.vr, "hoje")
+    : ponto > 0 ? varTxt(prev ? (sobre.v / prev - 1) * 100 : 0, sobre.v - prev, "sobre o dia anterior") : "Primeiro dia do período";
+  const media = sr.length ? sr.reduce((a, x) => a + x.v, 0) / sr.length : null;
+  const dIni = sr.length ? (dia.bid / sr[0].v - 1) * 100 : null;
+  const quando = dia.em ? String(dia.em).slice(0, 16) : "";
+  const quandoBR = quando ? (() => { const [a, h] = quando.split(" "); const [y, m, dd] = (a || "").split("-"); return dd + "/" + m + "/" + y + " " + (h || ""); })() : "";
+  const fita = MOEDAS.filter(([k]) => d[k]).map(([k]) => html`<span key=${k}><b>${k}/BRL</b>${fm(d[k].bid)} ${d[k].pct > 0.005 ? "▲ alta" : d[k].pct < -0.005 ? "▼ queda" : "■ estável"} ${nfm(Math.abs(d[k].pct), 2)}%</span>`);
+  const res = converter(conv.valor, conv.sentido, dia.bid);
+  const moverCursor = e => {
+    if (e.target.closest && e.target.closest("button,input,.w-conv")) return;
+    const m = motores.current, r = raiz.current.getBoundingClientRect(), x = e.clientX - r.left;
+    if (m.gra) m.gra.mover(x); if (m.merc) m.merc.paralaxe(x / r.width);
+  };
+  const sairCursor = () => { const m = motores.current; if (m.gra) m.gra.sair(); if (m.merc) m.merc.paralaxe(.5); };
+  return html`<div class="moedas-caixa"><div class=${"moedas mk-" + nivel[1]} ref=${raiz} onPointerMove=${moverCursor} onPointerDown=${moverCursor}
+      onPointerLeave=${sairCursor} onPointerUp=${e => { if (e.pointerType !== "mouse") sairCursor(); }}>
+    <div class="mo-cena" aria-hidden="true"><canvas class="mo-tela" ref=${telaRef}></canvas><div class="mo-veu"></div></div>
+    <div class="w-fita" aria-hidden="true"><div class="w-fita-trilho">${fita}${fita}${fita}${fita}</div></div>
+    <canvas class="w-bg" aria-hidden="true" ref=${graRef}></canvas>
+    <div class="w-conteudo">
+      <div class="w-abas" role="group" aria-label="Moeda">${MOEDAS.filter(([k]) => d[k]).map(([k, t]) => html`
+        <button type="button" key=${k} class="w-aba" aria-pressed=${k === moeda ? "true" : "false"} onClick=${() => escolher(k)}>
+          <span>${t}</span><b>R$ ${fm(d[k].bid)}</b><small>${subiuTxt(d[k].pct)} ${nfm(Math.abs(d[k].pct), 2)}%</small></button>`)}</div>
+      <div class="mo-ln">
+        <div class="w-id"><div class="w-rot">${rot}</div><div class="w-val">R$ ${fm(valor)}</div>
+          <div class="w-var">${linhaVar}</div>
+          ${quandoBR ? html`<div class="w-quando">Atualizado em ${quandoBR}</div>` : null}</div>
+        <div class="w-agora">
+          <div class="w-tempo"><div class="mo-icone">${MOEDA_SVG}</div><div><strong>${nivel[2]}</strong><span>${nome} · ${nfm(Math.abs(dia.pct), 2)}% hoje</span></div></div>
+          <div class="w-per" role="group" aria-label="Período">${PERIODOS.map(n => html`<button type="button" key=${n} aria-pressed=${n === per ? "true" : "false"} onClick=${() => periodo(n)}>${n} dias</button>`)}</div>
+        </div>
+      </div>
+      <div class="w-vao" ref=${vaoRef}></div>
+      <div class="w-ind">
+        <div><span>Compra</span><b>${fm(dia.bid)}</b></div><div><span>Venda</span><b>${fm(dia.ask)}</b></div>
+        <div><span>Máxima de hoje</span><b>${fm(dia.high)}</b></div><div><span>Mínima de hoje</span><b>${fm(dia.low)}</b></div>
+        <div><span>Média ${per} dias</span><b>${media == null ? "—" : fm(media)}</b></div>
+        <div><span>Há ${per} dias</span><b>${dIni == null ? "—" : (dIni >= 0 ? "+" : "−") + nfm(Math.abs(dIni), 2) + "%"}</b></div>
+      </div>
+      <div class="w-conv"><label for="mo-cv">Conversor</label><span class="un">${conv.sentido === "brl" ? "R$" : moeda}</span>
+        <input id="mo-cv" inputmode="decimal" value=${conv.valor} aria-label="Valor a converter" onInput=${e => mudaConv({ ...conv, valor: e.target.value })} />
+        <button class="troca" type="button" aria-label="Inverter o conversor" onClick=${() => mudaConv({ ...conv, sentido: conv.sentido === "brl" ? "moeda" : "brl" })}>⇄</button>
+        <span class="res">${res == null ? "—" : conv.sentido === "brl" ? nfm(res, moeda === "BTC" ? 6 : 2) + " " + moeda : "R$ " + nfm(res, 2)}</span>
+        <small>Pela cotação de compra: R$ ${fm(dia.bid)} por ${moeda}</small></div>
+      <div class="w-fonte">Verde: moeda em queda. Azul: estável. Roxo a vinho: em alta. Fonte: AwesomeAPI.
+        <a class="moedas-link" href="https://www.google.com/search?q=cota%C3%A7%C3%A3o+do+d%C3%B3lar+hoje" target="_blank" rel="noopener noreferrer">Ver a cotação no Google</a></div>
     </div>
-    <a class="moedas-link" href="https://www.google.com/search?q=cota%C3%A7%C3%A3o+do+d%C3%B3lar+hoje" target="_blank" rel="noopener noreferrer">Ver a cotação no Google</a>
-  </div>`;
+  </div></div>`;
 }
 
 // ---------- E-mails que chegaram: contabilidade › Objetiva › outros (pedido do Danilo em 25/11/2026) ----------

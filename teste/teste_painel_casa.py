@@ -29,7 +29,7 @@ FORA = r"""(() => {
     ["Exposição de arte abre em Vitória", "https://g1.globo.com/es/e2"]]);
   const PAIS = rss([["Governo anuncia mudança no imposto sobre combustível", "https://g1.globo.com/br/p1", "g1"],
     ["Seleção empata em amistoso", "https://g1.globo.com/br/p2", "ge"]]);
-  const MOEDAS = { USDBRL: { bid: "5.4321", pctChange: "0.85", create_date: "2026-11-28 08:15:00" },
+  const MOEDAS = { USDBRL: { bid: "5.4321", ask: "5.4331", high: "5.4500", low: "5.3900", varBid: "0.0457", pctChange: "0.85", create_date: "2026-11-28 08:15:00" },
     EURBRL: { bid: "5.9100", pctChange: "-0.20", create_date: "2026-11-28 08:15:00" },
     GBPBRL: { bid: "6.8800", pctChange: "0.10", create_date: "2026-11-28 08:15:00" },
     ARSBRL: { bid: "0.0054", pctChange: "0.00", create_date: "2026-11-28 08:15:00" },
@@ -51,7 +51,8 @@ FORA = r"""(() => {
     if (/apiprevmet3\.inmet\.gov\.br\/avisos\/ativos/.test(url)) return Promise.resolve(resp(JSON.stringify(INMET), "application/json"));
     if (/economia\.awesomeapi\.com\.br\/json\/daily\//.test(url)) {
       // a AwesomeAPI manda do dia mais NOVO para o mais velho: aqui é igual, para o teste pegar a inversão errada
-      const serie = Array.from({ length: 15 }, (_, i) => ({ bid: (5.48 - i * 0.02).toFixed(4) }));
+      const n = Number((url.match(/\/(\d+)$/) || [0, 15])[1]);
+      const serie = Array.from({ length: n }, (_, i) => ({ bid: (5.48 - i * 0.02).toFixed(4), timestamp: String(Math.floor(Date.now() / 1000) - i * 86400) }));
       return Promise.resolve(resp(JSON.stringify(serie), "application/json"));
     }
     if (/economia\.awesomeapi\.com\.br/.test(url)) return Promise.resolve(resp(JSON.stringify(MOEDAS), "application/json"));
@@ -172,25 +173,41 @@ def rodar(b, nome, w, h):
   chk(T("o filtro continua ligado depois de recarregar"), pg.is_checked("#not-filtro"))
   pg.uncheck("#not-filtro"); pg.wait_for_timeout(300)
 
-  # ---------- dólar e outras moedas (item 3.2)
-  chk(T("dólar: valor grande, variação escrita (não só a cor) e a hora da cotação"), pg.locator(".moedas").count() == 1
-      and "5,4321" in pg.inner_text(".moedas-v") and "Subiu" in pg.inner_text(".moedas-var") and "0,85%" in pg.inner_text(".moedas-var")
-      and "Atualizado em" in pg.inner_text(".moedas"), pg.inner_text(".moedas")[:300])
-  chk(T("dólar: mini gráfico dos últimos 15 dias, com mínima e máxima escritas"), pg.locator(".moedas-graf svg polyline").count() == 1
-      and "15 dias" in pg.inner_text(".moedas-graf-pes") and "mín." in pg.inner_text(".moedas-graf-pes") and "máx." in pg.inner_text(".moedas-graf-pes"),
-      pg.inner_text(".moedas-graf-pes"))
-  ys = pg.evaluate("""(() => { const p = document.querySelector('.moedas-graf polyline').getAttribute('points').split(' ');
-    return [Number(p[0].split(',')[1]), Number(p[p.length - 1].split(',')[1])]; })()""")
-  chk(T("o gráfico vai do dia mais velho para o mais novo: série que subiu termina mais alto no desenho"), ys[1] < ys[0], ys)
-  chk(T("dólar: as outras moedas ficam na lista ao lado"), pg.locator(".moedas-item").count() == 5
-      and "Euro" in pg.inner_text(".moedas-lista") and "Bitcoin" in pg.inner_text(".moedas-lista"))
-  pg.click(".moedas-item:has-text('Euro')"); pg.wait_for_timeout(400)
-  chk(T("escolhendo outra moeda, ela passa a ser a grande e a variação acompanha"), "Euro hoje" in pg.inner_text(".moedas-nome")
-      and "5,9100" in pg.inner_text(".moedas-v") and "Caiu" in pg.inner_text(".moedas-var"), pg.inner_text(".moedas")[:200])
-  chk(T("trocando a moeda, o mini gráfico acompanha"), pg.locator(".moedas-graf svg polyline").count() == 1)
+  # ---------- dólar e outras moedas (item 3.2; quadro novo de 02/12/2026)
+  M = ".moedas"
+  chk(T("dólar: valor grande, variação escrita (não só a cor) e a hora da cotação"), pg.locator(M).count() == 1
+      and "5,4321" in pg.inner_text(M + " .w-val") and "Subiu" in pg.inner_text(M + " .w-var") and "0,85%" in pg.inner_text(M + " .w-var")
+      and "Atualizado em 28/11/2026 08:15" in pg.inner_text(M), pg.inner_text(M)[:400])
+  chk(T("dólar: a situação do dia está escrita no quadro (Alta forte) e a fonte é a AwesomeAPI"), "Alta forte" in pg.inner_text(M + " .w-tempo") and "AwesomeAPI" in pg.inner_text(M + " .w-fonte"),
+      pg.inner_text(M + " .w-tempo"))
+  chk(T("dólar: indicadores de compra, venda, máxima, mínima, média e variação no período"),
+      all(x in pg.inner_text(M + " .w-ind") for x in ["Compra", "Venda", "Máxima de hoje", "Mínima de hoje", "Média 15 dias", "Há 15 dias"]) and "5,4500" in pg.inner_text(M + " .w-ind"),
+      pg.inner_text(M + " .w-ind"))
+  chk(T("dólar: fita de cotações rolando no alto, com as cinco moedas"), pg.locator(M + " .w-fita-trilho span").count() == 20
+      and "BTC/BRL" in pg.inner_text(M + " .w-fita"), pg.locator(M + " .w-fita-trilho span").count())
+  chk(T("dólar: fundo desenhado (canvas do mercado e do gráfico) com tamanho"), pg.evaluate("""(() => { const c = document.querySelectorAll('.moedas canvas');
+      return c.length === 2 && [...c].every(x => x.width > 50 && x.height > 50); })()"""))
+  chk(T("dólar: as moedas viram abas, cada uma com a variação escrita"), pg.locator(M + " .w-aba").count() == 5
+      and "euro" in pg.inner_text(M + " .w-abas").lower() and "bitcoin" in pg.inner_text(M + " .w-abas").lower() and "Caiu" in pg.inner_text(M + " .w-aba:nth-child(2)"))
+  pg.click(M + " .w-aba:nth-child(2)"); pg.wait_for_timeout(500)
+  chk(T("escolhendo outra moeda, ela passa a ser a grande, a variação acompanha e o quadro troca de cor"), "Euro hoje" in pg.inner_text(M + " .w-rot")
+      and "5,9100" in pg.inner_text(M + " .w-val") and "Caiu" in pg.inner_text(M + " .w-var") and "mk-queda" in (pg.get_attribute(M, "class") or ""), pg.inner_text(M)[:200])
+  pg.click(M + " .w-per button:has-text('30 dias')"); pg.wait_for_timeout(300)
+  chk(T("dólar: trocar o período muda a média e o 'Há N dias'"), "Média 30 dias" in pg.inner_text(M + " .w-ind") and "Há 30 dias" in pg.inner_text(M + " .w-ind"))
   pg.reload(); pg.wait_for_timeout(2500)
-  chk(T("a moeda escolhida continua escolhida depois de recarregar"), "Euro hoje" in pg.inner_text(".moedas-nome"))
-  pg.click(".moedas-item:has-text('Dólar')"); pg.wait_for_timeout(300)
+  chk(T("a moeda e o período escolhidos continuam depois de recarregar"), "Euro hoje" in pg.inner_text(M + " .w-rot") and "Média 30 dias" in pg.inner_text(M + " .w-ind"))
+  pg.click(M + " .w-aba:nth-child(1)"); pg.wait_for_timeout(500)
+  pg.click(M + " .w-per button:has-text('15 dias')"); pg.wait_for_timeout(500)
+  bx = pg.locator(M + " .w-vao").bounding_box()
+  pg.mouse.move(bx["x"] + bx["width"] * 0.5, bx["y"] + bx["height"] * 0.5); pg.wait_for_timeout(500)
+  chk(T("passando o cursor no gráfico, o quadro mostra aquele dia; saindo, volta para hoje"), "Dólar em " in pg.inner_text(M + " .w-rot") and "dia anterior" in pg.inner_text(M + " .w-var"), pg.inner_text(M + " .w-rot") + " | " + pg.inner_text(M + " .w-var"))
+  pg.mouse.move(2, 2); pg.wait_for_timeout(500)
+  chk(T("depois de sair do gráfico, o quadro volta ao dia de hoje"), "Dólar hoje" in pg.inner_text(M + " .w-rot"), pg.inner_text(M + " .w-rot"))
+  pg.fill("#mo-cv", "100"); pg.wait_for_timeout(200)
+  chk(T("conversor: R$ 100 em dólar pela cotação de compra"), "18,41 USD" in pg.inner_text(M + " .w-conv .res"), pg.inner_text(M + " .w-conv .res"))
+  pg.click(M + " .troca"); pg.fill("#mo-cv", "10"); pg.wait_for_timeout(200)
+  chk(T("conversor: invertido, US$ 10 em reais"), "R$ 54,32" in pg.inner_text(M + " .w-conv .res"), pg.inner_text(M + " .w-conv .res"))
+  pg.click(M + " .troca"); pg.wait_for_timeout(100)
   chk(T("dólar: link para conferir a cotação fora"), pg.locator(".moedas-link").get_attribute("target") == "_blank")
 
   # ---------- e-mails recebidos, por prioridade (item 3.4)

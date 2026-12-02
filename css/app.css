@@ -820,29 +820,81 @@ body{font-size:15px}
 .not-filtro input{width:16px;height:16px}
 .not-cab .not-filtro+span{margin-left:0}
 
-/* Dólar e outras moedas, no mesmo tamanho da previsão do tempo. Cor chapada (sem gradiente) e a variação SEMPRE
-   escrita: em preto e branco uma seta verde e uma vermelha são a mesma seta. */
-.moedas{background:var(--brand-strong);color:#fff;border-radius:14px;padding:16px 18px;position:relative;overflow:hidden}
-.moedas.moedas-off{background:var(--surface);color:var(--ink);border:1px solid var(--line)}
-.moedas-ln{display:flex;gap:14px;align-items:flex-start}
-.moedas-ag{min-width:0;flex:1 1 auto}
-.moedas-nome{font-size:12.5px;color:#d4e4f6}
-.moedas-v{font-family:var(--f-display);font-size:40px;line-height:1.05;font-variant-numeric:tabular-nums}
-.moedas-var{display:block;font-size:13px;font-weight:600;margin-top:3px;color:#eaf2fb}
-.moedas-ag small{display:block;font-size:11.5px;color:#cfe0f3;margin-top:3px}
-/* mini gráfico dos últimos dias, dentro do cartão: linha branca sobre o azul, sem eixo e sem grade */
-.moedas-graf{margin-top:8px}
-.moedas-graf svg{display:block}
-.moedas-graf-pes{display:flex;gap:10px;font-size:11.5px;color:#cfe0f3;margin-top:2px;flex-wrap:wrap}
-.moedas-graf-pes span:first-child{font-weight:700;color:#eaf2fb}
-.moedas-lista{display:flex;flex-direction:column;gap:4px;flex:0 0 auto;min-width:148px}
-.moedas-item{display:flex;align-items:baseline;gap:8px;width:100%;border:0;border-radius:8px;background:rgba(255,255,255,.14);
-  color:#fff;padding:5px 9px;font:inherit;font-size:12.5px;cursor:pointer;text-align:left}
-.moedas-item b{margin-left:auto;font-variant-numeric:tabular-nums}
-.moedas-item:hover{background:rgba(255,255,255,.24)}
-.moedas-item.ativo{background:rgba(255,255,255,.3);box-shadow:inset 0 0 0 1px rgba(255,255,255,.45)}
-.moedas-link{display:inline-block;margin-top:10px;color:#eaf2fb;font-size:12.5px;text-decoration:underline}
+/* Dólar e outras moedas (pedido do Danilo em 02/12/2026, protótipo aprovado por ele): mesmo jeito do quadro do tempo, com o
+   MERCADO no fundo (candles, grade, fita de cotações, símbolos de moeda) e a cor seguindo o dia da moeda. A situação é SEMPRE
+   escrita (queda, estável, alta…): a cor e o desenho são só enfeite. PC e celular são o mesmo desenho, só que por largura do quadro. */
+.moedas-caixa{container-type:inline-size}
+.moedas.moedas-off{background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:14px;padding:16px 18px}
+/* ===== o cenário: mercado (candles, grade, fita de cotações e símbolos de moeda) ===== */
+.mo-cena{position:absolute;inset:0;overflow:hidden;pointer-events:none;z-index:0}
+.mo-tela{display:block;position:absolute;left:0;top:0;width:100%;height:100%}
+.mo-veu{position:absolute;inset:0;background:linear-gradient(100deg,rgba(6,24,52,.32) 0%,rgba(6,24,52,.14) 50%,rgba(6,24,52,0) 80%),linear-gradient(0deg,rgba(6,24,52,.3) 0%,rgba(6,24,52,0) 38%)}
+.w-fita{position:absolute;top:0;left:0;right:0;height:27px;z-index:3;overflow:hidden;background:rgba(4,10,18,.45);border-bottom:1px solid rgba(255,255,255,.18);pointer-events:none}
+.w-fita-trilho{display:flex;width:max-content;height:100%;align-items:center;animation:fita 46s linear infinite}
+.w-fita-trilho span{white-space:nowrap;font-size:12.5px;font-weight:600;letter-spacing:.02em;padding:0 16px;font-variant-numeric:tabular-nums;text-shadow:none;color:#eaf2fb}
+.w-fita-trilho b{font-weight:700;color:#fff;margin-right:6px}
+@keyframes fita{from{transform:translateX(0)}to{transform:translateX(-50%)}}
+@media (prefers-reduced-motion:reduce){.w-fita-trilho,.mo-ic{animation:none}}
+
+/* ===== widget ===== */
+.moedas{position:relative;overflow:hidden;border-radius:14px;padding:calc(clamp(12px,2.6cqi,16px) + 27px) clamp(14px,3.4cqi,20px) clamp(12px,2.6cqi,16px);color:#fff;background:#174f94;
+  text-shadow:0 1px 3px rgba(0,0,0,.42);min-height:500px;display:flex;flex-direction:column;cursor:crosshair;touch-action:pan-y;transition:background-color .8s ease}
+
+.moedas.mk-queda{background:#0e5a43}.moedas.mk-estavel{background:#174f94}.moedas.mk-leve{background:#3a4682}.moedas.mk-alta{background:#58406f}
+.moedas.mk-forte{background:#6a3058}.moedas.mk-disparada{background:#7a1f2f}
+.w-bg{position:absolute;inset:0;width:100%;height:100%;z-index:1;display:block;pointer-events:none}
+.w-conteudo{position:relative;z-index:2;display:flex;flex-direction:column;gap:12px;flex:1}
+.w-abas{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none}
+.w-abas::-webkit-scrollbar{display:none}
+.w-aba{flex:1 0 auto;min-width:108px;text-align:left;border:0;background:transparent;color:#fff;border-radius:10px;padding:6px 10px;font:inherit;cursor:pointer;text-shadow:inherit;transition:background-color .15s}
+.w-aba:hover{background:rgba(255,255,255,.12)}
+.w-aba[aria-pressed="true"]{background:rgba(255,255,255,.2);box-shadow:inset 0 0 0 1px rgba(255,255,255,.6)}
+.w-aba span{display:block;font-size:13px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:#f3f8fd}
+.w-aba b{display:block;font-size:19px;font-weight:500;line-height:1.2;font-variant-numeric:tabular-nums}
+.w-aba small{display:block;font-size:12.5px;font-weight:600;color:#e1ecf8}
+.mo-ln{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:start}
+.w-id{min-width:0}
+.w-rot{display:flex;align-items:center;gap:6px;font-size:clamp(13px,3.4cqi,16px);font-weight:500;color:#f3f8fd}
+.w-val{font-family:var(--f-body);font-weight:300;font-size:clamp(44px,10cqi,68px);line-height:1;letter-spacing:-.02em;font-variant-numeric:tabular-nums;margin-top:4px}
+.w-var{font-size:clamp(13.5px,3cqi,15.5px);font-weight:600;margin-top:5px;color:#fff}
+.w-quando{font-size:12.5px;color:#eaf2fb;margin-top:2px}
+.w-agora{display:flex;flex-direction:column;align-items:flex-end;gap:8px}
+.w-tempo{display:flex;align-items:center;gap:8px;text-align:right}
+.mo-icone{width:clamp(50px,13cqi,76px)}
+.mo-ic{width:100%;height:auto;display:block;animation:mo-flut 6s ease-in-out infinite;overflow:visible}
+@keyframes mo-flut{0%,100%{transform:translateY(0)}50%{transform:translateY(-4px)}}
+.w-tempo strong{display:block;font-size:clamp(13px,3.2cqi,15px);font-weight:500}
+.w-tempo span{display:block;font-size:12.5px;color:#eaf2fb}
+.w-per{display:inline-flex;background:rgba(8,14,22,.5);border-radius:9px;padding:3px;gap:2px}
+.w-per button{border:0;background:none;color:#fff;font:inherit;font-weight:600;font-size:14px;padding:5px 10px;border-radius:7px;cursor:pointer;text-shadow:inherit}
+.w-per button[aria-pressed="true"]{background:rgba(255,255,255,.26);box-shadow:inset 0 0 0 1px rgba(255,255,255,.55)}
+.w-vao{flex:1 1 auto;min-height:110px}
+.w-ind{display:grid;grid-template-columns:repeat(6,1fr);gap:6px;border-top:1px solid rgba(255,255,255,.38);padding-top:8px}
+.w-ind div{border-radius:10px;padding:2px 6px}
+.w-ind span{display:block;font-size:12.5px;color:#eaf2fb;font-weight:600}
+.w-ind b{display:block;font-size:20px;font-weight:500;line-height:1.2;font-variant-numeric:tabular-nums}
+.w-conv{display:flex;align-items:center;gap:8px;flex-wrap:wrap;background:rgba(8,14,22,.62);border-radius:10px;padding:8px 11px;cursor:default}
+.w-conv label{font-size:13px;font-weight:700;color:#eaf2fb}
+.w-conv input{width:120px;border:1px solid rgba(255,255,255,.4);border-radius:8px;padding:6px 9px;font:inherit;font-size:17px;font-weight:600;background:rgba(255,255,255,.08);color:#fff;font-variant-numeric:tabular-nums;text-shadow:none}
+.w-conv .un{font-weight:700;font-size:14px}
+.w-conv .troca{border:1px solid rgba(255,255,255,.4);background:none;color:#fff;border-radius:8px;padding:5px 10px;font:inherit;font-weight:700;font-size:14px;cursor:pointer}
+.w-conv .troca:hover{background:rgba(255,255,255,.14)}
+.w-conv .res{margin-left:auto;font-size:26px;font-weight:300;font-variant-numeric:tabular-nums}
+.w-conv small{width:100%;font-size:12.5px;color:#e1ecf8}
+.w-fonte{font-size:12px;color:#d7e4f2}
+.moedas button:focus-visible,.moedas input:focus-visible{outline:2px solid #fff;outline-offset:2px}
+@container (max-width:560px){
+ .moedas{min-height:660px}
+ .mo-ln{grid-template-columns:minmax(0,1fr)}
+ .w-agora{flex-direction:row;align-items:center;justify-content:space-between;flex-wrap:wrap}
+ .w-tempo{text-align:left}
+ .w-ind{grid-template-columns:repeat(2,1fr)}
+ .w-conv .res{margin-left:0;width:100%}
+ .w-conv input{width:100%;flex:1}
+}
+.moedas-link{color:#eaf2fb;font-size:12px;text-decoration:underline;margin-left:8px}
 .moedas-link:hover{color:#fff}
+
 
 /* E-mails recebidos, por prioridade: contabilidade, Objetiva e o resto */
 .emails{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:13px 15px;display:flex;flex-direction:column}

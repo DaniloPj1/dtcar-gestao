@@ -988,6 +988,14 @@ Segundo app mobile (separado do `mecanico/`), para **administrador e consultor**
   mapeados (a ação responde "ainda não está pronto"). **Ainda não feito:** carrinho do portal da Rolemar e do Pellegrino (precisa de um
   clique do Danilo em cada portal para gravar a rota); busca por placa dentro de cada portal; robô da Toli no PC.
 
+### Quadro "Dólar e outras moedas" no Painel (pedido do Danilo em 02/12/2026, protótipo aprovado por ele; sem SQL)
+- `MoedasJanela` (`js/telas/casa.js`) e o fundo/gráfico em `js/moedascena.js` (sem window/document ao carregar). Cores e animação seguem o dia da moeda
+  (`nivelDe`: queda, estável, alta leve, em alta, alta forte, disparada); **a situação vem sempre escrita** no quadro, a cor e o desenho são só enfeite.
+  Dados da AwesomeAPI (sem chave): `last` das cinco moedas e `daily/<moeda>-BRL/30` da moeda escolhida (cache no aparelho `dtcar-moedas2` e
+  `dtcar-moedas-serie2`; moeda, período 7/15/30 e conversor ficam guardados). PC e celular são o mesmo desenho, que muda por LARGURA DO QUADRO
+  (container query, 560 px), não por tela. Classes próprias `mo-*` e `w-*` (não reaproveitar `clima-*`, que é do quadro do tempo).
+  Testes: `node teste/teste_moedas.mjs` e `python3 teste/teste_painel_casa.py`.
+
 ### Quadro "Óleo e filtros" recolhido na página do veículo (15/11/2026, v138)
 - Com ficha gravada, o card começa recolhido: só a linha de cima (litros, viscosidade, selo) e o botão "Mostrar/Ocultar" (`#fo-alternar`). O corpo (`#fo-corpo`) com filtros, "Refazer ou editar" e "Confirmar" só existe aberto. Sem ficha, o card continua como antes. Vale para PC e celular (é o mesmo componente).
 

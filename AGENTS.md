@@ -1137,3 +1137,11 @@ Branch `obd-etapas-1-4`, PR #167. **Não está na main.** Depende do `supabase/v
 - A janela `contas` tem fundo de card e a altura padrão do Painel (420/460 px). No alto, três totais (Vencidas, Hoje, Próximos 7 dias) que também filtram a lista (clicar de novo tira o filtro); embaixo, todas as contas em aberto por vencimento, com "Vencida há N dias" / "Vence hoje" / "Vence em dd/mm" escritos; clicar na conta abre `/financeiro`; rodapé com total e botões Contas a pagar e Lançar boleto. **Sem calendário** (o Danilo tirou do protótipo).
 - Cuidado: a classe `.q` já existe (quadradinho de legenda de 10 px); não use para texto.
 - Teste: `teste/teste_contas_painel.py`.
+
+## Quadro do tempo com Oficina hoje e atalhos dentro (02/12/2026)
+- Pedido do Danilo: unir clima + Oficina hoje + atalhos num quadro só, com **o quadro do tempo exatamente como era** (foto, desenho, ícones, relógio, dias). Só entram duas faixas embaixo, em vidro translúcido (`.clima-mais`, classes `cmx-*` em `css/app.css`).
+- `ClimaJanela({ extra })` (`js/telas/casa.js`) recebe as faixas e as mostra também sem previsão (`.clima-off`, com as cores do tema). `conteudo.clima` em `painel.js` monta os 7 cartões (Entradas, Entregas, No pátio, Atenção + as 3 etapas, que ainda filtram o quadro) e chama `AtalhosFaixa`.
+- Layout versão 12 (`layoutV12`, flag `painelV12`): quem tem o quadro do tempo ganha-o em linha inteira e perde as janelas soltas `hoje`, `atalhos` e `patio` (elas continuam em JANELAS, mas não aparecem em "Adicionar janela" enquanto o clima estiver no painel). Sem clima no layout, nada muda.
+- Atalhos: lista em `cfg.atalhos` (ids de `ATALHOS_CAT`); sem ela vale `ATALHOS_PADRAO` (os 14 de sempre). O "+" ao lado do título abre o editor (só `ajustes`): × tira, arrastar/← →/‹ › reordena, "+ Adicionar" lista os que faltam; Salvar grava para toda a equipe. Cada atalho segue a permissão de antes.
+- O quadro não segue a altura padrão do Painel (é exceção, como as faixas). Com ele em ½ ao lado do dólar, fica mais alto que o dólar.
+- Teste: `python3 teste/teste_topo_painel.py` (26). `teste_indicadores.py` já falhava na `main` (botão "7 dias"), não é daqui.

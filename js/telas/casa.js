@@ -143,7 +143,8 @@ function useAgora() {
 }
 const MESES = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
 
-export function ClimaJanela() {
+/** `extra`: as faixas que entram embaixo do quadro (Oficina hoje e atalhos, pedido do Danilo em 02/12/2026). O quadro do tempo não muda. */
+export function ClimaJanela({ extra = null } = {}) {
   const [d, setD] = useState(() => doCache("dtcar-clima")), [erro, setErro] = useState("");
   const [sel, setSel] = useState(0);   // dia do calendário escolhido (0 = agora)
   // avisos oficiais do INMET para Colatina (extra: se a API cair, o quadro segue só com a previsão)
@@ -163,8 +164,8 @@ export function ClimaJanela() {
         setD(dd); paraCache("dtcar-clima", dd); })
       .catch(() => { if (vivo) setErro("Não deu para buscar a previsão agora (precisa de internet)."); });
     return () => { vivo = false; }; }, []);
-  if (erro && !d) return html`<div class="clima clima-off"><span class="dica">${erro}</span></div>`;
-  if (!d) return html`<div class="clima clima-off"><span class="dica">Buscando a previsão…</span></div>`;
+  if (erro && !d) return html`<div class="clima clima-off"><span class="dica">${erro}</span>${extra}</div>`;
+  if (!d) return html`<div class="clima clima-off"><span class="dica">Buscando a previsão…</span>${extra}</div>`;
   const hoje = d.dias[0] || {};
   const dia = (sel && d.dias[sel]) || null;           // um dia da semana escolhido no calendário
   const noite = !dia && eNoite(agora, d.nasce, d.poe);
@@ -211,6 +212,7 @@ export function ClimaJanela() {
         <span class="clima-fonte"><a href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer">Open-Meteo.com</a> · <a href=${LINK_AVISOS} target="_blank" rel="noopener noreferrer">INMET</a></span>
       </div>
     </div>
+    ${extra}
   </div>`;
 }
 
@@ -520,4 +522,55 @@ export function AtalhosJanela() {
     <${A} rota="/sefaz" rot="Notas da SEFAZ" ic="nota" p="cadastrar" />
     <${A} rota="/relatorios" rot="Relatórios" ic="grafico" p="verValores" />
   </div>`;
+}
+
+// ---------- Atalhos dentro do quadro do tempo (pedido do Danilo em 02/12/2026) ----------
+/** Todos os atalhos que existem: [id, nome, rota, permissão]. Os 14 primeiros são o padrão (os de sempre). */
+export const ATALHOS_CAT = [
+  ["os-nova", "Nova O.S.", "/entrada", "entrada"], ["orc-novo", "Novo orçamento", "/orcamento/novo", "orcar"],
+  ["cli-novo", "Novo cliente", "/cadastros?novo=1", "cadastrar"], ["vei-novo", "Novo veículo", "/cadastros?aba=veiculos&novo=1", "cadastrar"],
+  ["agenda", "Agenda", "/agenda", ""], ["orcamentos", "Orçamentos", "/orcamentos", "orcar"], ["oleo", "Óleo e filtros", "/oleo-filtros", ""],
+  ["compras", "Compras", "/compras", "verValores"], ["balcao", "Venda de balcão", "/balcao", "verValores"],
+  ["painel-fin", "Painel Financeiro", "/painel-financeiro", "financeiro"], ["pagar", "Contas a pagar", "/financeiro", "financeiro"],
+  ["receber", "Contas a receber", "/receber", "financeiro"], ["sefaz", "Notas da SEFAZ", "/sefaz", "cadastrar"], ["relatorios", "Relatórios", "/relatorios", "verValores"],
+  ["ordens", "Ordens de serviço", "/ordens", ""], ["clientes", "Clientes", "/cadastros", ""], ["veiculos", "Veículos", "/cadastros?aba=veiculos", ""],
+  ["produtos", "Produtos e estoque", "/cadastros?aba=produtos", ""], ["fornecedores", "Fornecedores", "/cadastros?aba=fornecedores", ""],
+  ["dre", "DRE gerencial", "/dre", "financeiro"], ["fluxo", "Fluxo de Caixa Diário", "/fluxo-diario", "financeiro"], ["caixa", "Previsão de caixa", "/caixa", "financeiro"],
+  ["recibos", "Recibos", "/recibos", "verValores"], ["folha", "Funcionários e folha", "/funcionarios", "financeiro"], ["comissao", "Comissão", "/comissao", "financeiro"],
+];
+export const ATALHOS_PADRAO = ATALHOS_CAT.slice(0, 14).map(a => a[0]);
+/** Lista de atalhos que vale: a guardada nos Ajustes (cfg.atalhos) ou, sem ela, a padrão. Id que não existe mais é ignorado. */
+export const atalhosDaConfig = cfg => { const l = cfg && Array.isArray(cfg.atalhos) ? cfg.atalhos.filter(id => ATALHOS_CAT.some(a => a[0] === id)) : null; return l && l.length ? l : ATALHOS_PADRAO; };
+
+/** Faixa de atalhos: botões de contorno fino; o "+" ao lado do título abre o editor (só para quem pode mexer nos Ajustes).
+ *  No editor: × tira, arrastar (ou ← → no teclado; ‹ › no celular) muda a ordem, "+ Adicionar" abre a lista dos que faltam. Vale para toda a equipe. */
+export function AtalhosFaixa() {
+  const { ir, perfil, cfg, avisar, recarregar } = useApp();
+  const salva = atalhosDaConfig(cfg), admin = pode(perfil, "ajustes");
+  const [rasc, setRasc] = useState(null), [menu, setMenu] = useState(false), [salvando, setSalvando] = useState(false), [arr, setArr] = useState(null);
+  const ed = !!rasc, lista = ed ? rasc : salva, item = id => ATALHOS_CAT.find(a => a[0] === id);
+  const mover = (i, j, foco) => { if (j < 0 || j >= rasc.length) return; const l = rasc.slice(); const [x] = l.splice(i, 1); l.splice(j, 0, x); setRasc(l);
+    if (foco) setTimeout(() => { const e = document.querySelector('.atl-faixa [data-i="' + j + '"]'); if (e) e.focus(); }, 0); };
+  const salvar = async () => { setSalvando(true);
+    try { await api.salvarConfig({ ...cfg, atalhos: rasc }); await recarregar(["config"]); setRasc(null); setMenu(false); avisar("Atalhos salvos para toda a equipe."); }
+    catch (e) { avisar("Não foi possível salvar: " + (e.message || e), "erro"); } finally { setSalvando(false); } };
+  const visiveis = ed ? lista : lista.filter(id => { const a = item(id); return !a[3] || pode(perfil, a[3]); });
+  const faltam = ATALHOS_CAT.filter(a => !lista.includes(a[0]));
+  return html`<div class="cmx-faixa atl-faixa">
+    <div class="cmx-cab"><div class="cmx-rot">Atalhos</div>
+      ${ed ? html`<span class="cmx-dica">arraste para reordenar · ← → com o teclado</span>
+        <button type="button" class="cmx-ed" onClick=${() => { setRasc(null); setMenu(false); }}>Cancelar</button>
+        <button type="button" class="cmx-ed cmx-pri" disabled=${salvando} onClick=${salvar}>${salvando ? "Salvando…" : "Salvar"}</button>`
+      : admin ? html`<button type="button" class="cmx-mais" aria-label="Editar atalhos" title="Editar atalhos" onClick=${() => { setRasc(salva.slice()); setMenu(false); }}>+</button>` : null}</div>
+    <div class=${"cmx-atl" + (ed ? " cmx-edit" : "")} style=${{ "--c": Math.max(1, Math.ceil(visiveis.length / 2)) }}>
+      ${visiveis.map((id, i) => { const a = item(id);
+        return ed ? html`<span key=${id} class="cmx-at cmx-ee" draggable="true" tabindex="0" data-i=${i}
+          onKeyDown=${e => { if (e.key === "ArrowLeft") { e.preventDefault(); mover(i, i - 1, true); } else if (e.key === "ArrowRight") { e.preventDefault(); mover(i, i + 1, true); } else if (e.key === "Delete") setRasc(rasc.filter(x => x !== id)); }}
+          onDragStart=${() => setArr(i)} onDragOver=${e => e.preventDefault()} onDrop=${e => { e.preventDefault(); if (arr != null && arr !== i) mover(arr, i); setArr(null); }}>
+          <span class="cmx-nm">${a[1]}</span><button type="button" class="cmx-x" aria-label=${"Tirar " + a[1]} onClick=${() => setRasc(rasc.filter(x => x !== id))}>×</button>
+          <span class="cmx-mv"><button type="button" aria-label="Mover para antes" onClick=${() => mover(i, i - 1)}>‹</button><button type="button" aria-label="Mover para depois" onClick=${() => mover(i, i + 1)}>›</button></span></span>`
+        : html`<button key=${id} type="button" class=${"cmx-at" + (i === 0 ? " cmx-primeiro" : "")} onClick=${() => ir(a[2])}>${i === 0 ? "+ " : ""}${a[1]}</button>`; })}
+      ${ed ? html`<span class="cmx-menu"><button type="button" class="cmx-at cmx-tracejado" aria-expanded=${menu} onClick=${() => setMenu(!menu)}>+ Adicionar</button>
+        ${menu ? html`<span class="cmx-pop">${faltam.length ? faltam.map(a => html`<button type="button" key=${a[0]} onClick=${() => { setRasc([...rasc, a[0]]); setMenu(false); }}>${a[1]}</button>`) : html`<i>Todos já estão na lista</i>`}</span>` : null}</span>` : null}
+    </div></div>`;
 }

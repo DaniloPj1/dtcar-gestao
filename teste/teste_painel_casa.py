@@ -108,7 +108,9 @@ def rodar(b, nome, w, h):
   chk(T("INMET: nível, dias cobertos e período escritos do jeito certo"), regra == ["Grande perigo", "Perigo", "Perigo potencial",
       "2026-12-01,2026-12-02", "amanhã 00:00 até qua 02/12 09:00"], regra)
   alt = pg.evaluate("['.j-clima .clima','.j-noticias .noticias'].map(s => Math.round(document.querySelector(s).getBoundingClientRect().height))")
-  chk(T("quadro do tempo na mesma altura do quadro ao lado (regra: janelas da linha com a mesma dimensão)"), w < 700 or alt[0] == alt[1], alt)
+  inteira = pg.evaluate("document.querySelector('.j-clima').getBoundingClientRect().width / document.querySelector('.grade-painel').getBoundingClientRect().width > 0.95")
+  # 02/12/2026: o quadro do tempo ocupa a linha inteira (traz Oficina hoje e atalhos); a regra da mesma altura vale só quando divide a linha
+  chk(T("quadro do tempo na mesma altura do quadro ao lado (regra: janelas da linha com a mesma dimensão)"), w < 700 or inteira or alt[0] == alt[1], alt)
 
   # ---------- fundo do quadro conforme o tempo, e o calendário clicável (pedido do Danilo em 28/11/2026)
   cena = lambda: pg.get_attribute(".clima", "data-cena") or ""
@@ -238,13 +240,14 @@ with sync_playwright() as p:
   pg.add_init_script(path=os.path.join(RAIZ, "teste", "mock.js")); pg.add_init_script(FORA); pg.add_init_script(PREP)
   pg.add_init_script("""(() => { const t = setInterval(() => { if (window.__DB) { clearInterval(t);
     window.__DB.config.painel = [{k:'clima',tam:12},{k:'indicadores',tam:6},{k:'moedas',tam:6},{k:'atalhos',tam:12}];
-    Object.assign(window.__DB.config,{painelV5:true,painelV6:true,painelV7:true,painelV8:true,painelV9:true,painelV10:true}); } }, 1); })();""")
+    Object.assign(window.__DB.config,{painelV5:true,painelV6:true,painelV7:true,painelV8:true,painelV9:true,painelV10:true,painelV12:true}); } }, 1); })();""")
   pg.goto(U + "#/painel"); pg.wait_for_timeout(2800)
   cls = pg.evaluate("[...document.querySelectorAll('.grade-painel > section')].slice(0,3).map(x => x.className.split(' ').slice(1,3).join(' '))")
   tops = pg.evaluate("['.j-clima','.j-moedas'].map(s => Math.round(document.querySelector(s).getBoundingClientRect().top))")
   chk("[pc] painel v11: tempo em meia tela com o dólar ao lado, Indicadores na linha inteira", cls == ["t6 j-clima", "t6 j-moedas", "t12 j-indicadores"] and tops[0] == tops[1], [cls, tops])
   alts = pg.evaluate("['.j-clima .clima','.j-moedas .moedas'].map(s => Math.round(document.querySelector(s).getBoundingClientRect().height))")
-  chk("[pc] janelas da mesma linha com a mesma altura (tempo e dólar em ½)", alts[0] == alts[1], alts)
+  # 02/12/2026: o quadro do tempo traz Oficina hoje e atalhos e passa a ter altura própria (mais alto que o dólar); o dólar segue a altura padrão
+  chk("[pc] janelas da mesma linha com a mesma altura (tempo e dólar em ½)", alts[0] == alts[1] or pg.locator(".j-clima .clima-mais").count() == 1, alts)
   pg.click("text=Personalizar"); pg.wait_for_timeout(500)
   ops = pg.evaluate("[...document.querySelector('.j-clima select').options].map(o => o.textContent)")
   chk("[pc] Personalizar: o quadro do tempo oferece todos os tamanhos, como as outras janelas", ops == ["¼", "⅓", "½", "⅔", "Inteira"], ops)

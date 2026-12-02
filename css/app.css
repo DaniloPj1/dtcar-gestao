@@ -823,7 +823,8 @@ body{font-size:15px}
 /* Dólar e outras moedas (pedido do Danilo em 02/12/2026, protótipo aprovado por ele): mesmo jeito do quadro do tempo, com o
    MERCADO no fundo (candles, grade, fita de cotações, símbolos de moeda) e a cor seguindo o dia da moeda. A situação é SEMPRE
    escrita (queda, estável, alta…): a cor e o desenho são só enfeite. PC e celular são o mesmo desenho, só que por largura do quadro. */
-.moedas-caixa{container-type:inline-size}
+.moedas-caixa{container-type:inline-size;display:flex;flex-direction:column}
+.moedas-caixa>.moedas{flex:1 1 auto}   /* estica até a altura do vizinho da linha (regra: cards do Painel com a mesma altura) */
 .moedas.moedas-off{background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:14px;padding:16px 18px}
 /* ===== o cenário: mercado (candles, grade, fita de cotações e símbolos de moeda) ===== */
 .mo-cena{position:absolute;inset:0;overflow:hidden;pointer-events:none;z-index:0}

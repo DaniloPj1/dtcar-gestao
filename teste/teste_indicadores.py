@@ -45,6 +45,7 @@ with sync_playwright() as p:
         chk(T("passando o cursor na barra mostra o faturamento do dia"), pg.inner_text(I + " .i-val") != antes and "Faturamento em" in pg.inner_text(I + " .i-rot"), pg.inner_text(I + " .i-hero"))
         pg.mouse.move(2, 2); pg.wait_for_timeout(300)
         chk(T("tirando o cursor volta ao total do período"), pg.inner_text(I + " .i-val") == antes)
+        chk(T("sem a faixa colorida na lateral"), pg.evaluate("(s) => getComputedStyle(document.querySelector(s)).borderLeftWidth", I) == "1px")
         pg.screenshot(path=os.path.join(TMP, "ind_" + nome + "_claro.png"), full_page=True)
         # filtro de período dentro do card
         pg.click(I + " .i-per button:has-text('Este mês')"); pg.wait_for_timeout(900); pg.click(I + " .i-per button:has-text('7 dias')"); pg.wait_for_timeout(900)
@@ -53,12 +54,13 @@ with sync_playwright() as p:
         chk(T("Hoje: sem barras, com aviso, mas os mini-cards continuam"), pg.locator(I + " .i-b").count() == 0 and pg.locator(I + " .i-cel").count() == 8)
         pg.click(I + " .i-per button:has-text('Este mês')"); pg.wait_for_timeout(900)
         # clicar num mini-card abre a tela dele
-        pg.click(I + " .i-cel:has-text('Vendas de balcão')"); pg.wait_for_timeout(700)
+        pg.click(I + " .i-cel:has-text('Balcão')"); pg.wait_for_timeout(700)
         chk(T("mini-card de balcão abre a venda de balcão"), "#/balcao" in pg.url, pg.url)
         pg.goto(U + "#/painel"); pg.wait_for_timeout(2000); pg.click(I + " .i-per button:has-text('7 dias')"); pg.wait_for_timeout(900)
         pg.evaluate("document.documentElement.dataset.tema='escuro'"); pg.wait_for_timeout(300)
         pg.screenshot(path=os.path.join(TMP, "ind_" + nome + "_escuro.png"), full_page=True)
         alt = pg.evaluate("document.querySelector('.j-indicadores').getBoundingClientRect().height")
+        chk(T("padrão de tamanho: o card não passa da altura dos outros (celular e ⅓ ≤ 460 px; inteira no PC ≤ 360 px)"), alt <= (360 if nome == "pc" else 460), alt)
         print(nome, "altura do card", round(alt), "largura", pg.evaluate("document.querySelector('.j-indicadores').getBoundingClientRect().width"))
         pg.context.close()
     b.close()

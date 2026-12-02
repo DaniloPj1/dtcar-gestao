@@ -168,6 +168,12 @@ try:
     pg.fill("#it-qtd", "2"); pg.click("[role=dialog] button:has-text('Salvar item')"); pg.wait_for_timeout(300)
     pg.click("button:has-text('+ Serviço')"); pg.wait_for_timeout(400); pg.fill("#cat-busca", "ALINHAMENTO"); pg.wait_for_timeout(300); pg.click("[role=dialog] .cat-item >> nth=0"); pg.wait_for_timeout(300)
     pg.click("[role=dialog] button:has-text('Salvar item')"); pg.wait_for_timeout(300)
+    # itens separados por tipo (pedido do Danilo, 02/12/2026): Peças, Serviços e Serviços de terceiros, bloco vazio não aparece
+    chk("orçamento: itens separados em Peças e Serviços (sem bloco de terceiros vazio)", pg.locator(".orc-grupo").count() == 2 and "PEÇAS" in pg.inner_text("#orc-grupo-peca h4").upper() and "SERVIÇOS" == pg.inner_text("#orc-grupo-servico h4").upper() and pg.locator("#orc-grupo-terceiro").count() == 0 and "2 itens" not in pg.inner_text("#orc-grupo-servico"))
+    chk("orçamento: cada bloco mostra o subtotal dele", "1.780,00" in pg.inner_text("#orc-grupo-peca .orc-grupo-topo") and "120,00" in pg.inner_text("#orc-grupo-servico .orc-grupo-topo"))
+    g = pg.evaluate("""(async () => { const m = await import('./js/telas/orcamentos.js');
+      return m.gruposDosItens([{ id: 'a', tipo: 'servico' }, { id: 'b', tipo: 'terceiro' }, { id: 'c', tipo: 'peca' }, { id: 'd', tipo: 'outro' }]).map(x => x.tipo + ':' + x.itens.map(i => i.id).join('')).join(','); })()""")
+    chk("orçamento: peças, depois serviços, depois terceiros (tipo desconhecido conta como terceiro)", g == "peca:c,servico:a,terceiro:bd", g)
     chk("orçamento: total com as regras de preço da tabela (2 × 890 + 120)", pg.inner_text("#orc-total") == "R$\xa01.900,00", pg.inner_text("#orc-total"))
     pg.click("button:has-text('Salvar orçamento')"); pg.wait_for_timeout(900)
     orc = pg.evaluate("window.__DB.orcamentos[0]")

@@ -53,6 +53,7 @@ with sync_playwright() as p:
         pg.click(I + " .i-per button:has-text('Hoje')"); pg.wait_for_timeout(900)
         chk(T("Hoje: sem barras, com aviso, mas os mini-cards continuam"), pg.locator(I + " .i-b").count() == 0 and pg.locator(I + " .i-cel").count() == 8)
         pg.click(I + " .i-per button:has-text('Este mês')"); pg.wait_for_timeout(900)
+        chk(T("poucos dias: as barras não viram blocos largos (≤ 30 px cada)"), pg.locator(I + " .i-b").count() >= 1 and all(pg.locator(I + " .i-b").nth(i).bounding_box()["width"] <= 31 for i in range(pg.locator(I + " .i-b").count())), [pg.locator(I + " .i-b").nth(i).bounding_box()["width"] for i in range(pg.locator(I + " .i-b").count())])
         # clicar num mini-card abre a tela dele
         pg.click(I + " .i-cel:has-text('Balcão')"); pg.wait_for_timeout(700)
         chk(T("mini-card de balcão abre a venda de balcão"), "#/balcao" in pg.url, pg.url)

@@ -1126,3 +1126,4 @@ Branch `obd-etapas-1-4`, PR #167. **Não está na main.** Depende do `supabase/v
 - Ficam na altura do conteúdo só as faixas: busca, ações, atalhos, hoje, resultado, caixames, gastos, agenda, contas , alertas e a janela do clima (volta a esticar até o vizinho da linha, como antes) (lista `:not(.j-…)` no CSS). Em edição do painel a altura é livre.
 - Gráfico dos Indicadores reduzido (64 px PC / 52 / 42 px nos tamanhos menores) para o card caber em 420 px sem rolar.
 - Teste: `teste/teste_painel_altura.py` (todas as janelas, 5 tamanhos, PC 1366/1920 e celular).
+- Gráfico dos Indicadores com poucos dias (ex.: "Este mês" no dia 2): cada barra tem no máximo 30 px de largura e fica à esquerda, em vez de virar bloco largo (v264).

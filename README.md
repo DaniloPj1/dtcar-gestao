@@ -1,5 +1,9 @@
 # DTCar Gestão
 
+> **Software proprietário — todos os direitos reservados.** Sistema interno da DTCar
+> Centro Automotivo. Não é código aberto, não aceita contribuições e não tem suporte.
+> Ler o código não dá direito de reutilizá-lo. Veja [LICENSE](LICENSE).
+
 Sistema da **DTCar Centro Automotivo** (Colatina/ES) que cobre o atendimento da entrada à entrega do veículo:
 
 1. **Entrada (check-in):** placa, cliente, KM, combustível, checklist técnico, lataria, pneus, acessórios, fotos e assinatura do cliente na tela.

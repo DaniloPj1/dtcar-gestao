@@ -2772,7 +2772,7 @@ button.kpi{text-align:left;font:inherit;color:inherit;cursor:pointer}
    tem a mesma altura. O que não couber rola dentro da janela; o que sobrar fica em branco. Celular e PC têm a sua. Só as faixas (busca, ações, atalhos, números do dia/mês, gastos, agenda, contas, alertas) seguem a altura do que têm dentro. */
 :root{--janela-alt:420px}
 @media (max-width:640px){:root{--janela-alt:460px}}
-.grade-painel:not(.editando)>.janela:not(.j-busca):not(.j-acoes):not(.j-atalhos):not(.j-hoje):not(.j-resultado):not(.j-caixames):not(.j-gastos):not(.j-agenda):not(.j-contas):not(.j-alertas){height:var(--janela-alt);overflow:hidden}
+.grade-painel:not(.editando)>.janela:not(.j-busca):not(.j-acoes):not(.j-atalhos):not(.j-hoje):not(.j-resultado):not(.j-caixames):not(.j-gastos):not(.j-agenda):not(.j-contas):not(.j-alertas):not(.j-clima){height:var(--janela-alt);overflow:hidden}
 .grade-painel:not(.editando)>.janela>.janela-corpo{min-height:0;overflow:auto}
 .grade-painel:not(.editando)>.janela.sem-moldura>.janela-corpo{overflow:hidden}
 .grade-painel:not(.editando)>.janela.sem-moldura>.janela-corpo>*{min-height:0;overflow:auto}

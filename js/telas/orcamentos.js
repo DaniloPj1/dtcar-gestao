@@ -26,12 +26,14 @@ const Pill = ({ o }) => { const s = SITUACOES_ORC[situacaoORC(o)] || { t: o.situ
 export const paraPDF = (o, itens) => ({ ...o, status: "diagnostico", situacao: "", itens, validade_orcamento: o.validade, obs_execucao: o.obs, km_entrada: null,
   mecanico_nome: "", forma_pagamento: "", garantia_dias: null, fotos: [] });
 /** Texto do WhatsApp do orçamento separado: fala o número do orçamento, nunca número de O.S. */
-// itens do orçamento separados por tipo, sempre nesta ordem; bloco sem item não aparece.
+// itens do orçamento separados por tipo, sempre nesta ordem; bloco sem item não aparece (a não ser com `todos`,
+// que é o orçamento em edição: cada bloco tem o próprio botão de incluir, então os três ficam sempre na tela).
 // Tipo que não é peça nem serviço conta como serviço de terceiro (a mesma regra de `totais`).
+const INCLUIR = { peca: "+ Produto / peça", servico: "+ Serviço", terceiro: "+ Serviço de terceiro" };
 export const GRUPOS_ITENS = [["peca", "Peças"], ["servico", "Serviços"], ["terceiro", "Serviços de terceiros"]];
-export const gruposDosItens = itens => GRUPOS_ITENS
+export const gruposDosItens = (itens, todos = false) => GRUPOS_ITENS
   .map(([tipo, nome]) => ({ tipo, nome, itens: (itens || []).filter(i => (i.tipo === "peca" || i.tipo === "servico" ? i.tipo : "terceiro") === tipo) }))
-  .filter(g => g.itens.length);
+  .filter(g => todos || g.itens.length);
 export const msgOrcamento =(o, itens, cfg) => { const t = totais(itens, o.desconto), v = o.veiculo || {};
   return [`Olá, ${primeiroNome((o.cliente || {}).nome)}! Aqui é da ${cfg.nome}. Segue o orçamento ${numORC(o.numero)}${v.placa || v.modelo ? " do seu " + nomeVeic(v) : ""}.`, "",
     ...itens.filter(i => i.aprovado !== false).map(i => "• " + i.descricao + (i.fornecida_cliente ? " (peça do cliente)" : "")), "",
@@ -188,11 +190,11 @@ export function Orcamento({ id }) {
 
     <section class="card"><div class="secao-topo"><h3>Peças e serviços</h3>
         ${edita ? html`<label class="filtro orc-tabela"><span>Tabela de preço</span><select id="orc-tabela" class="inp" value=${o.tabela_preco} onChange=${e => set({ tabela_preco: e.target.value })}>${Object.entries(TABELAS_PRECO).map(([k, n]) => html`<option value=${k}>${n}</option>`)}</select></label>` : null}</div>
-      ${itens.length ? gruposDosItens(itens).map(g => html`<div class="orc-grupo" key=${g.tipo} id=${"orc-grupo-" + g.tipo}>
+      ${itens.length || edita ? gruposDosItens(itens, edita).map(g => html`<div class="orc-grupo" key=${g.tipo} id=${"orc-grupo-" + g.tipo}>
           <div class="orc-grupo-topo"><h4>${g.nome}</h4><span class="sub">${g.itens.length} ${g.itens.length === 1 ? "item" : "itens"}</span>${ver ? html`<b>${reais(totais(g.itens, 0).subtotal)}</b>` : null}</div>
-          <div class="lista">${g.itens.map(i => html`<${ItemLinha} key=${i.id} i=${i} verValores=${ver} mostrarAprov=${false} onClick=${edita ? () => setModal(i) : null} rotuloExcluir="Excluir do orçamento" onExcluir=${edita ? () => excluirItem(i) : null} />`)}</div></div>`)
+          ${g.itens.length ? html`<div class="lista">${g.itens.map(i => html`<${ItemLinha} key=${i.id} i=${i} verValores=${ver} mostrarAprov=${false} onClick=${edita ? () => setModal(i) : null} rotuloExcluir="Excluir do orçamento" onExcluir=${edita ? () => excluirItem(i) : null} />`)}</div>` : html`<p class="sub orc-grupo-vazio">Nenhum item neste bloco.</p>`}
+          ${edita ? html`<div class="acoes orc-incluir"><button type="button" class="btn" id=${"orc-incluir-" + g.tipo} onClick=${() => incluir(g.tipo)}>${INCLUIR[g.tipo]}</button>${g.tipo === "peca" && vFicha && vFicha.ficha_oleo ? html`<button type="button" class="btn" id="orc-ficha-oleo" onClick=${() => setFichaAberta(true)}>Óleo e filtros da ficha</button>` : null}</div>` : null}</div>`)
         : html`<${Vazio}>Nenhum item ainda.</${Vazio}>`}
-      ${edita ? html`<div class="acoes orc-incluir"><button type="button" class="btn" onClick=${() => incluir("peca")}>+ Produto / peça</button><button type="button" class="btn" onClick=${() => incluir("servico")}>+ Serviço</button><button type="button" class="btn" onClick=${() => incluir("terceiro")}>+ Serviço de terceiro</button>${vFicha && vFicha.ficha_oleo ? html`<button type="button" class="btn" id="orc-ficha-oleo" onClick=${() => setFichaAberta(true)}>Óleo e filtros da ficha</button>` : null}</div>` : null}
       ${ver ? html`<div class="orc-totais">
         ${t.pecas ? html`<div><span>Produtos</span><b>${reais(t.pecas)}</b></div>` : null}${t.servicos ? html`<div><span>Serviços</span><b>${reais(t.servicos)}</b></div>` : null}${t.terceiros ? html`<div><span>Serviços de terceiros</span><b>${reais(t.terceiros)}</b></div>` : null}
         <div class="orc-desc"><label for="orc-desconto">Desconto</label><${CampoDesconto} id="orc-desconto" subtotal=${t.subtotal} valor=${o.desconto} disabled=${!edita} onMuda=${v => set({ desconto: v })} /></div>

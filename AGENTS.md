@@ -1004,6 +1004,7 @@ Segundo app mobile (separado do `mecanico/`), para **administrador e consultor**
   tela. Prazo menor é bom (`bomSobe=false`); aprovação compara em pontos. Hoje não tem barras (só um dia). Desenho DIFERENTE do quadro do dólar de propósito
   (o Danilo quer o mesmo jeito de ler, outro visual). Mesmo padrão de tamanho dos outros cards (container query 560/900 px). Só quem vê valores (`valores: true`).
   **Correção do mesmo dia (v260):** a 1ª versão ficava com 826/761/487 px em ¼/⅓/½ (fora do padrão); agora a altura não cresce no estreito (mini-cards em 3 colunas só com rótulo curto, valor e variação; a linha de contexto vai para a dica), sem faixa colorida na lateral. Medir sempre nos 5 tamanhos e no celular antes de entregar card novo.
+  **Mesma altura na linha (v261, 02/12/2026):** o quadro do dólar tinha um invólucro (`.moedas-caixa`, que guarda o container query) que não esticava o desenho até a altura do vizinho — o dólar ficava 395 px ao lado dos Indicadores com 419 px. Todo card com invólucro precisa de `display:flex;flex-direction:column` e o desenho de dentro com `flex:1 1 auto`. O `teste_indicadores.py` mede indicadores e dólar (com dados) lado a lado em 1259, 1366 e 1920 px.
   Testes: `python3 teste/teste_indicadores.py` e `python3 teste/teste_painel_casa.py`.
 
 ### Quadro "Óleo e filtros" recolhido na página do veículo (15/11/2026, v138)

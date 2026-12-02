@@ -64,6 +64,20 @@ with sync_playwright() as p:
         print(nome, "altura do card", round(alt), "largura", pg.evaluate("document.querySelector('.j-indicadores').getBoundingClientRect().width"))
         pg.context.close()
     b.close()
+
+# ---- regra do Danilo: cards da mesma linha têm a MESMA altura (dólar com dados ao lado dos indicadores) ----
+FORA = open(os.path.join(RAIZ, "teste", "teste_painel_casa.py"), encoding="utf-8").read().split('FORA = r"""')[1].split('"""')[0]
+with sync_playwright() as p2:
+    b2 = p2.chromium.launch()
+    for w, tams in [(1259, (6, 6)), (1366, (6, 6)), (1366, (4, 8)), (1920, (4, 8))]:
+        pg = b2.new_context(viewport={"width": w, "height": 800}).new_page(); pg.on("pageerror", lambda e: erros.append(str(e)))
+        pg.add_init_script(path=os.path.join(RAIZ, "teste", "mock.js")); pg.add_init_script(PREP); pg.add_init_script(FORA)
+        pg.add_init_script("(()=>{const t=setInterval(()=>{if(window.__DB){clearInterval(t);window.__DB.config.painel=[{k:'indicadores',tam:%d},{k:'moedas',tam:%d},{k:'atalhos',tam:12}];Object.assign(window.__DB.config,{painelV5:true,painelV6:true,painelV7:true,painelV8:true,painelV9:true,painelV10:true,painelV11:true});}},1)})();" % tams)
+        pg.goto(U + "#/painel"); pg.wait_for_timeout(3200)
+        h = pg.evaluate("() => ['.j-indicadores .ind', '.j-moedas .moedas'].map(s => { const e = document.querySelector(s); return e ? Math.round(e.getBoundingClientRect().height) : null })")
+        chk("[%d, %s] indicadores e dólar (com dados) têm a mesma altura" % (w, tams), h[0] and h[0] == h[1], h)
+        pg.context.close()
+    b2.close()
 srv.terminate()
 print(len(ok), "ok,", len(falhas), "falhas,", len(erros), "erros de página. Fotos em", TMP)
 for f in falhas: print("FALHOU:", f)

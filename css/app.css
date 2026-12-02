@@ -2773,7 +2773,52 @@ button.kpi{text-align:left;font:inherit;color:inherit;cursor:pointer}
    tem a mesma altura. O que não couber rola dentro da janela; o que sobrar fica em branco. Celular e PC têm a sua. Só as faixas (busca, ações, atalhos, números do dia/mês, gastos, agenda, contas, alertas) seguem a altura do que têm dentro. */
 :root{--janela-alt:420px}
 @media (max-width:640px){:root{--janela-alt:460px}}
-.grade-painel:not(.editando)>.janela:not(.j-busca):not(.j-acoes):not(.j-atalhos):not(.j-hoje):not(.j-resultado):not(.j-caixames):not(.j-gastos):not(.j-agenda):not(.j-contas):not(.j-alertas):not(.j-clima){height:var(--janela-alt);overflow:hidden}
+.grade-painel:not(.editando)>.janela:not(.j-busca):not(.j-acoes):not(.j-atalhos):not(.j-hoje):not(.j-resultado):not(.j-caixames):not(.j-gastos):not(.j-contas):not(.j-alertas):not(.j-clima){height:var(--janela-alt);overflow:hidden}
 .grade-painel:not(.editando)>.janela>.janela-corpo{min-height:0;overflow:auto}
 .grade-painel:not(.editando)>.janela.sem-moldura>.janela-corpo{overflow:hidden}
 .grade-painel:not(.editando)>.janela.sem-moldura>.janela-corpo>*{min-height:0;overflow:auto}
+
+/* Agenda no Painel: calendário do mês (protótipo aprovado em 02/12/2026). A janela tem a altura padrão do Painel. */
+.agm{display:flex;flex-direction:column;gap:8px;flex:1 1 auto;min-height:0;container-type:inline-size}
+.agm-cab{display:flex;align-items:center;gap:10px}.agm-cab .espaco{flex:1}
+.agm-corpo{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,6fr) minmax(0,5fr);gap:16px}
+.agm-cal{display:flex;flex-direction:column;gap:6px;min-height:0}
+.agm-topo{display:flex;align-items:center;gap:6px}.agm-topo b{font-family:var(--f-display);font-size:21px;margin-right:auto}.agm-topo b::first-letter{text-transform:uppercase}
+.agm-nav{font:inherit;font-weight:700;border:1px solid var(--line);background:var(--surface);color:var(--ink);border-radius:8px;width:30px;height:28px;cursor:pointer}
+.agm-nav.agm-hj{width:auto;padding:0 10px;font-size:13px}
+.agm-sem,.agm-grade{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}
+.agm-sem span{font-size:11.5px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);text-align:center}
+.agm-grade{flex:1;min-height:0;grid-auto-rows:minmax(0,1fr)}
+.agm-d{font:inherit;color:inherit;background:var(--surface);border:1px solid var(--line);border-radius:8px;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;min-height:0;min-width:0;padding:2px}
+.agm-d .n{font-family:var(--f-display);font-size:19px;font-weight:600;line-height:1;font-variant-numeric:tabular-nums}
+.agm-d.fora{background:none;border-color:transparent;color:var(--muted);opacity:.45}
+.agm-d.com{background:var(--brand-soft);border-color:var(--brand);border-bottom:4px solid var(--brand)}
+.agm-d.com .n{font-weight:700;color:var(--brand-strong)}
+.agm-d.com small{font-size:11px;font-weight:800;color:var(--brand-strong);line-height:1}
+.agm-d.com.pas{background:var(--surface-2);border-color:var(--line);border-bottom-color:var(--muted)}.agm-d.com.pas .n,.agm-d.com.pas small{color:var(--muted)}
+.agm-d.hoje .n{background:var(--steel);color:#fff;border-radius:999px;padding:2px 7px}
+.agm-d[aria-pressed=true]{outline:2.5px solid var(--steel);outline-offset:1px}
+:root[data-tema="escuro"] .agm-d[aria-pressed=true]{outline-color:var(--ink)}
+.agm-d:focus-visible,.agm-it:focus-visible,.agm-nav:focus-visible{outline:2px solid var(--brand);outline-offset:1px}
+.agm-leg{display:flex;gap:12px;flex-wrap:wrap;font-size:12.5px;color:var(--muted);font-weight:600}
+.agm-leg i{display:inline-block;width:12px;height:10px;border-radius:3px;margin-right:5px;vertical-align:-1px}
+.agm-k-com{background:var(--brand-soft);border:1px solid var(--brand);border-bottom:3px solid var(--brand)}.agm-k-hoje{background:var(--steel)}
+.agm-tot{margin-left:auto}
+.agm-dia{display:flex;flex-direction:column;gap:6px;min-height:0}
+.agm-titulo{display:flex;align-items:baseline;gap:8px}.agm-titulo b{font-family:var(--f-display);font-size:20px}.agm-titulo span{color:var(--muted);font-size:13.5px}.agm-titulo .btn-link{margin-left:auto;font-size:13px}
+.agm-lista{flex:1;min-height:0;overflow:auto;display:flex;flex-direction:column;gap:6px}
+.agm-it{display:grid;grid-template-columns:54px minmax(0,1fr) auto;gap:2px 10px;align-items:center;background:var(--surface);border:1px solid var(--line);border-left:4px solid var(--brand);border-radius:8px;padding:8px 10px;cursor:pointer;font:inherit;color:inherit;text-align:left;width:100%}
+.agm-it:hover{background:var(--surface-2)}
+.agm-it .h{font-family:var(--f-display);font-size:22px;font-weight:700;line-height:1;font-variant-numeric:tabular-nums;grid-row:1/3}
+.agm-it .nm{font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.agm-it .sv{grid-column:2;color:var(--muted);font-size:13.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.agm-it .st{grid-column:3;grid-row:1;font-size:12px;font-weight:700;border-radius:999px;padding:1px 9px;white-space:nowrap;background:var(--brand-soft);color:var(--brand-strong)}
+.agm-it .ags-placa{grid-column:3;grid-row:2;justify-self:end;min-width:72px}.agm-it .ags-placa .faixa{font-size:7px}.agm-it .ags-placa .num{font-size:15px;padding:2px 4px}
+.agm-it.s-confirmado{border-left-color:var(--ok)}.agm-it.s-confirmado .st{background:var(--ok-soft);color:var(--ok)}
+.agm-it.s-chegou{border-left-color:var(--muted);background:var(--surface-2)}.agm-it.s-chegou .st{background:var(--line);color:var(--ink)}
+.agm-it.s-faltou{border-left-color:var(--bad)}.agm-it.s-faltou .st{background:var(--bad-soft);color:var(--bad)}
+.agm-vazio{flex:1;display:grid;place-items:center;text-align:center;color:var(--muted);border:1.5px dashed var(--line);border-radius:10px;padding:14px}
+.agm-vazio .btn{margin-top:8px}
+@container (max-width:700px){.agm-corpo{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);gap:8px}.agm-grade{grid-auto-rows:30px;flex:none}.agm-d .n{font-size:16px}.agm-d.com small{display:none}.agm-d.com{border-bottom-width:3px}.agm-leg{display:none}.agm-topo b{font-size:18px}}
+@container (max-width:560px){.agm-it{grid-template-columns:46px minmax(0,1fr) auto;padding:7px 8px}.agm-it .h{font-size:19px}.agm-titulo b{font-size:18px}.agm-grade{grid-auto-rows:27px}.agm-sem span{font-size:10.5px}}
+@container (max-width:380px){.agm-it .ags-placa{display:none}.agm-it .st{grid-row:1/3;align-self:center}}

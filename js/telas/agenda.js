@@ -173,35 +173,61 @@ export function Agenda({ params = {} }) {
 // Janela do painel: a semana atual (segunda a sábado; domingo só com agendamento), sem os cancelados. Clicar num agendamento abre
 // o mesmo quadro da tela Agenda. No celular, só hoje e os dias com agendamento, um embaixo do outro.
 const MAX_NO_DIA = 4;
+const MESES = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
+/** células do calendário do mês (domingo a sábado): 'AAAA-MM' → lista de datas ISO, com os dias dos meses vizinhos que completam as semanas */
+export function celulasDoMes(ym) {
+  const prim = ym + "-01", ini = dia(prim).getDay(), nd = new Date(+ym.slice(0, 4), +ym.slice(5, 7), 0).getDate();
+  const total = Math.ceil((ini + nd) / 7) * 7, de = somaDias(prim, -ini); return Array.from({ length: total }, (_, i) => somaDias(de, i));
+}
+const somaMes = (ym, n) => { const d = new Date(+ym.slice(0, 4), +ym.slice(5, 7) - 1 + n, 1); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0"); };
+const Placa2 = ({ p }) => p ? html`<span class="placa ags-placa"><span class="faixa">BRASIL</span><span class="num">${exPlaca(p)}</span></span>` : null;
+
+/** Agenda no Painel (protótipo aprovado em 02/12/2026): calendário do mês todo, dias com agenda destacados (com o número de
+ *  serviços escrito); clicar no dia mostra a agenda dele ao lado e "Abrir este dia" abre a tela da agenda naquele dia. */
 export function SemanaJanela() {
   const { perfil, ir, avisar } = useApp();
-  const hoje = hojeISO(), seg = inicioSemana(hoje), fim = somaDias(seg, 6);
+  const hoje = hojeISO(), [ym, setYm] = useState(hoje.slice(0, 7)), [sel, setSel] = useState(hoje);
+  const celulas = useMemo(() => celulasDoMes(ym), [ym]), de = celulas[0], ate = celulas[celulas.length - 1];
   const [lista, setLista] = useState(null), [aviso, setAviso] = useState(""), [modal, setModal] = useState(null), [versao, setVersao] = useState(0);
   const gestor = pode(perfil, "orcar");
   useEffect(() => { let vivo = true;
-    api.agenda.listar({ de: seg, ate: fim }).then(l => { if (vivo) { setLista(l); setAviso(""); } })
+    api.agenda.listar({ de, ate }).then(l => { if (vivo) { setLista(l); setAviso(""); } })
       .catch(e => { if (!vivo) return; setLista([]); setAviso(FALTA_V54(e) ? AVISO_V54 : "A agenda precisa de internet para aparecer aqui."); });
-    return () => { vivo = false; }; }, [versao, seg]); // seg: sistema aberto de domingo para segunda consulta a semana nova
+    return () => { vivo = false; }; }, [versao, de, ate]);
   useEffect(() => { const f = () => setVersao(x => x + 1); window.addEventListener("dtcar-agenda", f); window.addEventListener("dtcar-conectado", f);
     return () => { window.removeEventListener("dtcar-agenda", f); window.removeEventListener("dtcar-conectado", f); }; }, []);
   if (!lista) return html`<div class="esqueleto"></div>`;
   if (aviso) return html`<span class="dica">${aviso}</span>`;
-  const vivos = lista.filter(a => a.situacao !== "cancelado");
-  const dias = []; for (let i = 0; i < 7; i++) { const d = somaDias(seg, i); if (i < 6 || vivos.some(a => a.data === d)) dias.push(d); }
-  const total = vivos.filter(a => AGENDA_ATIVA.includes(a.situacao)).length;
-  return html`<div class="ags">
-    <div class="ags-topo"><span class="sub">${total ? total + " agendado(s) de " + ddmm(seg) + " a " + ddmm(fim) : "Nenhum serviço agendado nesta semana."}</span>
-      <span class="espaco"></span><button type="button" class="btn-link" onClick=${() => ir("/agenda")}>Abrir a agenda</button>
-      ${gestor ? html`<button type="button" class="btn btn-sm" onClick=${() => setModal({ data: hoje, hora: "", situacao: "agendado", cliente_id: "", veiculo_id: "", cliente: { nome: "", telefone: "" }, veiculo: { placa: "", marca: "", modelo: "", ano: "" }, servico: "", obs: "", motivo: "", mensagens: {} })}>+ Agendar</button>` : null}</div>
-    <div class=${"ags-dias n" + dias.length}>${dias.map(d => { const l = vivos.filter(a => a.data === d).sort(ordemDoDia), dw = dia(d).getDay(), n = l.filter(a => AGENDA_ATIVA.includes(a.situacao)).length;
-      return html`<div key=${d} class=${"ags-dia" + (d === hoje ? " ag-hoje" : "") + (d < hoje ? " ag-passado" : "") + (l.length ? "" : " ags-livre")}>
-        <button type="button" class="ags-cab" aria-label=${DIAS_LONGOS[dw] + " " + fmtData(d) + ": abrir na agenda"} onClick=${() => ir("/agenda?d=" + d)}><b>${DIAS[dw]}</b><span>${ddmm(d)}</span>${d === hoje ? html`<em>Hoje</em>` : null}<small>${n || ""}</small></button>
-        ${l.length ? l.slice(0, MAX_NO_DIA).map(a => html`<button type="button" key=${a.id} class=${"ags-item s-" + a.situacao} onClick=${() => setModal(a)}>
-            <span class="ags-linha"><b>${horaCurta(a.hora) || "Sem hora"}</b><span class="ags-sit">${(SITUACOES_AGENDA[a.situacao] || { t: a.situacao }).t}</span></span>
-            <strong>${(a.cliente || {}).nome}</strong><span class="ags-serv">${[exPlaca((a.veiculo || {}).placa), a.servico].filter(Boolean).join(" · ")}</span></button>`)
-          : html`<span class="ags-vazio">Livre</span>`}
-        ${l.length > MAX_NO_DIA ? html`<button type="button" class="btn-link ags-mais" onClick=${() => ir("/agenda?d=" + d)}>+ ${l.length - MAX_NO_DIA} neste dia</button>` : null}
-      </div>`; })}</div>
+  const vivos = lista.filter(a => a.situacao !== "cancelado"), porDia = {};
+  vivos.forEach(a => { (porDia[a.data] = porDia[a.data] || []).push(a); });
+  const doDia = (porDia[sel] || []).slice().sort(ordemDoDia);
+  const noMes = Object.entries(porDia).filter(([d]) => d.slice(0, 7) === ym), aAtender = noMes.reduce((s, [, l]) => s + l.filter(a => AGENDA_ATIVA.includes(a.situacao)).length, 0);
+  const novo = data => setModal({ data, hora: "", situacao: "agendado", cliente_id: "", veiculo_id: "", cliente: { nome: "", telefone: "" }, veiculo: { placa: "", marca: "", modelo: "", ano: "" }, servico: "", obs: "", motivo: "", mensagens: {} });
+  const escolher = d => { setSel(d); if (d.slice(0, 7) !== ym) setYm(d.slice(0, 7)); };
+  return html`<div class="agm">
+    <div class="agm-cab"><span class="espaco"></span><button type="button" class="btn-link" onClick=${() => ir("/agenda")}>Abrir a agenda</button>
+      ${gestor ? html`<button type="button" class="btn btn-pri btn-sm" onClick=${() => novo(sel)}>+ Agendar</button>` : null}</div>
+    <div class="agm-corpo">
+      <div class="agm-cal">
+        <div class="agm-topo"><b>${MESES[+ym.slice(5, 7) - 1]} de ${ym.slice(0, 4)}</b>
+          <button type="button" class="agm-nav" aria-label="Mês anterior" onClick=${() => setYm(somaMes(ym, -1))}>‹</button>
+          <button type="button" class="agm-nav agm-hj" onClick=${() => { setYm(hoje.slice(0, 7)); setSel(hoje); }}>Hoje</button>
+          <button type="button" class="agm-nav" aria-label="Próximo mês" onClick=${() => setYm(somaMes(ym, 1))}>›</button></div>
+        <div class="agm-sem">${DIAS.map(d => html`<span key=${d}>${d}</span>`)}</div>
+        <div class="agm-grade">${celulas.map(d => { const l = porDia[d] || [], com = l.length > 0, fora = d.slice(0, 7) !== ym;
+          return html`<button type="button" key=${d} class=${"agm-d" + (fora ? " fora" : "") + (com ? " com" : "") + (com && d < hoje ? " pas" : "") + (d === hoje ? " hoje" : "")} aria-pressed=${d === sel}
+            aria-label=${fmtData(d) + (com ? ": " + l.length + " serviço(s)" : ": livre") + (d === hoje ? " (hoje)" : "")} onClick=${() => escolher(d)}><span class="n">${+d.slice(8)}</span>${com ? html`<small>${l.length} serv.</small>` : null}</button>`; })}</div>
+        <div class="agm-leg"><span><i class="agm-k-com"></i>Dia com agenda (n.º de serviços)</span><span><i class="agm-k-hoje"></i>Hoje</span><span class="agm-tot">${aAtender} a atender em ${noMes.length} dia(s)</span></div>
+      </div>
+      <div class="agm-dia">
+        <div class="agm-titulo"><b>${DIAS_LONGOS[dia(sel).getDay()]}, ${ddmm(sel)}</b><span>${doDia.length ? doDia.length + " serviço(s)" : "sem serviços"}</span>
+          <button type="button" class="btn-link" onClick=${() => ir("/agenda?d=" + sel)}>Abrir este dia</button></div>
+        ${doDia.length ? html`<div class="agm-lista">${doDia.map(a => html`<button type="button" key=${a.id} class=${"agm-it s-" + a.situacao} onClick=${() => setModal(a)}>
+            <span class="h">${horaCurta(a.hora) || "Sem hora"}</span><span class="nm">${(a.cliente || {}).nome}</span><span class="st">${(SITUACOES_AGENDA[a.situacao] || { t: a.situacao }).t}</span>
+            <span class="sv">${a.servico || ""}</span><${Placa2} p=${(a.veiculo || {}).placa} /></button>`)}</div>`
+          : html`<div class="agm-vazio"><div>Dia livre.${gestor ? html`<br /><button type="button" class="btn btn-pri btn-sm" onClick=${() => novo(sel)}>+ Agendar neste dia</button>` : null}</div></div>`}
+      </div>
+    </div>
     ${modal ? html`<${AgendaModal} a=${modal} onFechar=${() => setModal(null)} onSalvo=${(r, msg) => { setModal(null); avisar(msg || "Agenda atualizada."); setVersao(x => x + 1); }} />` : null}
   </div>`;
 }

@@ -2822,3 +2822,7 @@ button.kpi{text-align:left;font:inherit;color:inherit;cursor:pointer}
 @container (max-width:700px){.agm-corpo{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);gap:8px}.agm-grade{grid-auto-rows:30px;flex:none}.agm-d .n{font-size:16px}.agm-d.com small{display:none}.agm-d.com{border-bottom-width:3px}.agm-leg{display:none}.agm-topo b{font-size:18px}}
 @container (max-width:560px){.agm-it{grid-template-columns:46px minmax(0,1fr) auto;padding:7px 8px}.agm-it .h{font-size:19px}.agm-titulo b{font-size:18px}.agm-grade{grid-auto-rows:27px}.agm-sem span{font-size:10.5px}}
 @container (max-width:380px){.agm-it .ags-placa{display:none}.agm-it .st{grid-row:1/3;align-self:center}}
+
+/* Agenda no Painel: card com fundo e borda (o visual aberto do Painel tira o fundo das janelas sem moldura própria; a agenda é um quadro e precisa dele) */
+.painel .janela.j-agenda:not(.sem-moldura){background:var(--surface);border:1px solid var(--line);padding:16px 18px;gap:10px}
+@media (max-width:640px){.painel .janela.j-agenda:not(.sem-moldura){padding:12px}}

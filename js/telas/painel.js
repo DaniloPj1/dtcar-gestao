@@ -158,8 +158,9 @@ function Indicadores({ r, ra, iv, per, escolherPer }) {
   const achar = e => { const t = document.elementFromPoint(e.clientX, e.clientY), el = t && t.closest && t.closest(".i-b"); setSel(el ? +el.dataset.i : null); };
   const pt = sel != null && barras[sel] ? barras[sel] : null, ptM = pt && sel > 0 ? mudPct(pt.v, barras[sel - 1].v) : null;
   const ptA = ra && sel != null ? antes[sel] : null;
-  const cel = (rota, rot, valor, extra, m, aviso, forte) => html`<button type="button" class=${"i-cel" + (aviso ? " aviso" : "") + (forte ? " forte" : "")} key=${rot} title=${"Abrir " + rot.toLowerCase()} onClick=${() => ir(rota)}>
-    <span>${rot}</span><b>${valor}</b>${m ? html`<small class=${"v " + m.cls}>${m.txt}</small>` : html`<small class="c">sem período anterior</small>`}<small class="c">${extra}</small></button>`;
+  const CURTO = { "Recebido em recibos": "Recebido", "Ticket médio das O.S.": "Ticket médio", "Vendas de balcão": "Balcão", "Aprovação de orçamentos": "Aprovação", "Entradas de O.S.": "Entradas O.S." };
+  const cel = (rota, rot, valor, extra, m, aviso, forte) => html`<button type="button" class=${"i-cel" + (aviso ? " aviso" : "") + (forte ? " forte" : "")} key=${rot} title=${rot + " — " + extra + ". Abrir a tela."} onClick=${() => ir(rota)}>
+    <span>${CURTO[rot] || rot}</span><b>${valor}</b>${m ? html`<small class=${"v " + m.cls}>${m.txt}</small>` : html`<small class="c">sem período anterior</small>`}<small class="c">${extra}</small></button>`;
   const vr = pt ? (ptM ? { ...ptM, txt: ptM.txt + " sobre o ponto anterior" } : { txt: "Primeiro ponto do período", cls: "eq" }) : pf ? { ...pf, txt: pf.txt + " sobre o período anterior" } : { txt: "Sem período anterior para comparar", cls: "eq" };
   return html`<div class="ind-caixa"><div class=${"ind e-" + niv[1]}>
     <div class="i-topo"><span class="i-tit">Indicadores do período</span>

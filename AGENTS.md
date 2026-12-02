@@ -1003,6 +1003,7 @@ Segundo app mobile (separado do `mecanico/`), para **administrador e consultor**
   Faturamento repetido em cor própria (fundo escuro) + recebido, margem, ticket, balcão, aprovação, prazo e entradas, cada um com a variação escrita e abrindo a sua
   tela. Prazo menor é bom (`bomSobe=false`); aprovação compara em pontos. Hoje não tem barras (só um dia). Desenho DIFERENTE do quadro do dólar de propósito
   (o Danilo quer o mesmo jeito de ler, outro visual). Mesmo padrão de tamanho dos outros cards (container query 560/900 px). Só quem vê valores (`valores: true`).
+  **Correção do mesmo dia (v260):** a 1ª versão ficava com 826/761/487 px em ¼/⅓/½ (fora do padrão); agora a altura não cresce no estreito (mini-cards em 3 colunas só com rótulo curto, valor e variação; a linha de contexto vai para a dica), sem faixa colorida na lateral. Medir sempre nos 5 tamanhos e no celular antes de entregar card novo.
   Testes: `python3 teste/teste_indicadores.py` e `python3 teste/teste_painel_casa.py`.
 
 ### Quadro "Óleo e filtros" recolhido na página do veículo (15/11/2026, v138)

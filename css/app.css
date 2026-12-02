@@ -2773,7 +2773,7 @@ button.kpi{text-align:left;font:inherit;color:inherit;cursor:pointer}
    tem a mesma altura. O que não couber rola dentro da janela; o que sobrar fica em branco. Celular e PC têm a sua. Só as faixas (busca, ações, atalhos, números do dia/mês, gastos, agenda, contas, alertas) seguem a altura do que têm dentro. */
 :root{--janela-alt:420px}
 @media (max-width:640px){:root{--janela-alt:460px}}
-.grade-painel:not(.editando)>.janela:not(.j-busca):not(.j-acoes):not(.j-atalhos):not(.j-hoje):not(.j-resultado):not(.j-caixames):not(.j-gastos):not(.j-contas):not(.j-alertas):not(.j-clima){height:var(--janela-alt);overflow:hidden}
+.grade-painel:not(.editando)>.janela:not(.j-busca):not(.j-acoes):not(.j-atalhos):not(.j-hoje):not(.j-resultado):not(.j-caixames):not(.j-gastos):not(.j-alertas):not(.j-clima){height:var(--janela-alt);overflow:hidden}
 .grade-painel:not(.editando)>.janela>.janela-corpo{min-height:0;overflow:auto}
 .grade-painel:not(.editando)>.janela.sem-moldura>.janela-corpo{overflow:hidden}
 .grade-painel:not(.editando)>.janela.sem-moldura>.janela-corpo>*{min-height:0;overflow:auto}
@@ -2826,3 +2826,31 @@ button.kpi{text-align:left;font:inherit;color:inherit;cursor:pointer}
 /* Agenda no Painel: card com fundo e borda (o visual aberto do Painel tira o fundo das janelas sem moldura própria; a agenda é um quadro e precisa dele) */
 .painel .janela.j-agenda:not(.sem-moldura){background:var(--surface);border:1px solid var(--line);padding:16px 18px;gap:10px}
 @media (max-width:640px){.painel .janela.j-agenda:not(.sem-moldura){padding:12px}}
+
+/* Contas a pagar no Painel (02/12/2026): totais que filtram + lista por vencimento, com fundo de card e altura padrão */
+.painel .janela.j-contas:not(.sem-moldura){background:var(--surface);border:1px solid var(--line);padding:16px 18px;gap:10px}
+@media (max-width:640px){.painel .janela.j-contas:not(.sem-moldura){padding:12px}}
+.cj{display:flex;flex-direction:column;gap:8px;flex:1 1 auto;min-height:0;container-type:inline-size}
+.cj-tots{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.cj-tot{font:inherit;color:inherit;text-align:left;cursor:pointer;background:var(--surface-2);border:1px solid var(--line);border-radius:10px;padding:8px 12px;display:flex;flex-direction:column;gap:1px;min-width:0}
+.cj-tot span{font-size:12.5px;font-weight:700;color:var(--muted)}
+.cj-tot b{font-family:var(--f-display);font-size:24px;line-height:1.1;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cj-tot small{font-size:12px;color:var(--muted)}
+.cj-tot.c-bad{background:var(--bad-soft);border-color:var(--bad)}.cj-tot.c-bad b,.cj-tot.c-bad span{color:var(--bad)}
+.cj-tot.c-warn{background:var(--warn-soft);border-color:var(--warn)}.cj-tot.c-warn b,.cj-tot.c-warn span{color:var(--warn)}
+.cj-tot[aria-pressed=true]{outline:2.5px solid var(--steel);outline-offset:1px}
+:root[data-tema="escuro"] .cj-tot[aria-pressed=true]{outline-color:var(--ink)}
+.cj-tot:focus-visible,.cj-it:focus-visible{outline:2px solid var(--brand);outline-offset:1px}
+.cj-lista{flex:1;min-height:0;overflow:auto;display:grid;grid-template-columns:minmax(0,1fr);gap:6px;align-content:start}
+@container (min-width:900px){.cj-lista{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.cj-it{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;align-items:center;background:var(--surface);border:1px solid var(--line);border-left:4px solid var(--brand);border-radius:8px;padding:8px 10px;cursor:pointer;font:inherit;color:inherit;text-align:left;width:100%}
+.cj-it:hover{background:var(--surface-2)}
+.cj-it .nm{font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cj-it .v{font-family:var(--f-display);font-size:21px;font-weight:700;font-variant-numeric:tabular-nums;grid-row:1/3;grid-column:2;white-space:nowrap}
+.cj-it .qd{color:var(--muted);font-size:13.5px}
+.cj-it.venc{border-left-color:var(--bad)}.cj-it.venc .v,.cj-it.venc .qd b{color:var(--bad)}
+.cj-it.hoje{border-left-color:var(--warn)}.cj-it.hoje .qd b{color:var(--warn)}
+.cj-vazio{flex:1;display:grid;place-items:center;color:var(--muted);border:1.5px dashed var(--line);border-radius:10px;padding:14px}
+.cj-rodape{display:flex;align-items:center;gap:8px;flex-wrap:wrap;border-top:1px solid var(--line);padding-top:8px;color:var(--muted);font-weight:600;font-size:13.5px}
+.cj-rodape .espaco{flex:1}.cj-rodape b{color:var(--ink);font-variant-numeric:tabular-nums}
+@container (max-width:560px){.cj-tot{padding:6px 8px}.cj-tot b{font-size:17px}.cj-tot small{display:none}.cj-tot span{font-size:11.5px}.cj-it .v{font-size:18px}}

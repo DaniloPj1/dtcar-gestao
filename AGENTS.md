@@ -1132,3 +1132,8 @@ Branch `obd-etapas-1-4`, PR #167. **Não está na main.** Depende do `supabase/v
 - A janela `agenda` (antes "Agenda da semana") é o calendário do mês todo (`SemanaJanela` em `js/telas/agenda.js`, CSS `.agm-*`): dias com agenda destacados (fundo azul, barra embaixo e "n serv." escrito; dias passados apagados), hoje no círculo escuro, setas de mês e botão Hoje. Clicar no dia mostra a agenda dele ao lado (embaixo nos tamanhos estreitos); clicar no serviço abre o agendamento; "Abrir este dia" vai para `/agenda?d=AAAA-MM-DD`.
 - Cancelados não aparecem. Altura única do Painel (420/460 px); o dia rola por dentro. Nome da janela no Personalizar: "Agenda".
 - Teste: `teste/teste_agenda_painel.py` (PC e celular); `teste_agenda.py` ajustado ao novo quadro. Falha antiga do `teste_agenda.py` ("agenda livre: dois no mesmo horário", nome em maiúsculas) já ocorre na `main`.
+
+### Contas a pagar no Painel (pedido do Danilo, 02/12/2026)
+- A janela `contas` tem fundo de card e a altura padrão do Painel (420/460 px). No alto, três totais (Vencidas, Hoje, Próximos 7 dias) que também filtram a lista (clicar de novo tira o filtro); embaixo, todas as contas em aberto por vencimento, com "Vencida há N dias" / "Vence hoje" / "Vence em dd/mm" escritos; clicar na conta abre `/financeiro`; rodapé com total e botões Contas a pagar e Lançar boleto. **Sem calendário** (o Danilo tirou do protótipo).
+- Cuidado: a classe `.q` já existe (quadradinho de legenda de 10 px); não use para texto.
+- Teste: `teste/teste_contas_painel.py`.

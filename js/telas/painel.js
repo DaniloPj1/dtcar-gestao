@@ -118,18 +118,26 @@ export function layoutV11(salvo) {
   return l;
 }
 
+/** Contas a pagar no Painel (protótipo aprovado em 02/12/2026, sem o calendário): três totais que também filtram a lista,
+ *  e a lista de todas as contas em aberto por vencimento, com "Vencida" / "Vence hoje" escritos. A janela tem a altura padrão do Painel. */
 function ContasJanela({ l }) {
   const { ir } = useApp();
+  const [filtro, setFiltro] = useState("todas");
   if (!l) return html`<span class="dica">Carregando…</span>`;
   const hoje = hojeISO(), sete = somaDiasISO(hoje, 7), soma = x => x.reduce((s, c) => s + Number(c.valor), 0);
   const venc = l.filter(c => c.vencimento < hoje), hj = l.filter(c => c.vencimento === hoje), sem = l.filter(c => c.vencimento > hoje && c.vencimento <= sete);
-  return html`<div class="contas-janela"><div class="contas-mini">
-      <button type="button" class=${venc.length ? "c-bad" : ""} title="Abrir contas a pagar" onClick=${() => ir("/financeiro")}><span>Vencidas</span><b>${reais(soma(venc))}</b><small>${venc.length}</small></button>
-      <button type="button" class=${hj.length ? "c-warn" : ""} title="Abrir contas a pagar" onClick=${() => ir("/financeiro")}><span>Hoje</span><b>${reais(soma(hj))}</b><small>${hj.length}</small></button>
-      <button type="button" title="Abrir contas a pagar" onClick=${() => ir("/financeiro")}><span>Próximos 7 dias</span><b>${reais(soma(sem))}</b><small>${sem.length}</small></button></div>
-    ${l.length ? html`<ul class="ranking">${l.slice(0, 5).map(c => html`<li key=${c.id}><span>${c.descricao}</span><b class=${c.vencimento < hoje ? "c-bad" : ""}>${reais(c.valor)}</b><small>${fmtData(c.vencimento).slice(0, 5)}</small></li>`)}</ul>` : html`<span class="dica">Nenhuma conta em aberto.</span>`}
-    <div class="acoes"><button type="button" class="btn btn-sm" onClick=${() => ir("/financeiro")}>Contas a pagar</button><button type="button" class="btn btn-sm" onClick=${() => ir("/financeiro?nova=pdf")}>Lançar boleto</button></div>
-    <span class="dica">Total em aberto: ${reais(soma(l))}</span></div>`;
+  const lista = filtro === "venc" ? venc : filtro === "hoje" ? hj : filtro === "sete" ? sem : l;
+  const dias = c => Math.round((new Date(hoje + "T12:00:00") - new Date(c.vencimento + "T12:00:00")) / 864e5);
+  const quando = c => { const dd = fmtData(c.vencimento).slice(0, 5), n = dias(c);
+    return c.vencimento < hoje ? html`<span class="qd"><b>Vencida</b> há ${n} ${n === 1 ? "dia" : "dias"} · ${dd}</span>` : c.vencimento === hoje ? html`<span class="qd"><b>Vence hoje</b></span>` : html`<span class="qd">${"Vence em " + dd}</span>`; };
+  const Total = ({ k, rot, x, cls }) => html`<button type="button" class=${"cj-tot" + (cls ? " " + cls : "")} aria-pressed=${filtro === k} onClick=${() => setFiltro(f => f === k ? "todas" : k)}><span>${rot}</span><b>${reais(soma(x))}</b><small>${x.length} conta(s)</small></button>`;
+  return html`<div class="cj">
+    <div class="cj-tots"><${Total} k="venc" rot="Vencidas" x=${venc} cls=${venc.length ? "c-bad" : ""} /><${Total} k="hoje" rot="Hoje" x=${hj} cls=${hj.length ? "c-warn" : ""} /><${Total} k="sete" rot="Próximos 7 dias" x=${sem} /></div>
+    ${lista.length ? html`<div class="cj-lista">${lista.map(c => html`<button type="button" key=${c.id} class=${"cj-it" + (c.vencimento < hoje ? " venc" : c.vencimento === hoje ? " hoje" : "")} title="Abrir contas a pagar" onClick=${() => ir("/financeiro")}>
+        <span class="nm">${c.descricao}</span><span class="v">${reais(c.valor)}</span>${quando(c)}</button>`)}</div>`
+      : html`<div class="cj-vazio">${l.length ? "Nenhuma conta neste filtro." : "Nenhuma conta em aberto."}</div>`}
+    <div class="cj-rodape"><span>${filtro === "todas" ? "Total em aberto" : "Total do filtro"}: <b>${reais(soma(lista))}</b></span><span class="espaco"></span>
+      <button type="button" class="btn btn-sm" onClick=${() => ir("/financeiro")}>Contas a pagar</button><button type="button" class="btn btn-pri btn-sm" onClick=${() => ir("/financeiro?nova=pdf")}>Lançar boleto</button></div></div>`;
 }
 
 const Ranking = ({ itens, vazio, total }) => itens && itens.length ? html`<ol class="ranking">${itens.map((t, i) => html`<li key=${i}><span>${t.nome}</span><b>${reais(t.v)}</b><small>${total ? pct(t.v, total) + "%" : t.n + "×"}</small></li>`)}</ol>` : html`<span class="dica">${vazio}</span>`;
@@ -172,7 +180,7 @@ function Indicadores({ r, ra, iv, per, escolherPer }) {
       <div class="i-graf">${barras.length ? html`<div class="i-barras" role="img" aria-label=${"Faturamento " + nomePer + ": " + reais(fat) + (fatA ? ", período anterior " + reais(fatA) : "")}
           onPointerMove=${achar} onPointerDown=${achar} onPointerLeave=${() => setSel(null)} onPointerUp=${e => { if (e.pointerType !== "mouse") setSel(null); }}>
           ${barras.map((x, i) => html`<div key=${i} data-i=${i} class=${"i-b" + (sel === i ? " on" : "")}>${antes[i] ? html`<u style=${{ height: antes[i].v / mx * 100 + "%" }}></u>` : null}<i style=${{ height: Math.max(x.v ? 2 : 0, x.v / mx * 100) + "%" }}></i></div>`)}</div>
-        <div class="i-leg"><span>${nomePer}</span><span class="p">Período anterior: ${iv.titulo}</span>${ptA && sel != null ? html`<span class="q">${antes[sel] ? "então: " + reais(ptA.v) : ""}</span>` : null}</div>`
+        <div class="i-leg"><span>${nomePer}</span><span class="p">Período anterior: ${iv.titulo}</span>${ptA && sel != null ? html`<span class="qd">${antes[sel] ? "então: " + reais(ptA.v) : ""}</span>` : null}</div>`
         : html`<span class="dica">${per === "hoje" ? "Escolha um período maior para ver as barras do faturamento." : "Nenhuma saída neste período."}</span>`}</div></div>
     <div class="i-grade">
       ${cel("/relatorios", "Faturamento", reais(fat), iv.titulo, pf, false, true)}

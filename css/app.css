@@ -1593,6 +1593,15 @@ button.kpi{text-align:left;font:inherit;color:inherit;cursor:pointer}
 .orcamento .orc-veic{grid-template-columns:repeat(4,minmax(0,1fr))}
 .orc-tabela{margin-left:auto;max-width:200px}
 .orc-incluir{justify-content:flex-start;flex-wrap:wrap;margin-top:10px}
+/* itens do orçamento separados em Peças, Serviços e Serviços de terceiros (o nome é sempre escrito) */
+.orc-grupo{margin-top:14px}
+.orc-grupo:first-of-type{margin-top:8px}
+.orc-grupo-topo{display:flex;align-items:baseline;gap:10px;padding:6px 2px;border-bottom:2px solid var(--brand-strong)}
+.orc-grupo-topo h4{margin:0;margin-right:auto;font-family:var(--f-display);font-size:1.15rem;letter-spacing:.02em;text-transform:uppercase;color:var(--brand-strong)}
+.orc-grupo-topo b{font-variant-numeric:tabular-nums}
+.orc-grupo-aprov{margin-top:12px}
+.orc-grupo-aprov:first-child{margin-top:0}
+@media print{.orc-grupo-topo{border-bottom-color:#000}.orc-grupo-topo h4{color:#000}}
 .orc-totais{margin-top:14px;padding-top:12px;border-top:1px solid var(--line);display:flex;flex-direction:column;gap:6px;max-width:420px;margin-left:auto}
 .orc-totais>div{display:flex;justify-content:space-between;align-items:center;gap:12px;font-variant-numeric:tabular-nums}
 .orc-totais .orc-total{font-size:18px;font-weight:700;padding-top:6px;border-top:2px solid var(--ink)}

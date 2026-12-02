@@ -26,7 +26,13 @@ const Pill = ({ o }) => { const s = SITUACOES_ORC[situacaoORC(o)] || { t: o.situ
 export const paraPDF = (o, itens) => ({ ...o, status: "diagnostico", situacao: "", itens, validade_orcamento: o.validade, obs_execucao: o.obs, km_entrada: null,
   mecanico_nome: "", forma_pagamento: "", garantia_dias: null, fotos: [] });
 /** Texto do WhatsApp do orçamento separado: fala o número do orçamento, nunca número de O.S. */
-export const msgOrcamento = (o, itens, cfg) => { const t = totais(itens, o.desconto), v = o.veiculo || {};
+// itens do orçamento separados por tipo, sempre nesta ordem; bloco sem item não aparece.
+// Tipo que não é peça nem serviço conta como serviço de terceiro (a mesma regra de `totais`).
+export const GRUPOS_ITENS = [["peca", "Peças"], ["servico", "Serviços"], ["terceiro", "Serviços de terceiros"]];
+export const gruposDosItens = itens => GRUPOS_ITENS
+  .map(([tipo, nome]) => ({ tipo, nome, itens: (itens || []).filter(i => (i.tipo === "peca" || i.tipo === "servico" ? i.tipo : "terceiro") === tipo) }))
+  .filter(g => g.itens.length);
+export const msgOrcamento =(o, itens, cfg) => { const t = totais(itens, o.desconto), v = o.veiculo || {};
   return [`Olá, ${primeiroNome((o.cliente || {}).nome)}! Aqui é da ${cfg.nome}. Segue o orçamento ${numORC(o.numero)}${v.placa || v.modelo ? " do seu " + nomeVeic(v) : ""}.`, "",
     ...itens.filter(i => i.aprovado !== false).map(i => "• " + i.descricao + (i.fornecida_cliente ? " (peça do cliente)" : "")), "",
     `*Total: ${reais(t.total)}*`, ...(o.validade ? [`Válido até ${fmtData(o.validade)}.`] : []), "",
@@ -182,7 +188,9 @@ export function Orcamento({ id }) {
 
     <section class="card"><div class="secao-topo"><h3>Peças e serviços</h3>
         ${edita ? html`<label class="filtro orc-tabela"><span>Tabela de preço</span><select id="orc-tabela" class="inp" value=${o.tabela_preco} onChange=${e => set({ tabela_preco: e.target.value })}>${Object.entries(TABELAS_PRECO).map(([k, n]) => html`<option value=${k}>${n}</option>`)}</select></label>` : null}</div>
-      ${itens.length ? html`<div class="lista">${itens.map(i => html`<${ItemLinha} key=${i.id} i=${i} verValores=${ver} mostrarAprov=${false} onClick=${edita ? () => setModal(i) : null} rotuloExcluir="Excluir do orçamento" onExcluir=${edita ? () => excluirItem(i) : null} />`)}</div>`
+      ${itens.length ? gruposDosItens(itens).map(g => html`<div class="orc-grupo" key=${g.tipo} id=${"orc-grupo-" + g.tipo}>
+          <div class="orc-grupo-topo"><h4>${g.nome}</h4><span class="sub">${g.itens.length} ${g.itens.length === 1 ? "item" : "itens"}</span>${ver ? html`<b>${reais(totais(g.itens, 0).subtotal)}</b>` : null}</div>
+          <div class="lista">${g.itens.map(i => html`<${ItemLinha} key=${i.id} i=${i} verValores=${ver} mostrarAprov=${false} onClick=${edita ? () => setModal(i) : null} rotuloExcluir="Excluir do orçamento" onExcluir=${edita ? () => excluirItem(i) : null} />`)}</div></div>`)
         : html`<${Vazio}>Nenhum item ainda.</${Vazio}>`}
       ${edita ? html`<div class="acoes orc-incluir"><button type="button" class="btn" onClick=${() => incluir("peca")}>+ Produto / peça</button><button type="button" class="btn" onClick=${() => incluir("servico")}>+ Serviço</button><button type="button" class="btn" onClick=${() => incluir("terceiro")}>+ Serviço de terceiro</button>${vFicha && vFicha.ficha_oleo ? html`<button type="button" class="btn" id="orc-ficha-oleo" onClick=${() => setFichaAberta(true)}>Óleo e filtros da ficha</button>` : null}</div>` : null}
       ${ver ? html`<div class="orc-totais">
@@ -249,10 +257,10 @@ function AprovarModal({ o, itens, ver, onFechar, onFeito }) {
   const erros = (previa && previa.erros) || [], avisos = (previa && previa.avisos) || [];
   return html`<${Modal} titulo=${"Aprovar " + numORC(o.numero) + " e abrir a O.S."} largo onFechar=${onFechar}>
     <p class="sub">Desmarque o que o cliente <b>não</b> aprovou. O que ficar marcado vai para a O.S., já aprovado. O que for desmarcado não vai: fica registrado no orçamento e numa observação da O.S. como apontado pela oficina e não aprovado pelo cliente.</p>
-    <div class="lista orc-aprov-lista">${itens.map(i => html`<label key=${i.id} class=${"linha orc-aprov-item" + (fora.includes(i.id) ? " fora" : "")}>
+    <div class="lista orc-aprov-lista">${gruposDosItens(itens).map(g => html`<div class="orc-grupo-topo orc-grupo-aprov" key=${"g" + g.tipo}><h4>${g.nome}</h4><span class="sub">${g.itens.length} ${g.itens.length === 1 ? "item" : "itens"}</span></div>${g.itens.map(i => html`<label key=${i.id} class=${"linha orc-aprov-item" + (fora.includes(i.id) ? " fora" : "")}>
       <input type="checkbox" class="prod-check" checked=${!fora.includes(i.id)} disabled=${jaRecusados.has(i.id)} onChange=${e => marca(i.id, e.target.checked)} />
       <span class="meio"><strong>${i.descricao}</strong><span>${[{ peca: "Produto / peça", servico: "Serviço", terceiro: "Serviço de terceiro" }[i.tipo], fora.includes(i.id) ? "não aprovado pelo cliente" : "vai para a O.S."].join(" · ")}</span></span>
-      ${ver ? html`<span class="dir"><b>${i.fornecida_cliente ? "—" : reais(i.qtd * i.valor_unit - (Number(i.desconto) || 0))}</b></span>` : null}</label>`)}</div>
+      ${ver ? html`<span class="dir"><b>${i.fornecida_cliente ? "—" : reais(i.qtd * i.valor_unit - (Number(i.desconto) || 0))}</b></span>` : null}</label>`)}`)}</div>
     ${ver ? html`<div class="total-item"><span>${vao.length} item(ns) na O.S.${Number(o.desconto) ? " · desconto " + reais(o.desconto) : ""}</span><b id="orc-aprov-total">${reais(t.total)}</b></div>` : null}
     <div class="grade">
       <${Campo} id="orc-aprov-por" rotulo="Quem aprovou"><${Texto} id="orc-aprov-por" valor=${por} onMuda=${setPor} /></${Campo}>

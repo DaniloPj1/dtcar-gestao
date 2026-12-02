@@ -2854,3 +2854,60 @@ button.kpi{text-align:left;font:inherit;color:inherit;cursor:pointer}
 .cj-rodape{display:flex;align-items:center;gap:8px;flex-wrap:wrap;border-top:1px solid var(--line);padding-top:8px;color:var(--muted);font-weight:600;font-size:13.5px}
 .cj-rodape .espaco{flex:1}.cj-rodape b{color:var(--ink);font-variant-numeric:tabular-nums}
 @container (max-width:560px){.cj-tot{padding:6px 8px}.cj-tot b{font-size:17px}.cj-tot small{display:none}.cj-tot span{font-size:11.5px}.cj-it .v{font-size:18px}}
+
+/* ===== Quadro do tempo com Oficina hoje e atalhos dentro (pedido do Danilo em 02/12/2026) =====
+   O quadro do tempo fica exatamente como era (foto, desenho, ícones, relógio, dias). Só entram duas faixas embaixo, em vidro
+   translúcido com a mesma linha clara que separa os dias da semana. Todo nome vem escrito; a cor da etapa é só reforço. */
+.clima-mais{--mf:#fff;--mf2:#e1ecf8;--mb:rgba(255,255,255,.3);--mv:rgba(255,255,255,.1);--mvb:rgba(255,255,255,.24);position:relative;z-index:1;display:flex;flex-direction:column;gap:10px;margin-top:8px;text-shadow:inherit}
+.clima.clima-off .clima-mais{--mf:var(--ink);--mf2:var(--muted);--mb:var(--line);--mv:var(--surface-2);--mvb:var(--line);text-shadow:none}
+.clima:has(.clima-mais){padding-bottom:clamp(12px,2.4cqi,16px)}
+.cmx-faixa{border-top:1px solid var(--mb);padding-top:10px;display:flex;flex-direction:column;gap:8px}
+.cmx-cab{display:flex;align-items:center;gap:10px}
+.cmx-rot{font-size:11px;font-weight:600;letter-spacing:.16em;text-transform:uppercase;color:var(--mf);flex:0 0 auto}
+.cmx-tiles{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:8px}
+.cmx-tl{font:inherit;color:var(--mf);text-shadow:inherit;text-align:left;cursor:pointer;background:var(--mv);border:1px solid var(--mvb);border-radius:10px;padding:6px 10px;display:flex;flex-direction:column;gap:1px;min-width:0;transition:background-color .15s,border-color .15s}
+.cmx-tl:hover{background:rgba(255,255,255,.18)}
+.clima.clima-off .cmx-tl:hover{background:var(--surface)}
+.cmx-tl:focus-visible,.cmx-at:focus-visible,.cmx-ed:focus-visible,.cmx-mais:focus-visible{outline:2px solid var(--mf);outline-offset:2px}
+.cmx-tl span{font-size:12px;font-weight:600;line-height:1.1}
+.cmx-tl b{font-weight:400;font-size:23px;line-height:1.15;white-space:nowrap;font-variant-numeric:tabular-nums}
+.cmx-tl small{font-size:11.5px;color:var(--mf2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cmx-tl.cmx-et{border-left:4px solid var(--c,var(--mvb))}
+.cmx-tl[aria-pressed=true]{outline:2px solid var(--mf);outline-offset:1px}
+.cmx-atl{display:grid;grid-template-columns:repeat(var(--c),minmax(0,1fr));gap:6px}
+.cmx-at{font:inherit;font-weight:500;font-size:13px;letter-spacing:.015em;color:var(--mf);text-shadow:inherit;background:transparent;border:1px solid var(--mb);border-radius:8px;padding:6px;cursor:pointer;line-height:1.15;display:flex;align-items:center;justify-content:center;text-align:center;transition:background-color .15s,border-color .15s}
+.cmx-at:hover{background:rgba(255,255,255,.12);border-color:rgba(255,255,255,.55)}
+.clima.clima-off .cmx-at:hover{background:var(--surface-2);border-color:var(--muted)}
+.cmx-at.cmx-primeiro{background:rgba(255,255,255,.92);color:#174f94;border-color:transparent;font-weight:600;text-shadow:none}
+.cmx-at.cmx-primeiro:hover{background:#fff}
+.clima.clima-off .cmx-at.cmx-primeiro{background:var(--brand);color:#fff}
+/* editor de atalhos: o "+" ao lado do título abre; × miúdo, arrastar para reordenar */
+.cmx-mais{font:inherit;font-size:14px;font-weight:500;line-height:1;width:20px;height:20px;padding:0;color:var(--mf);text-shadow:inherit;background:transparent;border:1px solid var(--mb);border-radius:50%;cursor:pointer;opacity:.85;margin-left:-4px}
+.cmx-mais:hover{opacity:1;background:rgba(255,255,255,.16);border-color:var(--mf)}
+.cmx-dica{font-size:11.5px;color:var(--mf2);margin-left:auto}
+.cmx-ed{font:inherit;font-weight:500;font-size:12px;letter-spacing:.02em;color:var(--mf);text-shadow:inherit;background:transparent;border:0;border-bottom:1px solid var(--mb);padding:1px 2px;cursor:pointer}
+.cmx-ed:hover{border-bottom-color:var(--mf)}
+.cmx-ed.cmx-pri{background:rgba(255,255,255,.92);color:#174f94;border:0;border-radius:6px;padding:3px 10px;font-weight:600;text-shadow:none}
+.clima.clima-off .cmx-ed.cmx-pri{background:var(--brand);color:#fff}
+.cmx-atl.cmx-edit{display:flex;flex-wrap:wrap}
+.cmx-ee{display:inline-flex;align-items:center;gap:2px;padding:3px 4px 3px 11px;cursor:grab;border-style:dashed}
+.cmx-ee .cmx-nm{margin-right:2px}
+.cmx-ee button{width:18px;height:18px;font-size:13px;line-height:1;border:0;border-radius:50%;background:transparent;color:var(--mf);opacity:.7;padding:0;cursor:pointer}
+.cmx-ee button:hover{opacity:1;background:rgba(255,255,255,.2)}
+.cmx-mv{display:none}
+.cmx-tracejado{border-style:dashed;padding:3px 11px}
+.cmx-menu{position:relative;display:inline-block}
+.cmx-pop{position:absolute;z-index:5;left:0;bottom:calc(100% + 6px);min-width:190px;max-height:230px;overflow:auto;display:flex;flex-direction:column;padding:4px;border-radius:10px;background:rgba(14,28,48,.95);border:1px solid rgba(255,255,255,.28);text-shadow:none}
+.cmx-pop button{font:inherit;font-size:13px;text-align:left;color:#fff;background:none;border:0;border-radius:6px;padding:6px 10px;cursor:pointer}
+.cmx-pop button:hover{background:rgba(255,255,255,.14)}
+.cmx-pop i{font-size:12.5px;color:#cfe0f3;padding:6px 10px}
+@container (max-width:1150px){.cmx-tl small{display:none}.cmx-tl b{font-size:20px}}
+@container (max-width:800px){.cmx-tiles{grid-template-columns:repeat(4,minmax(0,1fr))}}
+@container (max-width:520px){
+  .cmx-tiles{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}.cmx-tl{padding:5px 8px}.cmx-tl b{font-size:19px}.cmx-tl span{font-size:11.5px}
+  .cmx-atl{grid-template-columns:repeat(3,minmax(0,1fr))}.cmx-at{font-size:12.5px;padding:6px 4px}
+  .cmx-atl.cmx-edit{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.cmx-dica{display:none}
+  .cmx-ee{display:flex;justify-content:space-between;padding:4px 4px 4px 10px;cursor:default;white-space:nowrap;text-align:left}.cmx-ee .cmx-nm{flex:1;font-size:12.5px}
+  .cmx-mv{display:inline-flex}.cmx-ee button{width:24px;height:24px}.cmx-menu{grid-column:1/-1}.cmx-pop{min-width:100%}}
+/* com as faixas dentro, a parte do tempo tem a altura do próprio conteúdo (antes ocupava o quadro todo) */
+.clima:has(.clima-mais) .clima-ln{height:auto}

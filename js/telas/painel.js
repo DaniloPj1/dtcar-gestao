@@ -6,7 +6,7 @@ import { useApp, Placa, Status, Vazio, I, useVisao, TrocaVisao } from "../ui.js"
 import { reais, numOS, tempoDesde, fmtData, hojeISO, norm, normPlaca, soDig, lsGet, lsSet, fmtTel, exPlaca, linkWhats } from "../util.js";
 import { STATUS, ABERTOS, ETAPAS, etapaOS, situacaoOS, pode } from "../regras.js";
 import { LS_NOVA } from "./entrada.js";
-import { ClimaJanela, NoticiasJanela, MoedasJanela, EmailsJanela, AtalhosJanela } from "./casa.js";
+import { ClimaJanela, NoticiasJanela, MoedasJanela, EmailsJanela, AtalhosJanela, AtalhosFaixa } from "./casa.js";
 import { PreviaOS } from "./previaos.js";
 import { figuraDoCarro } from "../carfig.js";
 const temPainelLado = () => typeof matchMedia === "function" && matchMedia("(min-width: 1100px)").matches;
@@ -100,7 +100,7 @@ export const JANELAS = {
   aniversarios: { t: "Aniversariantes do mês", tam: 3, valores: true },
   contas: { t: "Contas a pagar", tam: 12, valores: true, fin: true },
 };
-export const LAYOUT_PADRAO = [["clima", 4], ["noticias", 8], ["moedas", 4], ["emails", 4], ["busca", 12], ["acoes", 12], ["atalhos", 12], ["hoje", 7], ["patio", 5], ["resultado", 12], ["caixames", 12], ["analise", 12], ["gastos", 12], ["agenda", 12], ["contas", 12], ["alertas", 8], ["estoque", 4], ["quadro", 12], ["indicadores", 12], ["grafico", 8], ["composicao", 4],
+export const LAYOUT_PADRAO = [["clima", 12], ["noticias", 8], ["moedas", 4], ["emails", 4], ["busca", 12], ["acoes", 12], ["resultado", 12], ["caixames", 12], ["analise", 12], ["gastos", 12], ["agenda", 12], ["contas", 12], ["alertas", 8], ["estoque", 4], ["quadro", 12], ["indicadores", 12], ["grafico", 8], ["composicao", 4],
   ["servicos", 4], ["pecas", 4], ["formas", 4], ["manutencao", 6], ["recuperar", 3], ["aniversarios", 3]].map(([k, tam]) => ({ k, tam }));
 const TAMANHOS = [[3, "¼"], [4, "⅓"], [6, "½"], [8, "⅔"], [12, "Inteira"]];
 // Regra do Danilo (29/11/2026): TODAS as janelas oferecem os mesmos tamanhos (¼, ⅓, ½, ⅔, inteira) e, no tamanho escolhido,
@@ -108,6 +108,10 @@ const TAMANHOS = [[3, "¼"], [4, "⅓"], [6, "½"], [8, "⅔"], [12, "Inteira"]]
 const tamDe = j => j.tam;
 /** Versão 11: quadro do tempo com mais de meia tela vira meia tela e o dólar vai para o lado dele; os Indicadores que
  *  estavam entre os dois em meia tela passam a linha inteira (senão ficaria meia linha vazia). Não mexe no resto. */
+/** Versão 12: o quadro do tempo vira a linha inteira e passa a trazer Oficina hoje e os atalhos; as janelas soltas saem do layout. */
+export function layoutV12(salvo) {
+  return salvo.filter(j => j.k !== "hoje" && j.k !== "atalhos" && j.k !== "patio").map(j => j.k === "clima" ? { ...j, tam: 12 } : j);
+}
 export function layoutV11(salvo) {
   const c = salvo.find(j => j.k === "clima");
   if (!c || c.tam <= 6) return salvo;
@@ -288,6 +292,9 @@ export function Painel() {
   // versão 11 (pedido do Danilo em 29/11/2026: "quadro do tempo padrão como os outros"): o tempo fica em meia tela, ao lado
   // do dólar, e os Indicadores, que ficavam sobrando meia linha, ocupam a linha inteira. Entra uma vez; depois vale o Personalizar.
   if (!cfg.painelV11) salvo = layoutV11(salvo);
+  // versão 12 (pedido do Danilo em 02/12/2026): Oficina hoje e atalhos entram DENTRO do quadro do tempo, que ocupa a linha inteira.
+  // Entra uma vez; só mexe no layout de quem tem o quadro do tempo (sem ele, Oficina hoje e atalhos continuam onde estão).
+  if (!cfg.painelV12 && salvo.some(j => j.k === "clima")) salvo = layoutV12(salvo);
   const layout = editar ? rascunho : salvo;
   let visiveis = layout.filter(j => (ver || !JANELAS[j.k].valores) && (fin || !JANELAS[j.k].fin));
   const [contasAb, setContasAb] = useState(null), [sefazNovas, setSefazNovas] = useState(0);
@@ -359,7 +366,21 @@ export function Painel() {
     busca: () => html`<${BuscaRapida} />`,
     acoes: () => html`<${AcoesDia} />`,
     atalhos: () => html`<${AtalhosJanela} />`,
-    clima: () => html`<${ClimaJanela} />`,
+    clima: () => { const totPatio = ativas.reduce((x, o) => x + Number(o.total || 0), 0), vSai = saidasHoje.reduce((x, o) => x + Number(o.total || 0), 0);
+      const Cartao = ({ cls = "", rot, val, mini, onClick, titulo, p }) => html`<button type="button" class=${"cmx-tl " + cls} title=${titulo} aria-pressed=${p} onClick=${onClick}><span>${rot}</span><b>${val}</b><small>${mini}</small></button>`;
+      const cor = { orcamento: "#ffc14d", execucao: "#7fb8ff", pagamento: "#5be39b" };
+      return html`<${ClimaJanela} extra=${html`<div class="clima-mais">
+        <div class="cmx-faixa"><div class="cmx-rot">Oficina hoje</div><div class="cmx-tiles">
+          <${Cartao} rot="Entradas hoje" val=${entradasHoje} mini="O.S. abertas hoje" titulo="Abrir as ordens de serviço" onClick=${() => ir("/ordens")} />
+          <${Cartao} rot="Entregas hoje" val=${ver ? reaisCurto(vSai) : saidasHoje.length} mini=${saidasHoje.length + " veículo(s) entregue(s)"} titulo="Abrir as O.S. finalizadas" onClick=${() => ir("/ordens?filtro=finalizadas")} />
+          <${Cartao} rot="No pátio" val=${ver ? reaisCurto(totPatio) : ativas.length} mini=${ativas.length + " O.S. em aberto"} titulo="Abrir as O.S. em aberto" onClick=${() => ir("/ordens")} />
+          <${Cartao} rot="Precisa de atenção" val=${nAlerta} mini=${nAlerta ? "previsão e recebimento" : "tudo em dia"} titulo="Ver o que precisa de atenção"
+            onClick=${() => { const j = document.querySelector(".j-alertas"); j ? j.scrollIntoView({ behavior: "smooth", block: "start" }) : ir("/ordens?filtro=atrasadas"); }} />
+          ${["orcamento", "execucao", "pagamento"].map(k => { const l = naEtapaP(k), v = valorDe(k);
+            return html`<${Cartao} key=${k} cls=${"cmx-et" + (foco === k ? " cmx-ativo" : "")} p=${foco === k} rot=${ET[k].t} val=${ver ? reaisCurto(v) : l.length}
+              mini=${l.length + " · " + (k === "orcamento" ? "aguardando o cliente" : k === "execucao" ? "no box" : "a receber")} titulo="Filtrar o quadro por esta etapa" onClick=${() => setFoco(foco === k ? "" : k)} />`; }).map((el, i) => html`<span key=${i} class="cmx-cor" style=${{ "--c": cor[["orcamento", "execucao", "pagamento"][i]], display: "contents" }}>${el}</span>`)}
+        </div></div>
+        <${AtalhosFaixa} /></div>`} />`; },
     noticias: () => html`<${NoticiasJanela} />`,
     moedas: () => html`<${MoedasJanela} />`,
     emails: () => html`<${EmailsJanela} />`,
@@ -427,9 +448,10 @@ export function Painel() {
   const mover = (i, d) => setRascunho(l => { const n = [...l], j = i + d; if (j < 0 || j >= n.length) return l; [n[i], n[j]] = [n[j], n[i]]; return n; });
   const soltar = (alvo) => { if (arrastando === null || arrastando === alvo) return; setRascunho(l => { const n = [...l]; const [x] = n.splice(arrastando, 1); n.splice(alvo, 0, x); return n; }); setArrastando(null); };
   const salvarLayout = async () => { setSalvando(true);
-    try { await api.salvarConfig({ ...cfg, painel: rascunho, painelV5: true, painelV6: true, painelV7: true, painelV8: true, painelV9: true, painelV10: true, painelV11: true }); await recarregar(["config"]); setEditar(false); avisar("Painel salvo para toda a equipe."); } catch (e) { avisar(e.message, true); } finally { setSalvando(false); } };
+    try { await api.salvarConfig({ ...cfg, painel: rascunho, painelV5: true, painelV6: true, painelV7: true, painelV8: true, painelV9: true, painelV10: true, painelV11: true, painelV12: true }); await recarregar(["config"]); setEditar(false); avisar("Painel salvo para toda a equipe."); } catch (e) { avisar(e.message, true); } finally { setSalvando(false); } };
   const restaurar = async () => { if (await confirmar({ titulo: "Restaurar painel padrão", texto: "As janelas voltam para a organização original.", botao: "Restaurar" })) setRascunho(LAYOUT_PADRAO.map(j => ({ ...j }))); };
-  const ocultas = Object.keys(JANELAS).filter(k => !(rascunho || []).some(j => j.k === k));
+  // com o quadro do tempo no painel, Oficina hoje, pátio e atalhos já vivem dentro dele: não aparecem de novo na lista de adicionar
+  const ocultas = Object.keys(JANELAS).filter(k => !(rascunho || []).some(j => j.k === k) && !((rascunho || []).some(j => j.k === "clima") && ["hoje", "atalhos", "patio"].includes(k)));
 
   const hora = new Date().getHours(), saud = hora < 12 ? "Bom dia" : hora < 18 ? "Boa tarde" : "Boa noite";
   const rasc = lsGet(LS_NOVA), temRasc = rasc && (rasc.placa || rasc.clienteId || rasc.reclamacao);

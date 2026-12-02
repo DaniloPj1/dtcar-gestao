@@ -177,11 +177,11 @@ def rodar(b, nome, w, h):
   M = ".moedas"
   chk(T("dólar: valor grande, variação escrita (não só a cor) e a hora da cotação"), pg.locator(M).count() == 1
       and "5,4321" in pg.inner_text(M + " .w-val") and "Subiu" in pg.inner_text(M + " .w-var") and "0,85%" in pg.inner_text(M + " .w-var")
-      and "Atualizado em 28/11/2026 08:15" in pg.inner_text(M), pg.inner_text(M)[:400])
-  chk(T("dólar: a situação do dia está escrita no quadro (Alta forte) e a fonte é a AwesomeAPI"), "Alta forte" in pg.inner_text(M + " .w-tempo") and "AwesomeAPI" in pg.inner_text(M + " .w-fonte"),
+      and "atualizado em 28/11/2026 08:15" in pg.inner_text(M), pg.inner_text(M)[:400])
+  chk(T("dólar: a situação do dia está escrita no quadro (Alta forte) e a fonte é a AwesomeAPI"), "Alta forte" in pg.inner_text(M + " .w-tempo") and "AwesomeAPI" in pg.inner_text(M + " .w-conv"),
       pg.inner_text(M + " .w-tempo"))
   chk(T("dólar: indicadores de compra, venda, máxima, mínima, média e variação no período"),
-      all(x in pg.inner_text(M + " .w-ind") for x in ["Compra", "Venda", "Máxima de hoje", "Mínima de hoje", "Média 15 dias", "Há 15 dias"]) and "5,4500" in pg.inner_text(M + " .w-ind"),
+      all(x in pg.inner_text(M + " .w-ind") for x in ["Compra", "Venda", "Máx. de hoje", "Mín. de hoje", "Média 15 dias", "Há 15 dias"]) and "5,4500" in pg.inner_text(M + " .w-ind"),
       pg.inner_text(M + " .w-ind"))
   chk(T("dólar: fita de cotações rolando no alto, com as cinco moedas"), pg.locator(M + " .w-fita-trilho span").count() == 20
       and "BTC/BRL" in pg.inner_text(M + " .w-fita"), pg.locator(M + " .w-fita-trilho span").count())

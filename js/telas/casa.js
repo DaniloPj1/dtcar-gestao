@@ -434,9 +434,8 @@ export function MoedasJanela() {
         <button type="button" key=${k} class="w-aba" aria-pressed=${k === moeda ? "true" : "false"} onClick=${() => escolher(k)}>
           <span>${t}</span><b>R$ ${fm(d[k].bid)}</b><small>${subiuTxt(d[k].pct)} ${nfm(Math.abs(d[k].pct), 2)}%</small></button>`)}</div>
       <div class="mo-ln">
-        <div class="w-id"><div class="w-rot">${rot}</div><div class="w-val">R$ ${fm(valor)}</div>
-          <div class="w-var">${linhaVar}</div>
-          ${quandoBR ? html`<div class="w-quando">Atualizado em ${quandoBR}</div>` : null}</div>
+        <div class="w-id"><div class="w-rot">${rot}${quandoBR ? html` <small class="w-quando">· atualizado em ${quandoBR}</small>` : null}</div><div class="w-val">R$ ${fm(valor)}</div>
+          <div class="w-var">${linhaVar}</div></div>
         <div class="w-agora">
           <div class="w-tempo"><div class="mo-icone">${MOEDA_SVG}</div><div><strong>${nivel[2]}</strong><span>${nome} · ${nfm(Math.abs(dia.pct), 2)}% hoje</span></div></div>
           <div class="w-per" role="group" aria-label="Período">${PERIODOS.map(n => html`<button type="button" key=${n} aria-pressed=${n === per ? "true" : "false"} onClick=${() => periodo(n)}>${n} dias</button>`)}</div>
@@ -445,7 +444,7 @@ export function MoedasJanela() {
       <div class="w-vao" ref=${vaoRef}></div>
       <div class="w-ind">
         <div><span>Compra</span><b>${fm(dia.bid)}</b></div><div><span>Venda</span><b>${fm(dia.ask)}</b></div>
-        <div><span>Máxima de hoje</span><b>${fm(dia.high)}</b></div><div><span>Mínima de hoje</span><b>${fm(dia.low)}</b></div>
+        <div><span>Máx. de hoje</span><b>${fm(dia.high)}</b></div><div><span>Mín. de hoje</span><b>${fm(dia.low)}</b></div>
         <div><span>Média ${per} dias</span><b>${media == null ? "—" : fm(media)}</b></div>
         <div><span>Há ${per} dias</span><b>${dIni == null ? "—" : (dIni >= 0 ? "+" : "−") + nfm(Math.abs(dIni), 2) + "%"}</b></div>
       </div>
@@ -453,9 +452,8 @@ export function MoedasJanela() {
         <input id="mo-cv" inputmode="decimal" value=${conv.valor} aria-label="Valor a converter" onInput=${e => mudaConv({ ...conv, valor: e.target.value })} />
         <button class="troca" type="button" aria-label="Inverter o conversor" onClick=${() => mudaConv({ ...conv, sentido: conv.sentido === "brl" ? "moeda" : "brl" })}>⇄</button>
         <span class="res">${res == null ? "—" : conv.sentido === "brl" ? nfm(res, moeda === "BTC" ? 6 : 2) + " " + moeda : "R$ " + nfm(res, 2)}</span>
-        <small>Pela cotação de compra: R$ ${fm(dia.bid)} por ${moeda}</small></div>
-      <div class="w-fonte">Verde: moeda em queda. Azul: estável. Roxo a vinho: em alta. Fonte: AwesomeAPI.
-        <a class="moedas-link" href="https://www.google.com/search?q=cota%C3%A7%C3%A3o+do+d%C3%B3lar+hoje" target="_blank" rel="noopener noreferrer">Ver a cotação no Google</a></div>
+        <small>Pela cotação de compra: R$ ${fm(dia.bid)} por ${moeda} · Fonte: AwesomeAPI ·
+          <a class="moedas-link" href="https://www.google.com/search?q=cota%C3%A7%C3%A3o+do+d%C3%B3lar+hoje" target="_blank" rel="noopener noreferrer">Ver no Google</a></small></div>
     </div>
   </div></div>`;
 }

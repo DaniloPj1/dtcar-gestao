@@ -996,6 +996,15 @@ Segundo app mobile (separado do `mecanico/`), para **administrador e consultor**
   (container query, 560 px), não por tela. Classes próprias `mo-*` e `w-*` (não reaproveitar `clima-*`, que é do quadro do tempo).
   Testes: `node teste/teste_moedas.mjs` e `python3 teste/teste_painel_casa.py`.
 
+### Card "Indicadores do período" no Painel (pedido do Danilo em 02/12/2026, protótipo aprovado por ele; sem SQL)
+- `Indicadores` (`js/telas/painel.js`) é UM card só (janela sem moldura, `.ind` em `css/app.css`): situação escrita pela variação do faturamento sobre o período
+  anterior (Queda forte, Em queda, Estável, Em alta, Alta forte — a faixa colorida é só reforço), faturamento grande, barras do período com as do período anterior
+  tracejadas (cursor ou dedo numa barra mostra o dia), filtro de período DENTRO do card (mesmo `escolherPer` do topo) e os números em **mini-cards dentro do card**:
+  Faturamento repetido em cor própria (fundo escuro) + recebido, margem, ticket, balcão, aprovação, prazo e entradas, cada um com a variação escrita e abrindo a sua
+  tela. Prazo menor é bom (`bomSobe=false`); aprovação compara em pontos. Hoje não tem barras (só um dia). Desenho DIFERENTE do quadro do dólar de propósito
+  (o Danilo quer o mesmo jeito de ler, outro visual). Mesmo padrão de tamanho dos outros cards (container query 560/900 px). Só quem vê valores (`valores: true`).
+  Testes: `python3 teste/teste_indicadores.py` e `python3 teste/teste_painel_casa.py`.
+
 ### Quadro "Óleo e filtros" recolhido na página do veículo (15/11/2026, v138)
 - Com ficha gravada, o card começa recolhido: só a linha de cima (litros, viscosidade, selo) e o botão "Mostrar/Ocultar" (`#fo-alternar`). O corpo (`#fo-corpo`) com filtros, "Refazer ou editar" e "Confirmar" só existe aberto. Sem ficha, o card continua como antes. Vale para PC e celular (é o mesmo componente).
 

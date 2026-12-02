@@ -2704,3 +2704,54 @@ button.kpi{text-align:left;font:inherit;color:inherit;cursor:pointer}
 .rb-anexo-ruim{border:1px solid var(--bad)}
 .rb-sinal{margin-left:auto;font-size:13.5px}
 @media (max-width:640px){.rb-ajustes{flex-direction:column;align-items:stretch}.rb-hora,.rb-sinal{margin-left:0}}
+
+/* ===== Indicadores do período: um card só, com os números em mini-cards (pedido do Danilo em 02/12/2026) =====
+   Desenho próprio (claro, painel de instrumentos), diferente do quadro do dólar. A situação vem sempre ESCRITA; a faixa colorida é reforço. */
+.ind-caixa{container-type:inline-size;display:flex;flex-direction:column}
+.ind-caixa>.ind{flex:1 1 auto}
+.ind{background:var(--surface);border:1px solid var(--line);border-left:6px solid var(--brand);border-radius:14px;padding:12px 16px;color:var(--ink);display:flex;flex-direction:column;gap:10px;min-width:0}
+.ind.e-quedaforte{border-left-color:#a32035}.ind.e-queda{border-left-color:#c2410c}.ind.e-estavel{border-left-color:var(--brand)}.ind.e-alta{border-left-color:#1d7a55}.ind.e-altaforte{border-left-color:#0f6b46}
+.i-topo{display:flex;align-items:center;gap:10px;justify-content:space-between;flex-wrap:wrap}
+.i-tit{font-size:13px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--muted)}
+.i-per{display:inline-flex;flex-wrap:wrap;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:3px;gap:2px}
+.i-per button{border:0;background:none;padding:4px 10px;border-radius:7px;font:inherit;font-weight:600;font-size:14px;color:var(--muted);cursor:pointer}
+.i-per button[aria-pressed="true"]{background:var(--steel);color:#fff}
+:root[data-tema="escuro"] .i-per button[aria-pressed="true"]{background:var(--brand)}
+.i-corpo{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:18px;align-items:stretch}
+.i-hero{min-width:0;display:flex;flex-direction:column;gap:3px;justify-content:center}
+.i-rot{font-size:15px;font-weight:600;color:var(--muted)}
+.i-val{font-family:var(--f-display);font-weight:600;font-size:clamp(40px,7.4cqi,60px);line-height:1;font-variant-numeric:tabular-nums;letter-spacing:-.01em}
+.i-var{font-size:15px;font-weight:700}
+.i-var.up,.i-sit.up,.i-cel .up{color:#1d7a55}.i-var.down,.i-sit.down,.i-cel .down{color:#b3261e}.i-var.eq,.i-sit.eq,.i-cel .eq{color:var(--muted)}
+:root[data-tema="escuro"] .i-var.up,:root[data-tema="escuro"] .i-sit.up,:root[data-tema="escuro"] .i-cel .up{color:#5fd39b}
+:root[data-tema="escuro"] .i-var.down,:root[data-tema="escuro"] .i-sit.down,:root[data-tema="escuro"] .i-cel .down{color:#ff8a80}
+.i-sit{display:inline-flex;align-items:center;align-self:flex-start;border:1.5px solid currentColor;border-radius:999px;padding:1px 10px;font-size:13px;font-weight:700;margin-top:4px}
+.i-graf{min-width:0;display:flex;flex-direction:column;gap:4px;cursor:crosshair;touch-action:pan-y}
+.i-barras{position:relative;flex:1;min-height:104px;display:flex;align-items:flex-end;gap:3px;border-bottom:1.5px solid var(--line)}
+.i-b{flex:1;position:relative;height:100%;display:flex;align-items:flex-end;justify-content:center}
+.i-b i{display:block;width:100%;background:var(--brand);border-radius:3px 3px 0 0;position:relative;z-index:1}
+.i-b u{position:absolute;bottom:0;left:0;right:0;border:1.5px dashed var(--muted);border-bottom:0;border-radius:3px 3px 0 0;opacity:.55;pointer-events:none}
+.i-b.on i{background:var(--steel)}
+:root[data-tema="escuro"] .i-b.on i{background:#8fb8e8}
+.i-leg{display:flex;gap:14px;font-size:12.5px;color:var(--muted);font-weight:600;flex-wrap:wrap}
+.i-leg span::before{content:"";display:inline-block;width:11px;height:9px;margin-right:5px;background:var(--brand);border-radius:2px;vertical-align:-1px}
+.i-leg span.p::before{background:none;border:1.5px dashed var(--muted)}
+.i-leg span.q::before{display:none}
+/* os números: mini-cards dentro do card grande */
+.i-grade{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;border-top:1px solid var(--line);padding-top:10px}
+.i-cel{border:1px solid var(--line);background:var(--bg);color:inherit;text-align:left;font:inherit;border-radius:10px;padding:8px 10px;cursor:pointer;display:flex;flex-direction:column;gap:1px;min-width:0}
+.i-cel:hover{background:var(--surface-2,var(--bg));border-color:var(--brand)}
+.i-cel span{font-size:12.5px;color:var(--muted);font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.i-cel b{font-size:19px;font-weight:600;line-height:1.2;font-variant-numeric:tabular-nums}
+.i-cel small{font-size:12px;font-weight:700;line-height:1.25}
+.i-cel small.c{font-weight:500;color:var(--muted)}
+.i-cel.aviso{border-color:var(--warn)}.i-cel.aviso small.c{color:var(--warn)}
+.ind button:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
+@container (max-width:900px){.i-grade{grid-template-columns:repeat(4,minmax(0,1fr))}}
+@container (max-width:560px){.i-corpo{grid-template-columns:minmax(0,1fr);gap:8px}.i-grade{grid-template-columns:repeat(2,minmax(0,1fr))}.i-cel b{font-size:17px}.i-barras{min-height:84px}.i-per button{padding:3px 7px;font-size:13px}}
+.i-cel.forte{background:var(--steel);border-color:var(--steel);color:#fff}
+.i-cel.forte:hover{background:#1b2431;border-color:#1b2431}
+.i-cel.forte span,.i-cel.forte small.c{color:#a9b6c8}
+.i-cel.forte .up{color:#5be39a}.i-cel.forte .down{color:#ff8a80}.i-cel.forte .eq{color:#a9b6c8}
+:root[data-tema="escuro"] .i-cel.forte{background:var(--brand-strong,#174f94);border-color:var(--brand-strong,#174f94)}
+:root[data-tema="escuro"] .i-cel.forte:hover{background:var(--brand)}

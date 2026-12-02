@@ -43,6 +43,7 @@ with sync_playwright() as p:
         pg.click(J + " .agm-dia .btn-link:has-text('Abrir este dia')"); pg.wait_for_timeout(600)
         chk(T("Abrir este dia vai para a agenda naquele dia"), "#/agenda?d=" + iso(hoje) in pg.url, pg.url)
         pg.goto(U + "#/painel"); pg.wait_for_timeout(2000)
+        chk(T("agenda com fundo e borda de card (não fica sem fundo)"), pg.evaluate("(() => { const s = getComputedStyle(document.querySelector('.j-agenda')); return s.backgroundColor !== 'rgba(0, 0, 0, 0)' && s.borderTopWidth === '1px' })()"))
         h = pg.evaluate("document.querySelector('.j-agenda').getBoundingClientRect().height")
         chk(T("altura padrão do Painel (420 PC / 460 celular)"), round(h) == (420 if nome == "pc" else 460), h)
         chk(T("conteúdo cabe na janela sem estourar"), pg.evaluate("(() => { const j = document.querySelector('.j-agenda'); const b = j.getBoundingClientRect(); return [...j.querySelectorAll('.agm-grade,.agm-leg,.agm-topo')].every(e => e.getBoundingClientRect().bottom <= b.bottom + 1) })()"))

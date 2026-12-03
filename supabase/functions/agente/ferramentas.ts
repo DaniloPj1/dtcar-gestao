@@ -930,12 +930,15 @@ export function criarServidor(db: Banco): McpServer {
   const tabela = (t: string) => { if (!db.from) throw new Error("Conector sem acesso de leitura às tabelas."); return db.from(t); };
 
   // ---------- leitura de qualquer tabela ----------
-  const BLOQUEADAS = ["segredos", "email_token", "whatsapp_sessao"];
-  // colunas que não saem pelo conector: QR do pareamento e hash da chave do motor do WhatsApp (parear é só pela tela)
-  const ESCONDIDAS: Record<string, string[]> = { whatsapp_conexao: ["qr_svg", "motor_hash"] };
+  const BLOQUEADAS = ["segredos", "email_token", "whatsapp_sessao", "whatsapp_pessoal_sessao"];
+  // colunas que não saem pelo conector: QR do pareamento e hash da chave do motor do WhatsApp (parear é só pela tela).
+  // v72: vale igual para a linha pessoal — quem lê o QR dela entra como aparelho conectado no WhatsApp PESSOAL do Danilo.
+  const ESCONDIDAS: Record<string, string[]> = { whatsapp_conexao: ["qr_svg", "motor_hash"],
+    whatsapp_pessoal_conexao: ["qr_svg", "motor_hash"] };
   const PADRAO: Record<string, string> = {
     nfe_recebidas: "id,chave,nsu,cnpj_emitente,nome_emitente,numero,serie,emissao,valor,tipo_nf,situacao,tem_xml,manifestacao,manifestada_em,manifestacao_pedida,sem_ciencia,status,nota_id,contas_lancadas,obs,criado_em",
     whatsapp_conexao: "id,situacao,numero,dono,detalhe,ultimo_teste,atualizado_em,dono_ate,motor_chave_em,motor_visto,motor_info,pedido,regras,proximo_envio,alertas,alerta_telefone,vigiado_em,avisos,resumo_em",
+    whatsapp_pessoal_conexao: "id,situacao,numero,detalhe,pedido,motor_chave_em,motor_visto,motor_info,dono_ate,respostas_dia,respostas_data,vigiado_em,alertas,atualizado_em",
     // v55: a resposta inteira da API fica fora do "todas" (os dados já vêm em "dados"; peça a coluna resposta se precisar)
     placa_consultas: "id,placa,tipo,dados,valor_centavos,saldo_centavos,por,em",
   };
@@ -946,7 +949,7 @@ export function criarServidor(db: Banco): McpServer {
       "Tabelas: ordens, os_itens, eventos, fotos, os_notas, clientes, veiculos, produtos, estoque_mov, estoque_reserva, fornecedores, produto_fornecedor, " +
       "vendas, venda_itens, recibos, receber (parcelas), contas (a pagar), transferencias, estornos_saldo, boletos, notas_entrada, nfe_recebidas, nfe_os_vinculos, " +
       "pre_notas, funcionarios, funcionario_lanc, rh_documentos, perfis (equipe), config (ajustes, campo dados), sefaz_config, whatsapp_fila, whatsapp_mensagens, " +
-      "whatsapp_conexao, email_regras, email_envios, backup_execucoes, agente_acoes (histórico do que você fez), site_rascunho, site_publicacoes, " +
+      "whatsapp_conexao, whatsapp_pessoal_conexao, whatsapp_pessoal_mensagens (linha pessoal, v72), email_regras, email_envios, backup_execucoes, agente_acoes (histórico do que você fez), site_rascunho, site_publicacoes, " +
       "placa_consultas (consultas de placa pagas: placa, tipo, valor_centavos, saldo_centavos, em). " +
       "filtros [{campo, op, valor}] — op: eq, neq, gt, gte, lt, lte, like, ilike, in (valor lista), is (null/true/false), contem (parte do texto, sem diferença de maiúscula). " +
       "campo pode ser JSON: cliente->>nome. colunas: \"numero,status,total,cliente->>nome\" (padrão todas). ordem [{campo, desc}]. limite (padrão 50, máx. 500), pular, contar=true (total). " +

@@ -1,0 +1,144 @@
+# Tela Sistema › WhatsApp › Meu número (linha pessoal do WhatsApp, v72), com Supabase de mentira (teste/mock.js).
+# Confere o que mais importa para o Danilo: os grupos de contatos que ele cria e marca, as chaves de ligar/responder,
+# o horário, o pareamento por QR Code, a chave do robô — e que as mensagens dele NÃO são buscadas do servidor
+# enquanto o quadro estiver fechado (a conversa do número pessoal não fica à vista de quem passa na recepção).
+# Uso: python3 teste/teste_zap_pessoal.py   (precisa de: pip install playwright && playwright install chromium)
+import subprocess, time, sys, os, json
+from playwright.sync_api import sync_playwright
+RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+SAIDA = os.path.join(RAIZ, "teste", "telas"); os.makedirs(SAIDA, exist_ok=True)
+srv = subprocess.Popen([sys.executable, "-m", "http.server", "8797", "-d", RAIZ], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+time.sleep(1); ok = []; falhas = []; erros = []
+def chk(n, c, extra=''): (ok if c else falhas).append(n if c or not extra else n + ' :: ' + str(extra))
+U = "http://localhost:8797/"
+
+RESUMO = {"guardadas": 3, "hoje": 2, "no_expediente": False, "no_silencio": False,
+  "conversas": [
+    {"chave_tel": "2793334444", "telefone": "5527933334444", "nome": "Cliente Novo", "grupo": "Clientes",
+     "ultima": "2026-12-02T23:40:00Z", "texto": "meu carro está falhando", "de_mim": False, "quantas": 2, "respondida_em": None},
+    {"chave_tel": "2795556666", "telefone": "5527955556666", "nome": "Rolemar", "grupo": "Fornecedores",
+     "ultima": "2026-12-02T20:10:00Z", "texto": "segue o pedido", "de_mim": True, "quantas": 1, "respondida_em": "2026-12-02T20:10:00Z"}],
+  "fila": [{"id": 1, "telefone": "5527933334444", "situacao": "enviada", "texto": "Assistente do Danilo…", "erro": None, "em": "2026-12-02T23:41:00Z"}],
+  "sem_resposta": [{"chave_tel": "2793334444", "telefone": "5527933334444", "nome": "Cliente Novo", "ultima": "2026-12-02T23:40:00Z"}]}
+MSGS = {"5527933334444": [
+  {"id": 1, "texto": "meu carro está falhando", "tipo": "texto", "de_mim": False, "em": "2026-12-02T23:40:00Z", "nome": "Cliente Novo", "grupo_nome": "Clientes", "resposta_fila_id": 1},
+  {"id": 2, "texto": "Assistente do Danilo: ele responde no próximo expediente.", "tipo": "texto", "de_mim": True, "em": "2026-12-02T23:41:00Z", "nome": "", "grupo_nome": "Clientes", "resposta_fila_id": None}]}
+
+try:
+  with sync_playwright() as p:
+    b = p.chromium.launch()
+    for nome, vp in (("pc", {"width": 1400, "height": 950}), ("celular", {"width": 390, "height": 800})):
+      ctx = b.new_context(viewport=vp); pg = ctx.new_page()
+      pg.on("pageerror", lambda e: erros.append("PAGEERR " + str(e)))
+      pg.add_init_script(path=os.path.join(RAIZ, "teste", "mock.js"))
+      pg.add_init_script("window.__ZP = { situacao: 'desligado', numero: '', detalhe: '', qr_svg: null, pedido: null,"
+                         " motor_chave_em: null, motor_visto: new Date().toISOString(), respostas_dia: 0, respostas_data: null,"
+                         " motor_info: { versao: '1.0', aparelho: 'Tablet da oficina', recebidas: 12, guardadas: 3, fora_do_filtro: 9, enviadas: 1 },"
+                         " alertas: {}, atualizado_em: new Date().toISOString() };"
+                         "window.__ZP_RESUMO = " + json.dumps(RESUMO) + "; window.__ZP_MSGS = " + json.dumps(MSGS) + ";")
+      T = lambda n: "[" + nome + "] " + n
+      pg.goto(U + "#/meu-numero"); pg.wait_for_timeout(2500)
+      texto = lambda: pg.inner_text(".tela")
+
+      chk(T("a tela abre pela aba Meu número"), "Meu número no robô" in texto(), texto()[:120])
+      chk(T("avisa do risco de bloqueio do número dele"), "pode bloquear um número" in texto())
+      chk(T("promete que contato fora dos grupos não é guardado"), "não é guardado" in texto())
+      chk(T("começa com o robô desligado"), "Robô desligado" in texto())
+      chk(T("sem grupo criado, avisa que ninguém é lido"), "o robô não lê ninguém" in texto())
+      # o quadro das mensagens começa FECHADO e nada é buscado do servidor
+      chk(T("mensagens não são buscadas com o quadro fechado"), pg.evaluate("window.__ZP_LEU || 0") == 0,
+          pg.evaluate("window.__ZP_LEU || 0"))
+      pg.screenshot(path=SAIDA + "/zap-pessoal-1-inicio-" + nome + ".png", full_page=True)
+
+      # 1. ligar o robô
+      pg.click(".zp-chave:has-text('Ligar o robô do meu número') input"); pg.wait_for_timeout(600)
+      chk(T("ligou o robô e gravou na configuração"),
+          pg.evaluate("JSON.parse(JSON.stringify(window.__DB ? window.__DB.config : {})).zapPessoal.ligado") is True)
+      chk(T("ligado sem grupo: avisa que nada é guardado"), "nenhum grupo marcado para ler" in texto(), texto()[:400])
+
+      # 2. criar o grupo de contatos
+      pg.fill(".zp-novo .inp", "Clientes"); pg.click("button:has-text('+ Criar grupo')"); pg.wait_for_timeout(700)
+      chk(T("grupo criado aparece na tela"), pg.input_value(".zp-nome") == "Clientes", pg.input_value(".zp-nome"))
+      g = pg.evaluate("window.__DB.config.zapPessoal.grupos[0]")
+      chk(T("grupo novo nasce lendo e sem responder"), g["ler"] is True and g["responder"] is False, g)
+      pg.click(".zp-grupo .zp-chave:has-text('todos os clientes do sistema') input"); pg.wait_for_timeout(600)
+      chk(T("marcou os clientes do cadastro"), pg.evaluate("window.__DB.config.zapPessoal.grupos[0].clientes") is True)
+      pg.fill(".zp-grupo textarea >> nth=0", "27 93333-4444, 27955556666"); pg.locator(".zp-grupo textarea >> nth=0").blur(); pg.wait_for_timeout(600)
+      chk(T("números do grupo gravados com 55 na frente, escritos de qualquer jeito"),
+          pg.evaluate("window.__DB.config.zapPessoal.grupos[0].numeros") == ["5527933334444", "5527955556666"],
+          pg.evaluate("window.__DB.config.zapPessoal.grupos[0].numeros"))
+      chk(T("o campo mostra os números formatados"), "(27) 93333-4444" in pg.input_value(".zp-grupo textarea >> nth=0"),
+          pg.input_value(".zp-grupo textarea >> nth=0"))
+      pg.fill(".zp-grupo textarea >> nth=0", "27 3333"); pg.locator(".zp-grupo textarea >> nth=0").blur(); pg.wait_for_timeout(500)
+      chk(T("número inválido é recusado com aviso"), "Número inválido" in texto(), texto()[:300])
+
+      # 3. deixar responder (a resposta gravada só abre com o grupo marcado para responder)
+      chk(T("resposta gravada fica travada enquanto o grupo não responde"),
+          pg.locator(".zp-grupo textarea >> nth=1").is_disabled())
+      pg.click(".zp-chave:has-text('Deixar o robô responder') input"); pg.wait_for_timeout(500)
+      pg.click(".zp-grupo .zp-chave:has-text('O robô responde') input"); pg.wait_for_timeout(600)
+      chk(T("resposta gravada liberada"), not pg.locator(".zp-grupo textarea >> nth=1").is_disabled())
+      pg.fill(".zp-grupo textarea >> nth=1", "Sou o assistente do Danilo."); pg.locator(".zp-grupo textarea >> nth=1").blur(); pg.wait_for_timeout(600)
+      chk(T("resposta gravada do grupo salva"),
+          pg.evaluate("window.__DB.config.zapPessoal.grupos[0].resposta") == "Sou o assistente do Danilo.")
+      chk(T("resumo diz que responde fora do expediente"), "fora do expediente" in texto())
+      pg.screenshot(path=SAIDA + "/zap-pessoal-2-grupos-" + nome + ".png", full_page=True)
+
+      # 4. horário: tirar o sábado
+      pg.click(".zp-dias label:has-text('sáb') input"); pg.wait_for_timeout(600)
+      chk(T("tirou o sábado do expediente"), 6 not in pg.evaluate("window.__DB.config.zapPessoal.horario.dias"),
+          pg.evaluate("window.__DB.config.zapPessoal.horario.dias"))
+
+      # 5. chave do robô e comando de instalação
+      pg.click("button:has-text('Gerar chave do robô')"); pg.wait_for_timeout(700)
+      chk(T("a chave do robô aparece uma vez, para copiar"), "aparece só agora" in texto())
+      chk(T("a chave é a da linha pessoal (dtp_)"), "dtp_" in pg.input_value(".chave-motor .inp"))
+      pg.click("button:has-text('Pronto, já colei')"); pg.wait_for_timeout(300)
+      pg.click(".motor-instalar summary"); pg.wait_for_timeout(300)
+      chk(T("o comando de instalação é o da linha pessoal"), "instalar_pessoal.sh" in pg.input_value(".motor-instalar .inp"),
+          pg.input_value(".motor-instalar .inp"))
+      chk(T("explica como ver e parar só este robô"), "parar_pessoal.sh" in pg.inner_text(".motor-instalar"))
+
+      # 6. vincular o número: pedido ao robô e QR Code na tela
+      pg.click("button:has-text('Vincular o meu número')"); pg.wait_for_timeout(900)
+      chk(T("pediu o pareamento ao robô do tablet"), pg.evaluate("window.__ZP_PEDIDOS") == ["parear"],
+          pg.evaluate("window.__ZP_PEDIDOS"))
+      chk(T("o QR Code aparece na tela"), pg.locator("img.qr-pareamento").count() == 1, texto()[:400])
+      chk(T("manda ler no celular dele, em Aparelhos conectados"), "Aparelhos conectados" in texto())
+      pg.screenshot(path=SAIDA + "/zap-pessoal-3-qr-" + nome + ".png", full_page=True)
+
+      # 7. mensagens: só são buscadas depois de abrir
+      pg.evaluate("window.__ZP.situacao = 'conectado'; window.__ZP.numero = '5527997696545'")
+      pg.click("button:has-text('Mostrar as mensagens')"); pg.wait_for_timeout(900)
+      chk(T("ao abrir, busca as conversas"), pg.evaluate("window.__ZP_LEU || 0") >= 1)
+      chk(T("mostra a conversa com o grupo em que o contato caiu"),
+          "Cliente Novo" in pg.inner_text(".zp-conversas") and "Clientes" in pg.inner_text(".zp-conversas"))
+      chk(T("aponta a conversa sem resposta há mais de 2 h"), "Sem resposta há mais de 2 h" in texto())
+      pg.click(".zp-conversas button:has-text('Cliente Novo')"); pg.wait_for_timeout(700)
+      chk(T("abre a conversa inteira"), "meu carro está falhando" in pg.inner_text(".zp-conversa"))
+      chk(T("marca o que o assistente respondeu"), "o assistente respondeu" in pg.inner_text(".zp-conversa"))
+      pg.screenshot(path=SAIDA + "/zap-pessoal-4-mensagens-" + nome + ".png", full_page=True)
+      pg.click(".zp-conversa button:has-text('Fechar')"); pg.wait_for_timeout(400)
+      pg.click("button:has-text('Esconder as mensagens')"); pg.wait_for_timeout(500)
+      antes = pg.evaluate("window.__ZP_LEU")
+      pg.wait_for_timeout(1200)
+      chk(T("fechado de novo, para de buscar do servidor"), pg.evaluate("window.__ZP_LEU") == antes)
+
+      # 8. desconectar pede ao robô (com a confirmação do sistema)
+      pg.click("button:has-text('Desconectar o meu número')"); pg.wait_for_timeout(500)
+      pg.click(".modal button:has-text('Desconectar') >> nth=0"); pg.wait_for_timeout(800)
+      chk(T("pediu a desconexão ao robô"), "desconectar" in (pg.evaluate("window.__ZP_PEDIDOS") or []),
+          pg.evaluate("window.__ZP_PEDIDOS"))
+
+      # 9. tema escuro: a tela continua legível (o Danilo usa os dois)
+      pg.evaluate("document.documentElement.setAttribute('data-tema','escuro')"); pg.wait_for_timeout(400)
+      pg.screenshot(path=SAIDA + "/zap-pessoal-5-escuro-" + nome + ".png", full_page=True)
+      chk(T("tema escuro não quebra a tela"), "Meu número no robô" in texto())
+      ctx.close()
+    b.close()
+finally:
+  srv.terminate()
+chk("sem erro de JavaScript na página", not erros, erros)
+print("\n".join("OK " + x for x in ok))
+print("FALHAS", json.dumps(falhas, ensure_ascii=False))
+sys.exit(1 if falhas else 0)

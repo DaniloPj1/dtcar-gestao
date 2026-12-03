@@ -595,6 +595,26 @@ function criarApiSupabase() {
         return data;
       },
     },
+    // Linha pessoal do WhatsApp (supabase/v72.sql): o número do Danilo monitorado pelo robô do tablet, com o filtro
+    // trabalho × pessoal em cfg.zapPessoal. Só administrador. A sessão e o resumo da chave do robô nunca saem do banco.
+    zapPessoal: {
+      situacao: async () => {
+        const cols = "id,situacao,numero,detalhe,qr_svg,pedido,motor_chave_em,motor_visto,motor_info,dono_ate,respostas_dia,respostas_data,vigiado_em,alertas,atualizado_em";
+        const r = await sb.from("whatsapp_pessoal_conexao").select(cols).eq("id", 1).maybeSingle();
+        if (r.error && /whatsapp_pessoal_conexao|schema cache|does not exist/i.test(r.error.message))
+          throw new Error("Falta rodar o supabase/v72.sql no Supabase.");
+        return ok(r) || { situacao: "desligado" }; },
+      resumo: async () => { const r = await sb.rpc("whatsapp_pessoal_resumo");
+        if (r.error && /whatsapp_pessoal_resumo|schema cache|404/i.test(r.error.message)) throw new Error("Falta rodar o supabase/v72.sql no Supabase.");
+        return ok(r); },
+      mensagensDe: async tel => ok(await sb.rpc("whatsapp_pessoal_mensagens_de", { p_tel: tel })),
+      /** chave do robô da linha pessoal: gera uma nova (a anterior deixa de valer) e devolve UMA vez */
+      novaChave: async () => { const r = await sb.rpc("whatsapp_pessoal_nova_chave");
+        if (r.error && /whatsapp_pessoal_nova_chave|schema cache|404/i.test(r.error.message)) throw new Error("Falta rodar o supabase/v72.sql no Supabase.");
+        return ok(r); },
+      revogar: async () => ok(await sb.rpc("whatsapp_pessoal_revogar")),
+      pedir: async pedido => ok(await sb.rpc("whatsapp_pessoal_pedir", { p_pedido: pedido })),
+    },
     // Documentos do RH (supabase/v30.sql): PDFs da contabilidade na pasta privada "rh" (só administrador)
     rh: {
       listar: async () => { const r = await sb.from("rh_documentos").select("*").order("competencia", { ascending: false }).order("tipo").order("criado_em");

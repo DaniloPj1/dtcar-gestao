@@ -200,13 +200,20 @@ function Indicadores({ r, ra, iv, per, escolherPer }) {
     </div></div></div>`;
 }
 
+const COR_COMP = { servico: "#2f6fb5", peca: "#e8a33d", terceiro: "#6d4aa8" };
 function Composicao({ r }) {
   const comp = r.composicao || {}, n = x => Number(x) || 0, tot = n(comp.servico) + n(comp.peca) + n(comp.terceiro);
   if (!tot) return html`<span class="dica">Sem itens no período.</span>`;
-  return html`<div class="pilha" role="img" aria-label="Composição da receita"><i class="s1" style=${{ width: pct(comp.servico, tot) + "%" }}></i><i class="s2" style=${{ width: pct(comp.peca, tot) + "%" }}></i><i class="s3" style=${{ width: pct(comp.terceiro, tot) + "%" }}></i></div>
-    <ul class="legenda"><li><span class="q s1"></span>Mão de obra<b>${reais(comp.servico)} · ${pct(comp.servico, tot)}%</b></li><li><span class="q s2"></span>Peças<b>${reais(comp.peca)} · ${pct(comp.peca, tot)}%</b></li>
-      ${n(comp.terceiro) ? html`<li><span class="q s3"></span>Outros<b>${reais(comp.terceiro)} · ${pct(comp.terceiro, tot)}%</b></li>` : null}</ul>
-    ${n(comp.custo_peca) ? html`<span class="dica">Margem nas peças com custo lançado: ${pct(n(comp.peca_com_custo) - n(comp.custo_peca), n(comp.peca_com_custo))}%</span>` : null}`;
+  const fat = [["servico", "Mão de obra"], ["peca", "Peças"], ["terceiro", "Outros"]].filter(([k]) => n(comp[k]) > 0);
+  const C = 238.76; let off = 0;
+  const marg = n(comp.custo_peca) ? pct(n(comp.peca_com_custo) - n(comp.custo_peca), n(comp.peca_com_custo)) : null;
+  const total = tot >= 1000 ? (tot / 1000).toLocaleString("pt-BR", { maximumFractionDigits: 1 }) + " mil" : String(Math.round(tot));
+  return html`<div class="cr">
+    <svg viewBox="0 0 100 100" role="img" aria-label="Composição da receita">
+      ${fat.map(([k], i) => { const d = (n(comp[k]) / tot) * C; const el = html`<circle key=${i} cx="50" cy="50" r="38" fill="none" stroke=${COR_COMP[k]} stroke-width="16" stroke-dasharray=${d + " " + (C - d)} stroke-dashoffset=${-off} transform="rotate(-90 50 50)"></circle>`; off += d; return el; })}
+      <text class="cen" x="50" y="48" text-anchor="middle">${total}</text><text class="cen2" x="50" y="61" text-anchor="middle">em itens</text></svg>
+    <ul class="cr-leg">${fat.map(([k, nome]) => html`<li key=${k}><i style=${{ background: COR_COMP[k] }}></i><span>${nome}</span><b>${reais(comp[k])}</b><em>${pct(n(comp[k]), tot)}% do total</em></li>`)}</ul>
+    ${marg !== null ? html`<p class="cr-mg">Margem nas peças com custo lançado: <b>${marg}%</b></p>` : null}</div>`;
 }
 
 function VendasHoje() {

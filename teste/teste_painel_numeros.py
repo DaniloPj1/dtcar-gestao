@@ -32,8 +32,8 @@ with sync_playwright() as p:
     txt = pg.inner_text("main").lower()   # as faixas aparecem em caixa alta pelo CSS
     chk("painel: as faixas de dinheiro estão na tela",
         all(t in txt for t in ["resultado do mês", "fluxo de caixa", "análise no período", "para onde foi o dinheiro"]))
-    chk("painel: os três quadros de gasto aparecem lado a lado",
-        all(t in txt for t in ["categorias de gasto", "gastos por subcategoria", "gasto com peças por fornecedor"]))
+    chk("painel: a janela de gasto traz De onde veio e Para onde foi (redesenho de 03/12/2026)",
+        all(t in txt for t in ["de onde veio", "para onde foi", "quem recebeu"]))
     pain = pg.inner_text(".j-resultado") + "\n" + pg.inner_text(".j-caixames")
 
     pg.goto(U + "#/painel-financeiro"); pg.wait_for_timeout(2500)

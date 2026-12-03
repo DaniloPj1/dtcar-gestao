@@ -10,7 +10,9 @@ import { ClimaJanela, NoticiasJanela, MoedasJanela, EmailsJanela, AtalhosJanela,
 import { PreviaOS } from "./previaos.js";
 import { figuraDoCarro } from "../carfig.js";
 const temPainelLado = () => typeof matchMedia === "function" && matchMedia("(min-width: 1100px)").matches;
-import { ResultadoMes, FluxoCaixaMes, AnalisePeriodo, CategoriasGasto, SubcategoriasGasto, PecasPorFornecedor } from "./painelnum.js";
+import { ResultadoMes, FluxoCaixaMes, AnalisePeriodo } from "./painelnum.js";
+import { GastosJanela } from "./painelgastos.js";
+import { ServicosJanela } from "./painelservicos.js";
 import { estoqueBaixo } from "./produtos.js";
 import { CancelarModal, EncerrarModal, MenuOS, proximaEtapa, avancarEtapa } from "./acoesos.js";
 import { situacaoParcela } from "./receber.js";
@@ -387,10 +389,7 @@ export function Painel() {
     resultado: () => html`<${ResultadoMes} />`,
     caixames: () => html`<${FluxoCaixaMes} />`,
     analise: () => html`<${AnalisePeriodo} />`,
-    gastos: () => html`<div class="pn-g3">
-      <div class="pn-card"><h4>Categorias de gasto</h4><${CategoriasGasto} /></div>
-      <div class="pn-card"><h4>Gastos por subcategoria<small>dentro de cada categoria, quem recebeu</small></h4><${SubcategoriasGasto} /></div>
-      <div class="pn-card"><h4>Gasto com peças por fornecedor</h4><${PecasPorFornecedor} /></div></div>`,
+    gastos: () => html`<${GastosJanela} />`,
     hoje: () => { const A = (p, txt) => html`<svg class="pn-anel" viewBox="0 0 40 40" aria-hidden="true">
         <circle cx="20" cy="20" r="16" fill="none" stroke="rgba(255,255,255,.32)" stroke-width="5"></circle>
         <circle cx="20" cy="20" r="16" fill="none" stroke="#fff" stroke-width="5" pathLength="100"
@@ -430,7 +429,7 @@ export function Painel() {
     indicadores: () => r ? html`<${Indicadores} r=${r} ra=${ra} iv=${iv} per=${per} escolherPer=${escolherPer} />` : semRes(),
     grafico: () => !r ? semRes() : r.serie && r.serie.length && per !== "hoje" ? html`<${Barras} dados=${serie(r.serie, iv.ini, iv.fim, iv.grupo)} titulo=${"Faturamento por " + (iv.grupo === "mes" ? "mês" : "dia")} />` : html`<span class="dica">${per === "hoje" ? "Escolha um período maior para ver o gráfico." : "Nenhuma saída neste período."}</span>`,
     composicao: () => r ? html`<${Composicao} r=${r} />` : semRes(),
-    servicos: () => r ? html`<${Ranking} itens=${r.top_servicos} vazio="Sem serviços no período." />` : semRes(),
+    servicos: () => ver ? html`<${ServicosJanela} iv=${iv} per=${per} />` : null,
     pecas: () => r ? html`<${Ranking} itens=${r.top_pecas} vazio="Sem peças no período." />` : semRes(),
     formas: () => r ? html`<${Ranking} itens=${(r.formas || []).map(f => ({ nome: f.forma, v: f.v }))} total=${Number(r.faturamento)} vazio="Sem pagamentos no período." />${(r.formas || []).length ? html`<span class="dica">Desconte as taxas de cartão: o que entra no caixa é menor que o faturado.</span>` : null}` : semRes(),
     balcao: () => html`<${VendasHoje} />`,

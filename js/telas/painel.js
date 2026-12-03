@@ -12,6 +12,7 @@ import { figuraDoCarro } from "../carfig.js";
 const temPainelLado = () => typeof matchMedia === "function" && matchMedia("(min-width: 1100px)").matches;
 import { ResultadoMes, FluxoCaixaMes, AnalisePeriodo } from "./painelnum.js";
 import { GastosJanela } from "./painelgastos.js";
+import { ComposicaoJanela } from "./painelcomposicao.js";
 import { ServicosJanela } from "./painelservicos.js";
 import { estoqueBaixo } from "./produtos.js";
 import { CancelarModal, EncerrarModal, MenuOS, proximaEtapa, avancarEtapa } from "./acoesos.js";
@@ -198,22 +199,6 @@ function Indicadores({ r, ra, iv, per, escolherPer }) {
       ${cel("/ordens", "Prazo médio", r.prazo_medio ? n(r.prazo_medio).toLocaleString("pt-BR", { maximumFractionDigits: 1 }) + " dias" : "—", "da entrada à entrega", r.prazo_medio && ant.prazo_medio ? mudPct(n(r.prazo_medio), n(ant.prazo_medio), false) : null)}
       ${cel("/ordens", "Entradas de O.S.", r.entradas, "no período", mudPct(n(r.entradas), n(ant.entradas)))}
     </div></div></div>`;
-}
-
-const COR_COMP = { servico: "#2f6fb5", peca: "#e8a33d", terceiro: "#6d4aa8" };
-function Composicao({ r }) {
-  const comp = r.composicao || {}, n = x => Number(x) || 0, tot = n(comp.servico) + n(comp.peca) + n(comp.terceiro);
-  if (!tot) return html`<span class="dica">Sem itens no período.</span>`;
-  const fat = [["servico", "Mão de obra"], ["peca", "Peças"], ["terceiro", "Outros"]].filter(([k]) => n(comp[k]) > 0);
-  const C = 238.76; let off = 0;
-  const marg = n(comp.custo_peca) ? pct(n(comp.peca_com_custo) - n(comp.custo_peca), n(comp.peca_com_custo)) : null;
-  const total = tot >= 1000 ? (tot / 1000).toLocaleString("pt-BR", { maximumFractionDigits: 1 }) + " mil" : String(Math.round(tot));
-  return html`<div class="cr">
-    <svg viewBox="0 0 100 100" role="img" aria-label="Composição da receita">
-      ${fat.map(([k], i) => { const d = (n(comp[k]) / tot) * C; const el = html`<circle key=${i} cx="50" cy="50" r="38" fill="none" stroke=${COR_COMP[k]} stroke-width="16" stroke-dasharray=${d + " " + (C - d)} stroke-dashoffset=${-off} transform="rotate(-90 50 50)"></circle>`; off += d; return el; })}
-      <text class="cen" x="50" y="48" text-anchor="middle">${total}</text><text class="cen2" x="50" y="61" text-anchor="middle">em itens</text></svg>
-    <ul class="cr-leg">${fat.map(([k, nome]) => html`<li key=${k}><i style=${{ background: COR_COMP[k] }}></i><span>${nome}</span><b>${reais(comp[k])}</b><em>${pct(n(comp[k]), tot)}% do total</em></li>`)}</ul>
-    ${marg !== null ? html`<p class="cr-mg">Margem nas peças com custo lançado: <b>${marg}%</b></p>` : null}</div>`;
 }
 
 function VendasHoje() {
@@ -435,7 +420,7 @@ export function Painel() {
     minhas: () => minhas.length ? html`<div class="lista">${minhas.map(o => html`<${LinhaOS} key=${o.id} o=${o} verValores=${ver} onClick=${() => ir("/os/" + o.id)} />`)}</div>` : html`<span class="dica">Nenhuma O.S. atribuída a você.</span>`,
     indicadores: () => r ? html`<${Indicadores} r=${r} ra=${ra} iv=${iv} per=${per} escolherPer=${escolherPer} />` : semRes(),
     grafico: () => !r ? semRes() : r.serie && r.serie.length && per !== "hoje" ? html`<${Barras} dados=${serie(r.serie, iv.ini, iv.fim, iv.grupo)} titulo=${"Faturamento por " + (iv.grupo === "mes" ? "mês" : "dia")} />` : html`<span class="dica">${per === "hoje" ? "Escolha um período maior para ver o gráfico." : "Nenhuma saída neste período."}</span>`,
-    composicao: () => r ? html`<${Composicao} r=${r} />` : semRes(),
+    composicao: () => r ? html`<${ComposicaoJanela} r=${r} ra=${ra} iv=${iv} per=${per} />` : semRes(),
     servicos: () => ver ? html`<${ServicosJanela} iv=${iv} per=${per} />` : null,
     pecas: () => r ? html`<${Ranking} itens=${r.top_pecas} vazio="Sem peças no período." />` : semRes(),
     formas: () => r ? html`<${Ranking} itens=${(r.formas || []).map(f => ({ nome: f.forma, v: f.v }))} total=${Number(r.faturamento)} vazio="Sem pagamentos no período." />${(r.formas || []).length ? html`<span class="dica">Desconte as taxas de cartão: o que entra no caixa é menor que o faturado.</span>` : null}` : semRes(),

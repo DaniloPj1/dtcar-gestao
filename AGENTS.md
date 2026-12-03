@@ -242,6 +242,49 @@ Tudo o que aparece na tela, nos textos e nos comentários do código fica em **p
   em `whatsapp_grupo_propostas`; o resto cai em `whatsapp_comando_cliente`, o comando antigo do v36). CANCELAR não posta e NÃO desfaz a agenda.
   Motor 3.10 lê o telefone do vCard de contato mandado no grupo (`contatosDaMensagem`). `whatsapp_grupo_propostas` é log de 30 dias (fora do backup,
   como as mensagens do grupo). Testes: `bash teste/teste_v68.sh`, `bash teste/teste_v69.sh`, `node teste/teste_motor.js`, `deno run -A teste/teste_zap.ts`.
+- **LINHA PESSOAL — o número do Danilo no robô (v72, pedido dele em 03/12/2026) — etapa 1 de 2.** "Quero colocar o meu número
+  pessoal, que eu também uso para o trabalho, no robô; quero que ele monitore as mensagens que eu recebo." A dor é o FORA DE
+  HORÁRIO: fora do expediente o robô se apresenta como assistente, pega o assunto com a pessoa e avisa o Danilo. Etapa 1 =
+  ler, filtrar, avisar e responder com texto GRAVADO (sem IA, custo zero); etapa 2 = a IA conversando e criando agendamento,
+  no caminho do v69 (classifica, o banco confere e grava).
+  **É uma LINHA SEPARADA, de propósito.** A linha da oficina (whatsapp_conexao id = 1) é a que fala com cliente, manda
+  boleto, PDF e O.S., e carrega fila, tiques, resumo e o fluxo de OK/CANCELAR. Pôr uma segunda linha ali exigiria mexer em
+  ~20 funções em produção, com risco de parar o WhatsApp da oficina. Então a linha pessoal tem tabelas próprias
+  (`whatsapp_pessoal_conexao`, `_sessao`, `_mensagens`, `_fila`), processo próprio no tablet e chave própria (`dtp_`, a do
+  motor da oficina é `dtm_` e uma não serve para a outra). **Nada nas tabelas e funções da oficina mudou.** A única ponte é o
+  aviso ao Danilo, que sai pela fila da oficina (`whatsapp_interno`, v36) — ela já conhece o número dele e o silêncio da madrugada.
+  **O que NÃO é configurável, e por quê:** (1) só conversa individual (grupo, status, canal nunca entram); (2) o número da
+  OFICINA, o número dos avisos e a própria linha pessoal nunca são lidos nem respondidos — sem isso o robô responderia os
+  avisos do próprio sistema, em laço; (3) quem pediu PARAR não recebe resposta; (4) **contato fora de grupo marcado para ler
+  não é guardado e nem sai do tablet** — é assim que a conversa de família fica fora do sistema; (5) o robô nunca começa
+  conversa. `whatsapp_pessoal_excluido()` e `whatsapp_pessoal_pode_ler()` são as portas no banco.
+  **O filtro é do Danilo:** `cfg.zapPessoal` (tabela config, SEM tabela nova e sem SQL para mudar) com os GRUPOS DE CONTATOS
+  que ele cria na tela, cada um com `ler`, `responder`, `clientes` (todos os clientes do cadastro, pelo telefone), a lista de
+  números e a resposta gravada. Regras puras em `js/zappessoal.js` (sem window/document: a tela E o motor importam), com a
+  cópia que vale em SQL no v72 — o motor filtra no tablet, o banco confere de novo e descarta o resto (mesmo desenho do v68).
+  **Resposta automática:** só fora do expediente (chave `so_fora_horario`), nunca no silêncio 22h–7h, uma por contato a cada
+  `espera_resposta_h` (12 h), não responde se o próprio Danilo já respondeu pelo celular dele, não responde mensagem com mais
+  de 30 min (motor parado, histórico do celular) e tem teto por dia. Intervalo de 15 a 40 s antes de sair.
+  **Motor:** `motor-zap/pessoal.js` (VERSAO 1.0), processo separado no MESMO tablet, com `iniciar_pessoal.sh`,
+  `configurar_pessoal.sh`, `instalar_pessoal.sh` e `parar_pessoal.sh`. Quem busca a versão nova do código e instala a
+  biblioteca continua sendo o `iniciar.sh` da oficina (os dois usam a mesma pasta do repositório; dois `git checkout` ao mesmo
+  tempo se atrapalhariam). **O pareamento é no tablet**, não na função zap: o motor desenha o QR Code em SVG com o
+  `js/qr.js` do próprio sistema (o mesmo do Pix do boleto) e manda no sinal; a tela mostra. Mudou `motor-zap/`? Marque a
+  etiqueta `motor-vX.Y` como sempre.
+  **Tela:** Sistema › WhatsApp › **Meu número** (`#/meu-numero`, `js/telas/whatsapppessoal.js`, só administrador; 4ª aba de
+  `AbasMensagens`). O quadro das mensagens começa FECHADO e, fechado, nada é buscado do servidor — conversa do número pessoal
+  dele não fica à vista de quem passa na recepção.
+  **Risco que ficou escrito na tela:** a conexão não é oficial e aqui o número exposto é o DELE. Por isso: só responde quem
+  escreveu, uma vez por contato, com intervalo, e sem envio em massa.
+  Agendamentos: `dtcar-pessoal-limpar` (30 dias, 06h20 UTC) e `dtcar-pessoal-vigia` (10 em 10 min: robô sem sinal 15 min e
+  conversa sem resposta há mais de 2 h, avisados pela fila da oficina).
+  Tabelas fora do backup, do banco do PC e da restauração (log de 30 dias) e **preservadas pelo espelho**. Antes e depois da
+  virada o comportamento é o mesmo. Testes: `bash teste/teste_v72.sh` (banco inteiro), `node teste/teste_pessoal.mjs`
+  (regras + motor com WhatsApp de mentira) e `python3 teste/teste_zap_pessoal.py` (tela, PC e celular).
+  **Ainda não feito (etapa 2):** a IA conversando no lugar do texto gravado (pegar placa, reclamação e agendamento e gravar
+  na Agenda, como o v69 faz com o grupo), transcrição do áudio recebido nesta linha (hoje o áudio entra como "[audio]", como
+  na linha da oficina antes do v32; a chave `transcrever` já existe no `cfg.zapPessoal` e no sinal do motor, mas ainda não
+  tem efeito — por isso ela NÃO aparece na tela) e ferramentas do conector para ler esta linha.
 - **O.S. de carro sem placa (v70, 01/12/2026, ORC-00008 do Franco):** `orcamento_aprovar` aceita placa em BRANCO quando marca e modelo estão
   preenchidos no orçamento: a O.S. abre com `veiculo_id` nulo (já existia assim) e marca/modelo/ano só na cópia `ordens.veiculo`; não cria veículo
   (`veiculos.placa` é `not null unique`). Placa digitada inválida continua sendo erro, e sem placa e sem marca/modelo também. Só a função mudou

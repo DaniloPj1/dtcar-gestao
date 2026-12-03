@@ -75,6 +75,21 @@
       const fechou = o.status === "entregue" && rec >= total - 0.009;
       if (gravar) { o.desconto = desconto; o.total = total; if (fechou) o.finalizada_em = now(); (window.__EV = window.__EV || []).push("desconto: " + desconto + (motivo ? " (" + motivo + ")" : "")); }
       return { os: o.numero, valor_itens: bruto, desconto, total, recebido: rec, saldo: r2(total - rec), parcelas_ajustadas: ajustes, fechou, avisos: [], gravado: !!gravar }; },
+    // Linha pessoal do WhatsApp (v72): o número do Danilo monitorado pelo robô do tablet
+    zapPessoal: {
+      situacao: async () => ({ ...(window.__ZP = window.__ZP || { situacao: "desligado", numero: "", detalhe: "", qr_svg: null,
+        pedido: null, motor_chave_em: null, motor_visto: null, motor_info: null, dono_ate: null, respostas_dia: 0,
+        respostas_data: null, alertas: {}, atualizado_em: now() }) }),
+      resumo: async () => { window.__ZP_LEU = (window.__ZP_LEU || 0) + 1; return window.__ZP_RESUMO || { conversas: [], fila: [], sem_resposta: [], guardadas: 0 }; },
+      mensagensDe: async tel => { window.__ZP_LEU = (window.__ZP_LEU || 0) + 1; return (window.__ZP_MSGS || {})[tel] || []; },
+      novaChave: async () => { window.__ZP.motor_chave_em = now(); return "dtp_" + "d".repeat(64); },
+      revogar: async () => { window.__ZP.motor_chave_em = null; },
+      pedir: async pedido => { (window.__ZP_PEDIDOS = window.__ZP_PEDIDOS || []).push(pedido);
+        window.__ZP.pedido = pedido;
+        if (pedido === "parear") { window.__ZP.situacao = "pareando"; window.__ZP.qr_svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 4 4"><rect width="2" height="2"/></svg>'; }
+        if (pedido === "desconectar") { window.__ZP.situacao = "desligado"; window.__ZP.numero = ""; window.__ZP.qr_svg = null; }
+        window.__ZP.atualizado_em = now(); },
+    },
     whatsapp: { situacao: async () => ({ ...(window.__ZAP = window.__ZAP || { situacao: "desligado", numero: "", detalhe: "", atualizado_em: now(), dono_ate: null, motor_chave_em: null, motor_visto: null, motor_info: null, pedido: null }) }),
       novaChaveMotor: async () => { window.__ZAP.motor_chave_em = now(); return "dtm_" + "c".repeat(64); },
       revogarMotor: async () => { window.__ZAP.motor_chave_em = null; },

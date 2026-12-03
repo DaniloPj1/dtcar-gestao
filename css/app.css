@@ -230,6 +230,34 @@ button.linha:disabled{cursor:default;opacity:1}
 .zap-fotos figure{margin:0}
 .zap-fotos img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:8px;border:1px solid var(--line);display:block}
 .zap-fotos figcaption{margin-top:4px;font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* Linha pessoal do WhatsApp (v72): grupos de contatos, chaves e horário. Cartão sóbrio, sem fundo colorido:
+   quem precisa se destacar é o que está ligado, escrito por extenso, nunca só a cor. */
+.zp-chave{display:flex;gap:8px;align-items:flex-start;margin:8px 0;line-height:1.4;cursor:pointer}
+.zp-chave input{margin-top:3px;flex:0 0 auto;width:18px;height:18px}
+.zp-campo{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:8px 0}
+.zp-campo.zp-bloco{display:block}
+.zp-campo.zp-bloco .inp{width:100%;margin-top:4px}
+.inp-num{width:88px}
+.inp-hora{width:120px}
+.zp-dias{display:flex;gap:12px;flex-wrap:wrap;margin:8px 0}
+.zp-dias label{display:flex;gap:6px;align-items:center;cursor:pointer}
+.zp-horas{display:flex;gap:16px;flex-wrap:wrap;align-items:center;margin:8px 0}
+.zp-horas label{display:flex;gap:6px;align-items:center}
+.zp-grupo{border:1px solid var(--line);border-radius:var(--r);padding:12px;margin:12px 0;background:var(--surface-2)}
+.zp-grupo-topo{display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+.zp-nome{font-family:var(--f-display);font-size:20px;font-weight:600;flex:1 1 180px;min-width:0}
+.zp-novo{gap:10px;flex-wrap:wrap}
+.zp-novo .inp{flex:1 1 220px;min-width:0}
+.zp-conversas{list-style:none;padding:0;margin:8px 0 16px}
+.zp-conversas li{border-top:1px solid var(--line);padding:10px 0}
+.zp-conversa{border:1px solid var(--line);border-radius:var(--r);padding:12px;margin:12px 0;background:var(--surface-2)}
+.zp-conversa h4{margin:0 0 8px}
+.zp-conversa .zp-minha{color:var(--muted)}
+@media (max-width:640px){
+  .zp-horas{gap:10px}
+  .zp-grupo-topo{align-items:stretch}
+  .zp-grupo-topo .btn{width:100%}
+}
 /* texto do agente de mensagens: linhas longas sem quebrar o molde, em fonte de largura fixa para alinhar os tópicos */
 .zap-agente-txt{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:13px;line-height:1.5;min-height:300px;white-space:pre;overflow-wrap:normal;overflow-x:auto}
 .faixa-zap{max-width:1180px;margin:0 auto 14px;padding:10px 14px;border-radius:10px;background:var(--bad-soft);border:1px solid var(--bad);color:var(--bad);font-size:14px}

@@ -1,0 +1,191 @@
+// Linha pessoal do WhatsApp (o número do Danilo, que ele também usa para o trabalho) — REGRAS DO FILTRO.
+//
+// Pedido do Danilo em 03/12/2026: o número pessoal dele entra no robô para MONITORAR as mensagens que ele recebe,
+// separando o que é trabalho do que é pessoal. Ele cria os grupos de contatos na tela (Sistema › WhatsApp › Meu número)
+// e diz, em cada grupo, se o robô LÊ e se ele RESPONDE. A intenção dele: fora do horário, o robô se apresenta como
+// assistente, recebe o assunto (reclamação, agendamento) e avisa o Danilo, sem perturbá-lo.
+//
+// Este arquivo é a fonte única das regras e é usado em três lugares:
+//   • a tela, para mostrar e gravar os grupos (e a prévia de quem entra em cada um);
+//   • o motor do tablet (motor-zap/pessoal.js), que só manda ao banco a mensagem de contato LIBERADO;
+//   • o banco (v72), que confere tudo de novo e é quem decide a resposta — a cópia das regras em SQL é a que vale.
+// Sem window/document ao carregar: o motor roda no Node.
+//
+// O que NUNCA é configurável (vale aqui e no banco):
+//   • só conversa individual (grupo, status, lista de transmissão e canal ficam fora);
+//   • o número da oficina nunca é lido nem respondido (senão o robô responderia os avisos do próprio sistema, em laço);
+//   • o próprio número nunca é respondido;
+//   • contato que pediu PARAR (whatsapp_optout) não recebe resposta;
+//   • contato fora de grupo marcado não é lido NEM guardado (é assim que a conversa de família fica fora do sistema);
+//   • o robô nunca começa conversa: só responde quem escreveu para ele.
+
+/** Chave de comparação de telefone: a MESMA da whatsapp_chave_tel do banco e da chaveTel do motor
+ *  (DDD + últimos 8 dígitos; o 9 do celular às vezes falta no WhatsApp e o 55 às vezes não vem). */
+export function chaveTel(tel) {
+  const d = String(tel || "").replace(/\D/g, "");
+  if (d.length < 10) return d.slice(-8);
+  const corte = d.length === 11 || d.length === 13 ? 10 : 9;
+  const i = d.length - corte - 1;
+  return d.slice(i, i + 2) + d.slice(-8);
+}
+
+/** Expediente padrão: o mesmo da oficina (seg–sex 8h–18h, sábado até 12h). */
+export const HORARIO_PADRAO = { dias: [1, 2, 3, 4, 5, 6], inicio: "08:00", fim: "18:00", sabado_fim: "12:00" };
+/** Silêncio: nessa faixa o robô não responde nem avisa (madrugada). */
+export const SILENCIO_PADRAO = { de: "22:00", ate: "07:00" };
+
+export const RESPOSTA_PADRAO =
+  "Olá! Eu sou o assistente do WhatsApp do Danilo, da DTCar Centro Automotivo.\n" +
+  "Ele está fora do horário de atendimento agora e vai ver a sua mensagem no próximo expediente.\n" +
+  "Para já adiantar, me diga por favor:\n" +
+  "• a placa do carro;\n" +
+  "• o que está acontecendo com ele;\n" +
+  "• se você quer orçamento ou agendar.\n" +
+  "Obrigado!";
+
+export const PADRAO = {
+  ligado: false,            // o robô da linha pessoal está ligado
+  responder: false,         // ele pode responder automático (a chave geral; cada grupo ainda decide)
+  so_fora_horario: true,    // responder só FORA do expediente (é o que incomoda o Danilo)
+  avisar: true,             // avisar o Danilo pelo WhatsApp da oficina quando chega mensagem de trabalho
+  transcrever: true,        // áudio recebido vira texto (Groq, como na linha da oficina)
+  sem_resposta_h: 2,        // avisar mensagem sem resposta há mais de X horas
+  espera_resposta_h: 12,    // não repetir a resposta automática para o mesmo contato antes disso
+  por_dia: 40,              // teto de respostas automáticas por dia
+  idade_max_min: 30,        // mensagem mais velha que isso não é respondida (motor parado, histórico do celular)
+  horario: HORARIO_PADRAO,
+  silencio: SILENCIO_PADRAO,
+  grupos: []
+};
+
+/** Grupo de contatos novo, do jeito que a tela cria. */
+export const grupoNovo = (nome = "") => ({ id: "g" + Date.now().toString(36), nome, ler: true, responder: false,
+  clientes: false, resposta: "", numeros: [] });
+
+/** Configuração completa, com os padrões onde o Danilo não escolheu nada. */
+export function cfgPessoal(cfg) {
+  const p = (cfg && cfg.zapPessoal) || {};
+  const h = { ...HORARIO_PADRAO, ...(p.horario || {}) };
+  const s = { ...SILENCIO_PADRAO, ...(p.silencio || {}) };
+  const grupos = (Array.isArray(p.grupos) ? p.grupos : []).map((g, i) => ({
+    id: String(g.id || "g" + i), nome: String(g.nome || "").slice(0, 40),
+    ler: g.ler !== false, responder: !!g.responder, clientes: !!g.clientes,
+    resposta: String(g.resposta || "").slice(0, 1200),
+    // os números ficam como o Danilo digitou (só dígitos), para a tela mostrar direito; a COMPARAÇÃO é sempre por chaveTel
+    numeros: (Array.isArray(g.numeros) ? g.numeros : []).map((n) => String(n || "").replace(/\D/g, "")).filter(Boolean)
+  }));
+  const num = (v, d, min, max) => { const n = Number(v); return Number.isFinite(n) && n >= min && n <= max ? n : d; };
+  return { ...PADRAO, ...p, horario: h, silencio: s, grupos,
+    sem_resposta_h: num(p.sem_resposta_h, PADRAO.sem_resposta_h, 1, 48),
+    espera_resposta_h: num(p.espera_resposta_h, PADRAO.espera_resposta_h, 1, 72),
+    por_dia: num(p.por_dia, PADRAO.por_dia, 1, 200),
+    idade_max_min: num(p.idade_max_min, PADRAO.idade_max_min, 5, 240) };
+}
+
+const minutos = (hhmm, padrao) => {
+  const m = /^(\d{1,2}):(\d{2})$/.exec(String(hhmm || ""));
+  if (!m) return padrao;
+  return Math.min(1439, Number(m[1]) * 60 + Number(m[2]));
+};
+
+/** Hora de Brasília (o tablet pode estar sem a tabela de fusos; aí cai em UTC−3, como no motor da oficina). */
+export function agoraBrasilia(agora = new Date()) {
+  try {
+    const s = agora.toLocaleString("en-CA", { timeZone: "America/Sao_Paulo", hour12: false,
+      year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", weekday: "short" });
+    const d = /(\d{4})-(\d{2})-(\d{2}),?\s+(\d{2}):(\d{2})/.exec(s);
+    if (d) {
+      const dt = new Date(Date.UTC(+d[1], +d[2] - 1, +d[3], +d[4], +d[5]));
+      return { minuto: +d[4] * 60 + +d[5], dow: dt.getUTCDay(), data: `${d[1]}-${d[2]}-${d[3]}` };
+    }
+  } catch (_) { /* cai no cálculo abaixo */ }
+  const t = new Date(agora.getTime() - 3 * 3600000);
+  return { minuto: t.getUTCHours() * 60 + t.getUTCMinutes(), dow: t.getUTCDay(),
+    data: t.toISOString().slice(0, 10) };
+}
+
+/** Está no expediente da oficina? (dia 0 = domingo; sábado tem fim próprio) */
+export function noExpediente(cfg, agora = new Date()) {
+  const c = cfgPessoal(cfg), h = c.horario, t = agoraBrasilia(agora);
+  const dia = t.dow === 0 ? 7 : t.dow;                       // a tela grava 1=seg … 6=sáb, 7=dom
+  if (!(h.dias || []).includes(dia)) return false;
+  const fim = dia === 6 && h.sabado_fim ? minutos(h.sabado_fim, 720) : minutos(h.fim, 1080);
+  return t.minuto >= minutos(h.inicio, 480) && t.minuto < fim;
+}
+
+/** Está no silêncio da madrugada? (faixa que atravessa a meia-noite) */
+export function noSilencio(cfg, agora = new Date()) {
+  const c = cfgPessoal(cfg), t = agoraBrasilia(agora).minuto;
+  const de = minutos(c.silencio.de, 1320), ate = minutos(c.silencio.ate, 420);
+  return de <= ate ? t >= de && t < ate : t >= de || t < ate;
+}
+
+/** Em que grupo esse telefone cai? Devolve o grupo ou null.
+ *  `ehCliente` diz se o número é de cliente do sistema (o banco é quem sabe; a tela passa o que já carregou). */
+export function grupoDoTelefone(cfg, telefone, ehCliente = false) {
+  const c = cfgPessoal(cfg), k = chaveTel(telefone);
+  if (!k) return null;
+  for (const g of c.grupos) {
+    if (g.numeros.some((n) => chaveTel(n) === k)) return g;
+    if (g.clientes && ehCliente) return g;
+  }
+  return null;
+}
+
+/** Todas as chaves de telefone que o motor pode mandar ao banco (os grupos marcados para ler).
+ *  `clientes` fica em separado: o motor não tem o cadastro, então o banco manda a lista pronta no sinal. */
+export function chavesLiberadas(cfg) {
+  const c = cfgPessoal(cfg), fora = new Set();
+  for (const g of c.grupos) if (g.ler) for (const n of g.numeros) { const k = chaveTel(n); if (k) fora.add(k); }
+  return [...fora];
+}
+
+/** O robô lê (guarda e avisa) a mensagem desse contato? */
+export function podeLer(cfg, telefone, ehCliente = false) {
+  const c = cfgPessoal(cfg);
+  if (!c.ligado) return false;
+  const g = grupoDoTelefone(cfg, telefone, ehCliente);
+  return !!(g && g.ler);
+}
+
+/** Texto da resposta gravada do grupo (ou a padrão, quando o grupo não tem texto próprio). */
+export const textoResposta = (grupo) => (grupo && grupo.resposta ? grupo.resposta : RESPOSTA_PADRAO).slice(0, 1200);
+
+/** O robô responde essa mensagem agora? Devolve { responder, motivo, texto }.
+ *  `ctx`: { ehCliente, excluido (oficina/próprio número), optout, respondido_em (ISO da última resposta
+ *  automática a esse contato), respondeu_ele_em (ISO da última mensagem que o Danilo mandou ao contato),
+ *  hoje (quantas respostas automáticas já saíram hoje), em (ISO da mensagem recebida) }. */
+export function decidirResposta(cfg, telefone, ctx = {}, agora = new Date()) {
+  const c = cfgPessoal(cfg);
+  const nao = (motivo) => ({ responder: false, motivo, texto: "" });
+  if (!c.ligado) return nao("robô desligado");
+  if (!c.responder) return nao("resposta automática desligada");
+  if (ctx.excluido) return nao("número do sistema");
+  if (ctx.optout) return nao("o contato pediu PARAR");
+  const g = grupoDoTelefone(cfg, telefone, ctx.ehCliente);
+  if (!g) return nao("contato fora dos grupos");
+  if (!g.ler) return nao(`o grupo "${g.nome}" não é lido`);
+  if (!g.responder) return nao(`o grupo "${g.nome}" não é respondido`);
+  if (noSilencio(cfg, agora)) return nao("silêncio da madrugada");
+  if (c.so_fora_horario && noExpediente(cfg, agora)) return nao("dentro do expediente");
+  const idade = ctx.em ? (agora.getTime() - new Date(ctx.em).getTime()) / 60000 : 0;
+  if (idade > c.idade_max_min) return nao("mensagem antiga");
+  if (ctx.respondido_em && agora.getTime() - new Date(ctx.respondido_em).getTime() < c.espera_resposta_h * 3600000)
+    return nao("já respondeu a esse contato há pouco");
+  if (ctx.respondeu_ele_em && agora.getTime() - new Date(ctx.respondeu_ele_em).getTime() < c.espera_resposta_h * 3600000)
+    return nao("o Danilo já respondeu esse contato");
+  if (Number(ctx.hoje || 0) >= c.por_dia) return nao("teto de respostas do dia");
+  return { responder: true, motivo: "", texto: textoResposta(g), grupo: g.nome };
+}
+
+/** Resumo em uma linha para a tela, para o Danilo ver o que está ligado sem abrir cada quadro. */
+export function resumoPessoal(cfg) {
+  const c = cfgPessoal(cfg);
+  if (!c.ligado) return "Robô desligado: nada é lido nem guardado.";
+  const lidos = c.grupos.filter((g) => g.ler), resp = c.grupos.filter((g) => g.ler && g.responder);
+  if (!lidos.length) return "Robô ligado, mas nenhum grupo marcado para ler: nada é guardado.";
+  const quando = !c.responder ? "não responde ninguém"
+    : resp.length ? `responde ${resp.map((g) => g.nome).join(", ")}${c.so_fora_horario ? " fora do expediente" : " a qualquer hora"}`
+    : "nenhum grupo marcado para responder";
+  return `Lê ${lidos.map((g) => g.nome).join(", ")} · ${quando}.`;
+}

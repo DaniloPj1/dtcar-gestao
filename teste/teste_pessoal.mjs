@@ -1,0 +1,381 @@
+// Teste da LINHA PESSOAL do WhatsApp (js/zappessoal.js + motor-zap/pessoal.js) sem rede: banco e WhatsApp simulados.
+// Rodar: (cd motor-zap && npm ci) && node teste/teste_pessoal.mjs
+//
+// O que mais importa aqui: o que NÃO passa pelo filtro não sai do tablet. Conversa de família não pode virar linha no
+// banco por descuido, e o robô não pode responder os avisos do próprio sistema (laço de robô com robô).
+import { cfgPessoal, chaveTel, chavesLiberadas, decidirResposta, grupoDoTelefone, noExpediente, noSilencio,
+         podeLer, resumoPessoal, textoResposta, RESPOSTA_PADRAO, PADRAO, grupoNovo } from "../js/zappessoal.js";
+import { criarMotorPessoal, qrSvg, vinculado, VERSAO } from "../motor-zap/pessoal.js";
+import { qrMatriz } from "../js/qr.js";
+
+const ok = [], falhas = [];
+const confere = (n, c, x = "") => (c ? ok : falhas).push(n + (x ? ` (${x})` : ""));
+const CHAVE = "dtp_" + "a".repeat(64);
+const espera = (ms = 20) => new Promise((r) => setTimeout(r, ms));
+const silencioso = { log() {}, error() {} };
+
+// ---------------------------------------------------------------- regras do filtro
+{
+  const cfg = { zapPessoal: { ligado: true, responder: true, grupos: [
+    { id: "g1", nome: "Clientes", ler: true, responder: true, clientes: true, resposta: "Oi, sou o assistente.", numeros: ["27933334444"] },
+    { id: "g2", nome: "Fornecedores", ler: true, responder: false, numeros: ["(27) 95555-6666"] },
+    { id: "g3", nome: "Antigos", ler: false, responder: true, numeros: ["27944443333"] }] } };
+
+  confere("chaveTel é a mesma regra do banco (DDD + 8 dígitos)",
+    chaveTel("5527999674855") === chaveTel("27999674855") && chaveTel("5527999674855") === chaveTel("+55 (27) 99967-4855")
+    && chaveTel("5527999674855") === "2799674855", chaveTel("5527999674855"));
+  confere("grupo pelo número, com o telefone escrito de qualquer jeito",
+    (grupoDoTelefone(cfg, "5527955556666") || {}).nome === "Fornecedores");
+  confere("número de fora não cai em grupo nenhum", grupoDoTelefone(cfg, "5527911112222") === null);
+  confere("grupo marcado 'clientes' pega o cliente do cadastro",
+    (grupoDoTelefone(cfg, "5527988887777", true) || {}).nome === "Clientes");
+  confere("sem ser cliente, o mesmo número não entra", grupoDoTelefone(cfg, "5527988887777", false) === null);
+  confere("lista branca do motor só leva os grupos marcados para ler",
+    chavesLiberadas(cfg).includes(chaveTel("27933334444")) && chavesLiberadas(cfg).includes(chaveTel("27955556666"))
+    && !chavesLiberadas(cfg).includes(chaveTel("27944443333")), JSON.stringify(chavesLiberadas(cfg)));
+  confere("grupo não marcado para ler não é lido", !podeLer(cfg, "27944443333"));
+  confere("robô desligado não lê ninguém", !podeLer({ zapPessoal: { ...cfg.zapPessoal, ligado: false } }, "27933334444"));
+  confere("texto da resposta: o do grupo, ou o padrão", textoResposta({ resposta: "x" }) === "x" && textoResposta({}) === RESPOSTA_PADRAO);
+  confere("configuração sem nada vem com os padrões (e nada ligado)",
+    cfgPessoal({}).ligado === false && cfgPessoal({}).responder === false && cfgPessoal({}).grupos.length === 0
+    && cfgPessoal({}).sem_resposta_h === 2);
+  confere("número fora de faixa volta ao padrão",
+    cfgPessoal({ zapPessoal: { por_dia: 9999, sem_resposta_h: 0 } }).por_dia === PADRAO.por_dia
+    && cfgPessoal({ zapPessoal: { sem_resposta_h: 0 } }).sem_resposta_h === 2);
+  confere("grupo novo nasce lendo e sem responder", grupoNovo("X").ler === true && grupoNovo("X").responder === false);
+  confere("resumo da tela diz o que está ligado",
+    resumoPessoal({}) .startsWith("Robô desligado") && resumoPessoal(cfg).includes("responde Clientes"), resumoPessoal(cfg));
+
+  // horário: quinta-feira 10h (expediente) e 21h (fora), domingo (fora)
+  const qui10 = new Date("2026-12-03T13:00:00Z");   // 10h de Brasília
+  const qui21 = new Date("2026-12-04T00:00:00Z");   // 21h de Brasília (quinta)
+  const qui02 = new Date("2026-12-03T05:00:00Z");   // 2h da manhã (silêncio)
+  const dom10 = new Date("2026-12-06T13:00:00Z");   // domingo
+  const sab14 = new Date("2026-12-05T17:00:00Z");   // sábado 14h (passou do meio-dia)
+  confere("expediente: quinta 10h está dentro", noExpediente(cfg, qui10));
+  confere("expediente: quinta 21h está fora", !noExpediente(cfg, qui21));
+  confere("expediente: domingo está fora", !noExpediente(cfg, dom10));
+  confere("expediente: sábado 14h está fora (sábado vai até 12h)", !noExpediente(cfg, sab14));
+  confere("silêncio: 2h da manhã está dentro", noSilencio(cfg, qui02) && !noSilencio(cfg, qui10));
+
+  const d1 = decidirResposta(cfg, "27933334444", { em: qui21.toISOString() }, qui21);
+  confere("responde fora do expediente, com o texto do grupo", d1.responder && d1.texto === "Oi, sou o assistente.", JSON.stringify(d1));
+  confere("não responde dentro do expediente",
+    decidirResposta(cfg, "27933334444", { em: qui10.toISOString() }, qui10).motivo === "dentro do expediente");
+  confere("não responde na madrugada",
+    decidirResposta(cfg, "27933334444", { em: qui02.toISOString() }, qui02).motivo === "silêncio da madrugada");
+  confere("grupo sem responder não recebe resposta",
+    decidirResposta(cfg, "27955556666", { em: qui21.toISOString() }, qui21).motivo.includes("não é respondido"));
+  confere("contato de fora não recebe resposta",
+    decidirResposta(cfg, "27911112222", { em: qui21.toISOString() }, qui21).motivo === "contato fora dos grupos");
+  confere("número do sistema nunca é respondido",
+    decidirResposta(cfg, "27933334444", { em: qui21.toISOString(), excluido: true }, qui21).motivo === "número do sistema");
+  confere("quem pediu PARAR não recebe resposta",
+    decidirResposta(cfg, "27933334444", { em: qui21.toISOString(), optout: true }, qui21).motivo === "o contato pediu PARAR");
+  confere("mensagem antiga não é respondida (motor parado, histórico do celular)",
+    decidirResposta(cfg, "27933334444", { em: new Date(qui21.getTime() - 3600000).toISOString() }, qui21).motivo === "mensagem antiga");
+  confere("não repete a resposta para o mesmo contato",
+    decidirResposta(cfg, "27933334444", { em: qui21.toISOString(), respondido_em: new Date(qui21.getTime() - 3600000).toISOString() }, qui21)
+      .motivo === "já respondeu a esse contato há pouco");
+  confere("o Danilo respondendo impede o robô",
+    decidirResposta(cfg, "27933334444", { em: qui21.toISOString(), respondeu_ele_em: new Date(qui21.getTime() - 60000).toISOString() }, qui21)
+      .motivo === "o Danilo já respondeu esse contato");
+  confere("teto do dia respeitado",
+    decidirResposta(cfg, "27933334444", { em: qui21.toISOString(), hoje: 999 }, qui21).motivo === "teto de respostas do dia");
+  confere("com so_fora_horario desligado, responde também no expediente",
+    decidirResposta({ zapPessoal: { ...cfg.zapPessoal, so_fora_horario: false } }, "27933334444",
+      { em: qui10.toISOString() }, qui10).responder);
+  confere("chave geral de resposta desligada: só lê",
+    decidirResposta({ zapPessoal: { ...cfg.zapPessoal, responder: false } }, "27933334444", { em: qui21.toISOString() }, qui21)
+      .motivo === "resposta automática desligada");
+}
+
+// ---------------------------------------------------------------- QR Code desenhado no tablet
+{
+  const texto = "2@" + "x".repeat(200) + ",abc/def+ghi=";
+  const svg = qrSvg(texto);
+  const n = qrMatriz(texto).length;
+  confere("QR Code sai em SVG do tamanho certo", svg.startsWith("<svg") && svg.includes('viewBox="0 0 ' + (n + 4) * 4),
+    svg.slice(0, 60));
+  confere("QR Code tem módulos escuros desenhados", (svg.match(/M\d+ \d+h/g) || []).length > 100);
+}
+
+// ---------------------------------------------------------------- banco simulado (as mesmas regras do v72)
+function banco() {
+  const b = { sessao: new Map(), con: { situacao: "desligado", numero: "", dono_id: null, dono_ate: 0, pedido: null, detalhe: "", qr: null },
+    chamadas: [], agora: 1e6, chaveValida: CHAVE, ligado: true, responder: true, clientes: false,
+    chaves: [chaveTel("27933334444")], clientesChaves: [chaveTel("27988887777")], clientesHash: "h1",
+    guardadas: [], fila: [], resultados: [], fora: false, info: null };
+  const erro = (msg, code) => ({ ok: false, status: 400, text: async () => JSON.stringify({ message: msg, code }) });
+  const resp = (v) => ({ ok: true, status: 200, text: async () => (v === undefined ? "" : JSON.stringify(v)) });
+  b.buscar = async (url, op) => {
+    const nome = url.split("/rpc/")[1]; const a = JSON.parse(op.body); b.chamadas.push(nome);
+    if (op.headers.apikey !== "pub" || op.headers.authorization) return erro("cabeçalho errado");
+    if (b.fora) throw new TypeError("fetch failed");
+    if (a.p_chave !== b.chaveValida) return erro("Chave do motor da linha pessoal inválida ou revogada.", "28000");
+    const comVez = () => b.con.dono_id === a.p_id && b.con.dono_ate > b.agora;
+    if (nome === "whatsapp_pessoal_motor_pulso") {
+      b.info = a.p_info;
+      const vez = !b.con.dono_ate || b.con.dono_ate < b.agora || b.con.dono_id === a.p_id;
+      if (vez) { b.con.dono_id = a.p_id; b.con.dono_ate = b.agora + 90000; }
+      if (vez) {
+        if (a.p_situacao) b.con.situacao = a.p_situacao;
+        if (a.p_numero) b.con.numero = a.p_numero;
+        if (a.p_detalhe) b.con.detalhe = a.p_detalhe;
+        if (a.p_qr === "") b.con.qr = null; else if (a.p_qr) b.con.qr = a.p_qr;
+      }
+      const pedido = vez ? b.con.pedido : null;
+      if (vez && b.con.pedido) b.con.pedido = null;
+      return resp({ vez, pedido, ligado: b.ligado, responder: b.responder, transcrever: true,
+        chaves: b.chaves, clientes: b.clientes, clientes_hash: b.clientes ? b.clientesHash : null });
+    }
+    if (nome === "whatsapp_pessoal_motor_clientes")
+      return resp({ chaves: b.clientes ? b.clientesChaves : [], hash: b.clientes ? b.clientesHash : "" });
+    if (nome === "whatsapp_pessoal_motor_ler")
+      return resp(Object.fromEntries(a.p_chaves.filter((k) => b.sessao.has(k)).map((k) => [k, JSON.parse(b.sessao.get(k))])));
+    if (nome === "whatsapp_pessoal_motor_gravar") {
+      let n = 0;
+      for (const k in a.p_itens) { n++; if (a.p_itens[k] === null) b.sessao.delete(k); else b.sessao.set(k, JSON.stringify(a.p_itens[k])); }
+      return resp(n);
+    }
+    if (nome === "whatsapp_pessoal_motor_guardar") {
+      let g = 0, r = 0;
+      for (const m of a.p_msgs) {
+        if (b.guardadas.some((x) => x.msg_id === m.msg_id)) continue;
+        b.guardadas.push(m); g++;
+        if (!m.de_mim && b.responder) { b.fila.push({ id: b.fila.length + 1, telefone: m.telefone, texto: "resposta do assistente", situacao: "pendente" }); r++; }
+      }
+      return resp({ guardadas: g, fora: 0, respostas: r });
+    }
+    if (nome === "whatsapp_pessoal_motor_proxima") {
+      if (!comVez()) return erro("O motor não está com a linha pessoal.", "55000");
+      if (b.fila.some((f) => f.situacao === "enviando")) return resp({ tem: false, motivo: "uma resposta já está saindo" });
+      const f = b.fila.find((x) => x.situacao === "pendente");
+      if (!f) return resp({ tem: false });
+      f.situacao = "enviando";
+      return resp({ tem: true, id: f.id, telefone: f.telefone, texto: f.texto });
+    }
+    if (nome === "whatsapp_pessoal_motor_resultado") {
+      const f = b.fila.find((x) => x.id === a.p_fila);
+      if (f) f.situacao = a.p_ok ? "enviada" : "erro";
+      b.resultados.push(a); return resp();
+    }
+    return erro("função desconhecida: " + nome);
+  };
+  return b;
+}
+function fabrica() {
+  const f = { sockets: [] };
+  f.criar = (opcoes) => {
+    const ouvintes = {};
+    const s = { opcoes, fechado: false, user: { id: "5527997696545:3@s.whatsapp.net" },
+      ev: { on: (n, fn) => { (ouvintes[n] ||= []).push(fn); } },
+      emitir: async (n, v) => { for (const fn of ouvintes[n] || []) await fn(v); },
+      end: () => { s.fechado = true; }, enviadas: [], presencas: [],
+      onWhatsApp: async (n) => [{ exists: true, jid: n + "@s.whatsapp.net" }],
+      presenceSubscribe: async () => {}, sendPresenceUpdate: async (p) => { s.presencas.push(p); },
+      sendMessage: async (jid, c) => { if (s.falhaEnvio) throw new Error("sem rede");
+        s.enviadas.push({ jid, texto: c.text }); return { key: { id: "M" + (s.enviadas.length) } }; } };
+    f.sockets.push(s); return s;
+  };
+  return f;
+}
+const novo = (b, f, extra = {}) => criarMotorPessoal({
+  config: { url: "https://x.supabase.co", publica: "pub", chave: CHAVE, aparelho: "Tablet da oficina" },
+  buscar: (u, o) => b.buscar(u, o), criarSocket: f.criar, saida: silencioso, agora: () => b.agora,
+  versaoWa: async () => [2, 3000, 1], desenharQr: () => "<svg>qr</svg>", esperar: async () => {}, ...extra });
+function sessaoVinculada(b) {
+  b.sessao.set("creds", JSON.stringify({ me: { id: "5527997696545:3@s.whatsapp.net" }, registered: false,
+    noiseKey: { private: { type: "Buffer", data: "AQID" }, public: { type: "Buffer", data: "BAUG" } },
+    signedIdentityKey: { private: { type: "Buffer", data: "AQID" }, public: { type: "Buffer", data: "BAUG" } },
+    signedPreKey: { keyPair: { private: { type: "Buffer", data: "AQID" }, public: { type: "Buffer", data: "BAUG" } }, signature: { type: "Buffer", data: "AQID" }, keyId: 1 },
+    registrationId: 1, advSecretKey: "x", processedHistoryMessages: [], nextPreKeyId: 1, firstUnuploadedPreKeyId: 1,
+    accountSyncCounter: 0, accountSettings: { unarchiveChats: false } }));
+}
+const recebida = (id, tel, texto = "oi", extra = {}) => ({
+  key: { id, remoteJid: tel + "@s.whatsapp.net", remoteJidAlt: tel + "@s.whatsapp.net", fromMe: false, ...extra },
+  pushName: "Contato", messageTimestamp: 1764700000, message: { conversation: texto } });
+
+// 1) liga, conecta, e o filtro barra no tablet quem está fora da lista branca
+{
+  const b = banco(), f = fabrica(); sessaoVinculada(b); const m = novo(b, f);
+  await m.volta(); await espera();
+  confere("o motor pega a linha e abre a conexão", f.sockets.length === 1 && b.con.dono_id);
+  const s = f.sockets[0];
+  confere("não fica 'online' (o celular dele continua recebendo notificação)",
+    s.opcoes.markOnlineOnConnect === false && s.opcoes.syncFullHistory === false);
+  confere("o aparelho aparece como DTCar Meu Número (separado do da oficina)",
+    JSON.stringify(s.opcoes.browser).includes("DTCar Meu N"));
+  await s.emitir("connection.update", { connection: "open" }); await espera();
+  confere("conectado: grava a situação e o número", b.con.situacao === "conectado" && b.con.numero === "5527997696545");
+
+  await s.emitir("messages.upsert", { type: "notify", messages: [
+    recebida("A1", "5527933334444", "meu carro está falhando"),
+    recebida("A2", "5527911112222", "almoço domingo?")] });
+  await espera(60);
+  confere("só o contato liberado é mandado ao banco",
+    b.guardadas.length === 1 && b.guardadas[0].msg_id === "A1", JSON.stringify(b.guardadas.map((x) => x.msg_id)));
+  confere("a mensagem de fora do filtro não sai do tablet (nem o texto)",
+    !JSON.stringify(b.guardadas).includes("almoço"), JSON.stringify(b.guardadas));
+  confere("conta as que ficaram de fora para o Danilo ver na tela", m.estado.fora === 1);
+
+  // histórico do celular (type append) não vira aviso nem resposta
+  await s.emitir("messages.upsert", { type: "append", messages: [recebida("A3", "5527933334444", "mensagem antiga")] });
+  await espera(40);
+  confere("histórico do celular não entra", !b.guardadas.some((x) => x.msg_id === "A3"));
+
+  // grupo do WhatsApp nunca entra nesta linha
+  await s.emitir("messages.upsert", { type: "notify", messages: [{
+    key: { id: "A4", remoteJid: "120363000000000002@g.us", fromMe: false }, pushName: "Grupo",
+    messageTimestamp: 1764700000, message: { conversation: "mensagem de grupo" } }] });
+  await espera(40);
+  confere("mensagem de grupo não entra na linha pessoal", !b.guardadas.some((x) => x.msg_id === "A4"));
+  await m.parar();
+}
+
+// 2) resposta automática: sai pela fila, uma por vez, e o resultado volta ao banco
+{
+  const b = banco(), f = fabrica(); sessaoVinculada(b); const m = novo(b, f);
+  await m.volta(); await espera();
+  const s = f.sockets[0];
+  await s.emitir("connection.update", { connection: "open" }); await espera();
+  await s.emitir("messages.upsert", { type: "notify", messages: [recebida("B1", "5527933334444", "está aberto?")] });
+  await espera(80);
+  confere("a resposta gravada sai pelo WhatsApp", s.enviadas.length === 1 && s.enviadas[0].texto === "resposta do assistente",
+    JSON.stringify(s.enviadas));
+  confere("o resultado do envio volta ao banco", b.resultados.length === 1 && b.resultados[0].p_ok === true);
+  confere("a fila fica marcada como enviada", b.fila[0].situacao === "enviada");
+  await m.parar();
+}
+
+// 3) envio que falha não é reenviado sozinho
+{
+  const b = banco(), f = fabrica(); sessaoVinculada(b); const m = novo(b, f);
+  await m.volta(); await espera();
+  const s = f.sockets[0]; s.falhaEnvio = true;
+  await s.emitir("connection.update", { connection: "open" }); await espera();
+  await s.emitir("messages.upsert", { type: "notify", messages: [recebida("C1", "5527933334444")] });
+  await espera(80);
+  confere("envio que falhou vira erro no banco, sem reenviar",
+    b.resultados.length === 1 && b.resultados[0].p_ok === false && b.fila[0].situacao === "erro" && s.enviadas.length === 0);
+  await m.parar();
+}
+
+// 4) grupo "todos os clientes": o motor busca as chaves e guarda no aparelho
+{
+  const b = banco(), f = fabrica(); sessaoVinculada(b); b.clientes = true; const m = novo(b, f);
+  await m.volta(); await espera();
+  const s = f.sockets[0];
+  await s.emitir("connection.update", { connection: "open" }); await espera();
+  confere("pediu a lista de clientes ao banco", b.chamadas.includes("whatsapp_pessoal_motor_clientes"));
+  confere("cliente do cadastro passa a ser liberado", m.liberado("5527988887777") && !m.liberado("5527911112222"));
+  const antes = b.chamadas.filter((c) => c === "whatsapp_pessoal_motor_clientes").length;
+  await m.volta(); await espera();
+  confere("com o mesmo resumo (hash), não pede a lista de novo",
+    b.chamadas.filter((c) => c === "whatsapp_pessoal_motor_clientes").length === antes);
+  b.clientesHash = "h2"; b.clientesChaves = [chaveTel("27977778888")];
+  await m.volta(); await espera();
+  confere("mudou o cadastro: pede a lista nova",
+    m.liberado("5527977778888") && !m.liberado("5527988887777"));
+  await m.parar();
+}
+
+// 5) robô desligado na tela: fecha a conexão e não guarda nada
+{
+  const b = banco(), f = fabrica(); sessaoVinculada(b); const m = novo(b, f);
+  await m.volta(); await espera();
+  const s = f.sockets[0];
+  await s.emitir("connection.update", { connection: "open" }); await espera();
+  b.ligado = false;
+  await m.volta(); await espera();
+  confere("robô desligado na tela fecha a conexão do número pessoal", s.fechado && !m.estado.aberto);
+  await m.volta(); await espera();
+  confere("desligado, não abre outra conexão", f.sockets.length === 1);
+  await m.parar();
+}
+
+// 6) pedido da tela: pareamento mostra o QR e desconectar apaga a sessão
+{
+  const b = banco(), f = fabrica(); const m = novo(b, f);   // sem sessão: nada de celular vinculado
+  await m.volta(); await espera();
+  confere("sem o número vinculado, não conecta sozinho (espera o Danilo pedir)", f.sockets.length === 0);
+  b.con.pedido = "parear";
+  await m.volta(); await espera();
+  confere("pedido 'parear' abre a conexão para o QR Code", f.sockets.length === 1);
+  const s = f.sockets[0];
+  await s.emitir("connection.update", { qr: "2@qrcode-do-whatsapp" }); await espera();
+  confere("o QR Code vai para a tela", b.con.qr === "<svg>qr</svg>" && b.con.situacao === "pareando", b.con.situacao);
+  await s.emitir("connection.update", { connection: "open" }); await espera();
+  confere("vinculado: o QR sai da tela", b.con.qr === null && b.con.situacao === "conectado");
+
+  sessaoVinculada(b);
+  b.con.pedido = "desconectar";
+  await m.volta(); await espera();
+  confere("pedido 'desconectar' apaga a sessão e desliga", !b.sessao.has("creds") && b.con.situacao === "desligado");
+  await m.parar();
+}
+
+// 7) celular desvinculou o aparelho: apaga a sessão e avisa a tela
+{
+  const b = banco(), f = fabrica(); sessaoVinculada(b); const m = novo(b, f);
+  await m.volta(); await espera();
+  const s = f.sockets[0];
+  await s.emitir("connection.update", { connection: "open" }); await espera();
+  await s.emitir("connection.update", { connection: "close",
+    lastDisconnect: { error: Object.assign(new Error("saiu"), { output: { statusCode: 401 } }) } });
+  await espera(40);
+  confere("desvinculado pelo celular: sessão apagada e tela avisada",
+    !b.sessao.has("creds") && b.con.situacao === "desligado" && b.con.detalhe.includes("desvinculou"), b.con.detalhe);
+  await m.parar();
+}
+
+// 8) chave recusada: o motor para e não fica batendo no banco
+{
+  const b = banco(), f = fabrica(); sessaoVinculada(b); b.chaveValida = "outra"; const m = novo(b, f);
+  await m.volta(); await espera();
+  confere("chave recusada: o motor para e não conecta", m.estado.parado && f.sockets.length === 0);
+  const antes = b.chamadas.length;
+  await m.volta();
+  confere("parado, não chama mais o banco", b.chamadas.length === antes);
+}
+
+// 9) outro processo com a linha: este não conecta (nunca duas conexões na mesma sessão)
+{
+  const b = banco(), f = fabrica(); sessaoVinculada(b);
+  b.con.dono_id = "outro"; b.con.dono_ate = b.agora + 90000;
+  const m = novo(b, f);
+  await m.volta(); await espera();
+  confere("sem a vez, não abre a conexão", f.sockets.length === 0);
+  await m.parar();
+}
+
+// 10) banco fora do ar não derruba nada nem perde a sessão
+{
+  const b = banco(), f = fabrica(); sessaoVinculada(b); const m = novo(b, f);
+  await m.volta(); await espera();
+  const s = f.sockets[0];
+  await s.emitir("connection.update", { connection: "open" }); await espera();
+  b.fora = true;
+  await m.volta(); await espera();
+  confere("banco fora do ar: segue conectado e não quebra", m.estado.aberto && !m.estado.parado);
+  b.fora = false;
+  await s.emitir("messages.upsert", { type: "notify", messages: [recebida("D1", "5527933334444")] });
+  await espera(60);
+  confere("quando o banco volta, as mensagens entram", b.guardadas.some((x) => x.msg_id === "D1"));
+  await m.parar();
+}
+
+// 11) informação no sinal: versão, aparelho e contadores (é o que a tela mostra)
+{
+  const b = banco(), f = fabrica(); sessaoVinculada(b); const m = novo(b, f);
+  await m.volta(); await espera();
+  confere("o sinal leva versão, aparelho e contadores",
+    b.info && b.info.versao === VERSAO && b.info.aparelho === "Tablet da oficina" && "fora_do_filtro" in b.info,
+    JSON.stringify(b.info));
+  confere("vinculado() reconhece a sessão feita por QR Code",
+    vinculado({ me: { id: "x" } }) && !vinculado({}) && !vinculado(null));
+  await m.parar();
+}
+
+console.log(ok.map((x) => "OK " + x).join("\n")); console.log("FALHAS", JSON.stringify(falhas));
+process.exit(falhas.length ? 1 : 0);

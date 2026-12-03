@@ -1145,3 +1145,17 @@ Branch `obd-etapas-1-4`, PR #167. **Não está na main.** Depende do `supabase/v
 - Atalhos: lista em `cfg.atalhos` (ids de `ATALHOS_CAT`); sem ela vale `ATALHOS_PADRAO` (os 14 de sempre). O "+" ao lado do título abre o editor (só `ajustes`): × tira, arrastar/← →/‹ › reordena, "+ Adicionar" lista os que faltam; Salvar grava para toda a equipe. Cada atalho segue a permissão de antes.
 - O quadro não segue a altura padrão do Painel (é exceção, como as faixas). Com ele em ½ ao lado do dólar, fica mais alto que o dólar.
 - Teste: `python3 teste/teste_topo_painel.py` (26). `teste_indicadores.py` já falhava na `main` (botão "7 dias"), não é daqui.
+
+## Painel: "Para onde foi o dinheiro" e "Serviços que mais faturaram" redesenhados (03/12/2026)
+- **Para onde foi o dinheiro** (`js/telas/painelgastos.js`): uma janela só. "De onde veio" = rosca do faturamento do mês (serviços, peças, terceiros;
+  conta em `composicaoDoMes` de `js/numeros.js`, a mesma do card Resultado do mês; o "Faturado" do cabeçalho é `porMes(d).fat[mes]`, igual ao card)
+  + "Para onde foi" (categorias pagas; clicar numa categoria mostra quem recebeu) + peças por fornecedor. Os componentes antigos
+  (`CategoriasGasto`, `SubcategoriasGasto`, `PecasPorFornecedor` em `painelnum.js`) ficaram sem uso na tela.
+- **Serviços que mais faturaram** (`js/telas/painelservicos.js` + `js/servicosfaturam.js`): lista com posição escrita, faixa de participação dos 5
+  primeiros, líder marcado; clicar abre o detalhe (faturou, vezes, médio, maior/menor, **modelos de carro que mais fazem o serviço**, últimas O.S. que
+  abrem a O.S.). Sai do `relatorio_itens` do período do Painel (O.S. entregues, itens de serviço aprovados e não fornecidos pelo cliente), sem SQL novo.
+  Diferença para o card antigo: o servidor (`painel_resumo.top_servicos`) também contava serviço de balcão; aqui só O.S. Modelo = `marca modelo` do veículo da O.S.
+- Padrão de tamanho: o desenho muda pela largura da JANELA (`useModo`, quebras em 560 e 900 px, classes `gp-l/m/s` e `sv-l/m/s`), a altura não cresce;
+  o que não cabe vira abas (gastos) ou some (serviços: 10/8/5 itens). Gastos continua fora da altura padrão; Serviços usa a altura padrão (420/460).
+- Testes: `teste/teste_gastos_servicos.py` (conteúdo, clique, detalhe, altura nos 5 tamanhos PC e celular, nada cortado) e `teste/teste_servicosfaturam.mjs`.
+- Cuidado: botões com margem negativa para o "hover" estourar a largura geram rolagem lateral na janela (`overflow:auto`); aqui o recuo é de 8 px dentro do botão.

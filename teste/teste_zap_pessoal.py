@@ -100,8 +100,13 @@ try:
       pg.click("button:has-text('Tirar a pausa')"); pg.wait_for_timeout(600)
       chk(T("tirar a pausa volta ao expediente de uma faixa só"),
           pg.evaluate("window.__DB.config.zapPessoal.horario.pausa") is None)
+      # pausa invertida fica gravada mas não vale: a tela tem de dizer isso por escrito
+      pg.locator(".zp-pausa .inp-hora >> nth=0").fill("13:00"); pg.wait_for_timeout(500)
+      pg.locator(".zp-pausa .inp-hora >> nth=1").fill("11:00"); pg.wait_for_timeout(600)
+      chk(T("pausa invertida ganha aviso escrito"), "não vale" in pg.inner_text(".card:has(.zp-pausa)"))
       pg.locator(".zp-pausa .inp-hora >> nth=0").fill("11:00"); pg.wait_for_timeout(500)
       pg.locator(".zp-pausa .inp-hora >> nth=1").fill("13:00"); pg.wait_for_timeout(600)
+      chk(T("pausa corrigida tira o aviso"), "não vale" not in pg.inner_text(".card:has(.zp-pausa)"))
 
       # 5. chave do robô e comando de instalação
       pg.click("button:has-text('Gerar chave do robô')"); pg.wait_for_timeout(700)

@@ -10,7 +10,7 @@ import { api } from "../api.js";
 import { useApp, useQuadrosDobraveis } from "../ui.js";
 import { AbasMensagens } from "./email.js";
 import { fmtDataHora, fmtTel } from "../util.js";
-import { cfgPessoal, grupoNovo, resumoPessoal, noExpediente, noSilencio, RESPOSTA_PADRAO } from "../zappessoal.js";
+import { cfgPessoal, grupoNovo, resumoPessoal, noExpediente, noSilencio, pausaValida, RESPOSTA_PADRAO } from "../zappessoal.js";
 
 const CMD_INSTALAR = "curl -fsSL https://raw.githubusercontent.com/DaniloPj1/dtcar-gestao/main/motor-zap/instalar_pessoal.sh -o instalar_pessoal.sh && bash instalar_pessoal.sh";
 const SIT = { desligado: ["Desligado", "muted"], pareando: ["Pareando…", "info"], conectado: ["Vinculado", "ok"], erro: ["Com problema", "bad"] };
@@ -177,6 +177,8 @@ export function WhatsAppPessoal() {
       </div>
       <p class="sub">Na pausa a oficina está fechada, então para o robô é <b>fora do expediente</b>: é quando ele responde, porque não tem ninguém
         aí para responder. Em branco, o expediente é uma faixa só, das ${c.horario.inicio} às ${c.horario.fim}.
+        ${c.horario.pausa && c.horario.pausa.de && c.horario.pausa.ate && !pausaValida(c.horario.pausa)
+          ? html` <b>Essa pausa não vale: o fim tem de ser depois do começo, no mesmo dia.</b>` : null}
         ${!temV73 ? html` <b>Para a pausa valer, falta rodar o supabase/v73.sql.</b>` : null}</p>
       <div class="zp-horas">
         <label>Silêncio das <input class="inp inp-hora" type="time" value=${c.silencio.de} disabled=${!!fazendo}

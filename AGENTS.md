@@ -265,6 +265,16 @@ Tudo o que aparece na tela, nos textos e nos comentários do código fica em **p
   **Resposta automática:** só fora do expediente (chave `so_fora_horario`), nunca no silêncio 22h–7h, uma por contato a cada
   `espera_resposta_h` (12 h), não responde se o próprio Danilo já respondeu pelo celular dele, não responde mensagem com mais
   de 30 min (motor parado, histórico do celular) e tem teto por dia. Intervalo de 15 a 40 s antes de sair.
+  **Pausa do almoço (v73, 03/12/2026):** a oficina fecha das 11h às 13h, então DENTRO da pausa conta como FORA do expediente
+  (é quando o robô responde). A pausa fica em `cfg.zapPessoal.horario.pausa = {de, ate}` e só vale com as duas horas escritas
+  e o fim depois do começo, no mesmo dia (`pausaValida` em `js/zappessoal.js` e a cópia em SQL na
+  `whatsapp_pessoal_no_expediente`; MUDOU UMA, MUDE A OUTRA). `pausaParcial` guarda a pausa meio digitada sem efeito nenhum;
+  pausa preenchida que não vale ganha aviso escrito na tela. Sem pausa gravada, nada muda. O v73 recria a função e REPETE o
+  `revoke` do v72 (o `create or replace` não mexe nos grants de função que já existe, mas o revoke cobre o banco montado do
+  zero). `whatsapp_pessoal_tem_pausa()` diz à tela se o v73 rodou (papel do `api.temV12()`); ela é aberta a `authenticated`
+  DE PROPÓSITO — devolve só `true`, não lê nada — e no `api.js` só "função inexistente" vira o aviso de SQL faltando (erro
+  de rede não pode acusar o v73 à toa). O motor não usa a regra de expediente, então a pausa NÃO pede etiqueta `motor-v*`.
+  Teste: `bash teste/teste_v73.sh`.
   **Duas travas que a revisão independente do PR #257 pegou, e que não podem voltar:** (1) as funções internas
   (`_cfg`, `_grupo`, `_pode_ler`, `_decidir`, `_excluido`, `_conferir`…) são `security definer` e leem a `config` e o
   cadastro de clientes por dentro — **sem `revoke … from public, anon, authenticated` elas ficam abertas pelo padrão do

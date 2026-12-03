@@ -86,7 +86,6 @@ export function cfgPessoal(cfg) {
     idade_max_min: num(p.idade_max_min, PADRAO.idade_max_min, 5, 240) };
 }
 
-/** Pausa só vale com as duas horas escritas e o fim depois do começo (não atravessa a meia-noite). */
 /** A pausa do jeito que ficou gravada, aceitando meio preenchida (a tela grava um campo por vez).
  *  Ela só TEM EFEITO quando passa pela pausaValida; aqui é só para não perder o que o Danilo digitou. */
 export function pausaParcial(pausa) {
@@ -96,6 +95,7 @@ export function pausaParcial(pausa) {
   return de || ate ? { de, ate } : null;
 }
 
+/** Pausa que VALE: as duas horas escritas e o fim depois do começo (não atravessa a meia-noite). */
 export function pausaValida(pausa) {
   if (!pausa) return null;
   const de = /^(\d{1,2}):(\d{2})$/.test(String(pausa.de || "")) ? String(pausa.de) : null;

@@ -3,7 +3,8 @@
 //
 // O que mais importa aqui: o que NÃO passa pelo filtro não sai do tablet. Conversa de família não pode virar linha no
 // banco por descuido, e o robô não pode responder os avisos do próprio sistema (laço de robô com robô).
-import { cfgPessoal, chaveTel, chavesLiberadas, decidirResposta, grupoDoTelefone, noExpediente, noSilencio,
+import {
+  pausaValida, cfgPessoal, chaveTel, chavesLiberadas, decidirResposta, grupoDoTelefone, noExpediente, noSilencio,
          podeLer, resumoPessoal, textoResposta, RESPOSTA_PADRAO, PADRAO, grupoNovo } from "../js/zappessoal.js";
 import { criarMotorPessoal, qrSvg, vinculado, VERSAO } from "../motor-zap/pessoal.js";
 import { qrMatriz } from "../js/qr.js";
@@ -375,6 +376,40 @@ const recebida = (id, tel, texto = "oi", extra = {}) => ({
   confere("vinculado() reconhece a sessão feita por QR Code",
     vinculado({ me: { id: "x" } }) && !vinculado({}) && !vinculado(null));
   await m.parar();
+}
+
+// ---- pausa do almoço (v73): no almoço a oficina está fechada, então conta como FORA do expediente ----
+{
+  const H = { dias: [1, 2, 3, 4, 5, 6], inicio: "08:00", fim: "18:00", sabado_fim: "12:00", pausa: { de: "11:00", ate: "13:00" } };
+  // 03/12/2026 é quinta; Brasília é UTC-3
+  const em = (hhmm) => new Date(`2026-12-03T${String(Number(hhmm.split(":")[0]) + 3).padStart(2, "0")}:${hhmm.split(":")[1]}:00Z`);
+  const cfgH = (h) => ({ zapPessoal: { horario: h } });
+  confere("pausa: 10h está no expediente", noExpediente(cfgH(H), em("10:00")) === true);
+  confere("pausa: 11h em ponto já é almoço", noExpediente(cfgH(H), em("11:00")) === false);
+  confere("pausa: 11h30 (almoço) fica fora do expediente", noExpediente(cfgH(H), em("11:30")) === false);
+  confere("pausa: 12h59 ainda é almoço", noExpediente(cfgH(H), em("12:59")) === false);
+  confere("pausa: 13h em ponto volta ao expediente", noExpediente(cfgH(H), em("13:00")) === true);
+  confere("pausa: 21h continua fora", noExpediente(cfgH(H), em("21:00")) === false);
+  confere("sem pausa: 11h30 segue no expediente", noExpediente(cfgH({ ...H, pausa: null }), em("11:30")) === true);
+  confere("pausa não ressuscita dia desmarcado", noExpediente(cfgH({ ...H, dias: [] }), em("11:30")) === false);
+  for (const ruim of [{ de: "13:00", ate: "11:00" }, { de: "onze", ate: "13:00" }, { de: "11:00" }, { ate: "13:00" }, "almoço", 0])
+    confere("pausa inválida é ignorada: " + JSON.stringify(ruim), pausaValida(ruim) === null);
+  confere("pausa válida é aceita", JSON.stringify(pausaValida({ de: "11:00", ate: "13:00" })) === '{"de":"11:00","ate":"13:00"}');
+  confere("pausa inválida não fica gravada na cfg", cfgPessoal(cfgH({ ...H, pausa: { de: "x", ate: "y" } })).horario.pausa === null);
+  confere("pausa válida fica na cfg", (cfgPessoal(cfgH(H)).horario.pausa || {}).ate === "13:00");
+  confere("pausa inválida não derruba o expediente", noExpediente(cfgH({ ...H, pausa: { de: "x", ate: "y" } }), em("11:30")) === true);
+
+  // a decisão de responder acompanha a pausa
+  const cfg = { zapPessoal: { ligado: true, responder: true, so_fora_horario: true, horario: H,
+    silencio: { de: "22:00", ate: "07:00" },
+    grupos: [{ id: "g1", nome: "Clientes", ler: true, responder: true, resposta: "Oi, sou o assistente.", numeros: ["27933334444"] }] } };
+  const noAlmoco = decidirResposta(cfg, "27933334444", { em: em("11:30").toISOString() }, em("11:30"));
+  confere("no almoço o robô responde", noAlmoco.responder === true, noAlmoco.motivo);
+  confere("às 10h continua calado",
+    decidirResposta(cfg, "27933334444", { em: em("10:00").toISOString() }, em("10:00")).motivo === "dentro do expediente");
+  const semPausa = { zapPessoal: { ...cfg.zapPessoal, horario: { ...H, pausa: null } } };
+  confere("sem pausa, às 11h30 continua calado",
+    decidirResposta(semPausa, "27933334444", { em: em("11:30").toISOString() }, em("11:30")).motivo === "dentro do expediente");
 }
 
 console.log(ok.map((x) => "OK " + x).join("\n")); console.log("FALHAS", JSON.stringify(falhas));

@@ -84,6 +84,7 @@
       mensagensDe: async tel => { window.__ZP_LEU = (window.__ZP_LEU || 0) + 1; return (window.__ZP_MSGS || {})[tel] || []; },
       novaChave: async () => { window.__ZP.motor_chave_em = now(); return "dtp_" + "d".repeat(64); },
       revogar: async () => { window.__ZP.motor_chave_em = null; },
+      temPausa: async () => window.__ZP_V73 !== false,
       pedir: async pedido => { (window.__ZP_PEDIDOS = window.__ZP_PEDIDOS || []).push(pedido);
         window.__ZP.pedido = pedido;
         if (pedido === "parear") { window.__ZP.situacao = "pareando"; window.__ZP.qr_svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 4 4"><rect width="2" height="2"/></svg>'; }

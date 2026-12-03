@@ -10,7 +10,7 @@ import { api } from "../api.js";
 import { useApp, useQuadrosDobraveis } from "../ui.js";
 import { AbasMensagens } from "./email.js";
 import { fmtDataHora, fmtTel } from "../util.js";
-import { cfgPessoal, grupoNovo, resumoPessoal, noExpediente, noSilencio, RESPOSTA_PADRAO } from "../zappessoal.js";
+import { cfgPessoal, grupoNovo, resumoPessoal, noExpediente, noSilencio, pausaValida, RESPOSTA_PADRAO } from "../zappessoal.js";
 
 const CMD_INSTALAR = "curl -fsSL https://raw.githubusercontent.com/DaniloPj1/dtcar-gestao/main/motor-zap/instalar_pessoal.sh -o instalar_pessoal.sh && bash instalar_pessoal.sh";
 const SIT = { desligado: ["Desligado", "muted"], pareando: ["Pareando…", "info"], conectado: ["Vinculado", "ok"], erro: ["Com problema", "bad"] };
@@ -28,6 +28,7 @@ export function WhatsAppPessoal() {
   const [st, setSt] = useState(null), [erro, setErro] = useState(""), [fazendo, setFazendo] = useState("");
   const [cfg, setCfg] = useState(null), [resumo, setResumo] = useState(null), [chave, setChave] = useState("");
   const [abrirMsgs, setAbrirMsgs] = useState(false), [conversa, setConversa] = useState(null), [nomeNovo, setNomeNovo] = useState("");
+  const [temV73, setTemV73] = useState(true);   // até conferir, não assusta à toa
   const vivo = useRef(true), msgsRef = useRef(false);
   msgsRef.current = abrirMsgs;
 
@@ -41,6 +42,7 @@ export function WhatsAppPessoal() {
 
   useEffect(() => {
     lerSt(); lerCfg();
+    api.zapPessoal.temPausa().then(v => vivo.current && setTemV73(v)).catch(() => {});
     const t = setInterval(() => { lerSt(); lerResumo(); }, 20000);
     return () => { vivo.current = false; clearInterval(t); };
   }, []);
@@ -165,6 +167,19 @@ export function WhatsAppPessoal() {
         <label>sábado até <input class="inp inp-hora" type="time" value=${c.horario.sabado_fim} disabled=${!!fazendo}
           onChange=${e => gravar({ horario: { ...c.horario, sabado_fim: e.target.value } }, "", "hsab") } /></label>
       </div>
+      <div class="zp-horas zp-pausa">
+        <label>Pausa do almoço: das <input class="inp inp-hora" type="time" value=${(c.horario.pausa || {}).de || ""} disabled=${!!fazendo}
+          onChange=${e => gravar({ horario: { ...c.horario, pausa: { de: e.target.value, ate: (c.horario.pausa || {}).ate || "" } } }, "", "pde") } /></label>
+        <label>às <input class="inp inp-hora" type="time" value=${(c.horario.pausa || {}).ate || ""} disabled=${!!fazendo}
+          onChange=${e => gravar({ horario: { ...c.horario, pausa: { de: (c.horario.pausa || {}).de || "", ate: e.target.value } } }, "", "pate") } /></label>
+        ${c.horario.pausa ? html`<button type="button" class="btn" disabled=${!!fazendo}
+          onClick=${() => gravar({ horario: { ...c.horario, pausa: null } }, "Pausa do almoço retirada.", "psem")}>Tirar a pausa</button>` : null}
+      </div>
+      <p class="sub">Na pausa a oficina está fechada, então para o robô é <b>fora do expediente</b>: é quando ele responde, porque não tem ninguém
+        aí para responder. Em branco, o expediente é uma faixa só, das ${c.horario.inicio} às ${c.horario.fim}.
+        ${c.horario.pausa && c.horario.pausa.de && c.horario.pausa.ate && !pausaValida(c.horario.pausa)
+          ? html` <b>Essa pausa não vale: o fim tem de ser depois do começo, no mesmo dia.</b>` : null}
+        ${!temV73 ? html` <b>Para a pausa valer, falta rodar o supabase/v73.sql.</b>` : null}</p>
       <div class="zp-horas">
         <label>Silêncio das <input class="inp inp-hora" type="time" value=${c.silencio.de} disabled=${!!fazendo}
           onChange=${e => gravar({ silencio: { ...c.silencio, de: e.target.value } }, "", "sde") } /></label>

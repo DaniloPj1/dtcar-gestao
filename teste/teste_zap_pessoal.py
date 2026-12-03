@@ -89,6 +89,25 @@ try:
       chk(T("tirou o sábado do expediente"), 6 not in pg.evaluate("window.__DB.config.zapPessoal.horario.dias"),
           pg.evaluate("window.__DB.config.zapPessoal.horario.dias"))
 
+      # 4b. pausa do almoço (v73): a oficina fecha 11h-13h, então nesse horário o robô responde
+      chk(T("a tela tem os dois campos da pausa do almoço"), pg.locator(".zp-pausa .inp-hora").count() == 2)
+      chk(T("explica que na pausa ele responde"), "fora do expediente" in pg.inner_text(".card:has(.zp-pausa)"))
+      pg.locator(".zp-pausa .inp-hora >> nth=0").fill("11:00"); pg.wait_for_timeout(500)
+      pg.locator(".zp-pausa .inp-hora >> nth=1").fill("13:00"); pg.wait_for_timeout(600)
+      pausa = pg.evaluate("window.__DB.config.zapPessoal.horario.pausa")
+      chk(T("a pausa do almoço fica gravada"), pausa and pausa.get("de") == "11:00" and pausa.get("ate") == "13:00", pausa)
+      chk(T("aparece o botão de tirar a pausa"), pg.locator("button:has-text('Tirar a pausa')").count() == 1)
+      pg.click("button:has-text('Tirar a pausa')"); pg.wait_for_timeout(600)
+      chk(T("tirar a pausa volta ao expediente de uma faixa só"),
+          pg.evaluate("window.__DB.config.zapPessoal.horario.pausa") is None)
+      # pausa invertida fica gravada mas não vale: a tela tem de dizer isso por escrito
+      pg.locator(".zp-pausa .inp-hora >> nth=0").fill("13:00"); pg.wait_for_timeout(500)
+      pg.locator(".zp-pausa .inp-hora >> nth=1").fill("11:00"); pg.wait_for_timeout(600)
+      chk(T("pausa invertida ganha aviso escrito"), "não vale" in pg.inner_text(".card:has(.zp-pausa)"))
+      pg.locator(".zp-pausa .inp-hora >> nth=0").fill("11:00"); pg.wait_for_timeout(500)
+      pg.locator(".zp-pausa .inp-hora >> nth=1").fill("13:00"); pg.wait_for_timeout(600)
+      chk(T("pausa corrigida tira o aviso"), "não vale" not in pg.inner_text(".card:has(.zp-pausa)"))
+
       # 5. chave do robô e comando de instalação
       pg.click("button:has-text('Gerar chave do robô')"); pg.wait_for_timeout(700)
       chk(T("a chave do robô aparece uma vez, para copiar"), "aparece só agora" in texto())

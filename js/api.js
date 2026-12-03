@@ -613,6 +613,10 @@ function criarApiSupabase() {
         if (r.error && /whatsapp_pessoal_nova_chave|schema cache|404/i.test(r.error.message)) throw new Error("Falta rodar o supabase/v72.sql no Supabase.");
         return ok(r); },
       revogar: async () => ok(await sb.rpc("whatsapp_pessoal_revogar")),
+      /** v73: a pausa do almoço só vale no robô depois do SQL rodado (como api.temV12()).
+       *  Só a função inexistente conta como "falta o v73"; erro de rede ou de sessão não vira aviso falso. */
+      temPausa: async () => { const r = await sb.rpc("whatsapp_pessoal_tem_pausa");
+        return !(r.error && /whatsapp_pessoal_tem_pausa|schema cache|404/i.test(r.error.message)); },
       pedir: async pedido => ok(await sb.rpc("whatsapp_pessoal_pedir", { p_pedido: pedido })),
     },
     // Documentos do RH (supabase/v30.sql): PDFs da contabilidade na pasta privada "rh" (só administrador)

@@ -28,6 +28,7 @@ export function WhatsAppPessoal() {
   const [st, setSt] = useState(null), [erro, setErro] = useState(""), [fazendo, setFazendo] = useState("");
   const [cfg, setCfg] = useState(null), [resumo, setResumo] = useState(null), [chave, setChave] = useState("");
   const [abrirMsgs, setAbrirMsgs] = useState(false), [conversa, setConversa] = useState(null), [nomeNovo, setNomeNovo] = useState("");
+  const [temV73, setTemV73] = useState(true);   // até conferir, não assusta à toa
   const vivo = useRef(true), msgsRef = useRef(false);
   msgsRef.current = abrirMsgs;
 
@@ -41,6 +42,7 @@ export function WhatsAppPessoal() {
 
   useEffect(() => {
     lerSt(); lerCfg();
+    api.zapPessoal.temPausa().then(v => vivo.current && setTemV73(v)).catch(() => {});
     const t = setInterval(() => { lerSt(); lerResumo(); }, 20000);
     return () => { vivo.current = false; clearInterval(t); };
   }, []);
@@ -165,6 +167,17 @@ export function WhatsAppPessoal() {
         <label>sábado até <input class="inp inp-hora" type="time" value=${c.horario.sabado_fim} disabled=${!!fazendo}
           onChange=${e => gravar({ horario: { ...c.horario, sabado_fim: e.target.value } }, "", "hsab") } /></label>
       </div>
+      <div class="zp-horas zp-pausa">
+        <label>Pausa do almoço: das <input class="inp inp-hora" type="time" value=${(c.horario.pausa || {}).de || ""} disabled=${!!fazendo}
+          onChange=${e => gravar({ horario: { ...c.horario, pausa: { de: e.target.value, ate: (c.horario.pausa || {}).ate || "" } } }, "", "pde") } /></label>
+        <label>às <input class="inp inp-hora" type="time" value=${(c.horario.pausa || {}).ate || ""} disabled=${!!fazendo}
+          onChange=${e => gravar({ horario: { ...c.horario, pausa: { de: (c.horario.pausa || {}).de || "", ate: e.target.value } } }, "", "pate") } /></label>
+        ${c.horario.pausa ? html`<button type="button" class="btn" disabled=${!!fazendo}
+          onClick=${() => gravar({ horario: { ...c.horario, pausa: null } }, "Pausa do almoço retirada.", "psem")}>Tirar a pausa</button>` : null}
+      </div>
+      <p class="sub">Na pausa a oficina está fechada, então para o robô é <b>fora do expediente</b>: é quando ele responde, porque não tem ninguém
+        aí para responder. Em branco, o expediente é uma faixa só, das ${c.horario.inicio} às ${c.horario.fim}.
+        ${!temV73 ? html` <b>Para a pausa valer, falta rodar o supabase/v73.sql.</b>` : null}</p>
       <div class="zp-horas">
         <label>Silêncio das <input class="inp inp-hora" type="time" value=${c.silencio.de} disabled=${!!fazendo}
           onChange=${e => gravar({ silencio: { ...c.silencio, de: e.target.value } }, "", "sde") } /></label>

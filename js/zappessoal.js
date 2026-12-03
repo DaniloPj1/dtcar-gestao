@@ -29,8 +29,11 @@ export function chaveTel(tel) {
   return d.slice(i, i + 2) + d.slice(-8);
 }
 
-/** Expediente padrão: o mesmo da oficina (seg–sex 8h–18h, sábado até 12h). */
-export const HORARIO_PADRAO = { dias: [1, 2, 3, 4, 5, 6], inicio: "08:00", fim: "18:00", sabado_fim: "12:00" };
+/** Expediente padrão: o mesmo da oficina (seg–sex 8h–18h, sábado até 12h).
+ *  `pausa` é a parada do almoço, opcional ({ de, ate }): DENTRO dela a oficina está fechada, então para o robô é
+ *  FORA do expediente — é quando ninguém está lá para responder, que é justamente o que incomoda o Danilo.
+ *  Sem `pausa` gravada, nada muda: o expediente é uma faixa só, como era antes. */
+export const HORARIO_PADRAO = { dias: [1, 2, 3, 4, 5, 6], inicio: "08:00", fim: "18:00", sabado_fim: "12:00", pausa: null };
 /** Silêncio: nessa faixa o robô não responde nem avisa (madrugada). */
 export const SILENCIO_PADRAO = { de: "22:00", ate: "07:00" };
 
@@ -66,6 +69,7 @@ export const grupoNovo = (nome = "") => ({ id: "g" + Date.now().toString(36), no
 export function cfgPessoal(cfg) {
   const p = (cfg && cfg.zapPessoal) || {};
   const h = { ...HORARIO_PADRAO, ...(p.horario || {}) };
+  h.pausa = pausaParcial(h.pausa);
   const s = { ...SILENCIO_PADRAO, ...(p.silencio || {}) };
   const grupos = (Array.isArray(p.grupos) ? p.grupos : []).map((g, i) => ({
     id: String(g.id || "g" + i), nome: String(g.nome || "").slice(0, 40),
@@ -80,6 +84,25 @@ export function cfgPessoal(cfg) {
     espera_resposta_h: num(p.espera_resposta_h, PADRAO.espera_resposta_h, 1, 72),
     por_dia: num(p.por_dia, PADRAO.por_dia, 1, 200),
     idade_max_min: num(p.idade_max_min, PADRAO.idade_max_min, 5, 240) };
+}
+
+/** Pausa só vale com as duas horas escritas e o fim depois do começo (não atravessa a meia-noite). */
+/** A pausa do jeito que ficou gravada, aceitando meio preenchida (a tela grava um campo por vez).
+ *  Ela só TEM EFEITO quando passa pela pausaValida; aqui é só para não perder o que o Danilo digitou. */
+export function pausaParcial(pausa) {
+  if (!pausa || typeof pausa !== "object") return null;
+  const hora = (x) => (/^(\d{1,2}):(\d{2})$/.test(String(x || "")) ? String(x) : "");
+  const de = hora(pausa.de), ate = hora(pausa.ate);
+  return de || ate ? { de, ate } : null;
+}
+
+export function pausaValida(pausa) {
+  if (!pausa) return null;
+  const de = /^(\d{1,2}):(\d{2})$/.test(String(pausa.de || "")) ? String(pausa.de) : null;
+  const ate = /^(\d{1,2}):(\d{2})$/.test(String(pausa.ate || "")) ? String(pausa.ate) : null;
+  if (!de || !ate) return null;
+  const m = (x) => Number(x.split(":")[0]) * 60 + Number(x.split(":")[1]);
+  return m(de) < m(ate) ? { de, ate } : null;
 }
 
 const minutos = (hhmm, padrao) => {
@@ -110,7 +133,10 @@ export function noExpediente(cfg, agora = new Date()) {
   const dia = t.dow === 0 ? 7 : t.dow;                       // a tela grava 1=seg … 6=sáb, 7=dom
   if (!(h.dias || []).includes(dia)) return false;
   const fim = dia === 6 && h.sabado_fim ? minutos(h.sabado_fim, 720) : minutos(h.fim, 1080);
-  return t.minuto >= minutos(h.inicio, 480) && t.minuto < fim;
+  if (!(t.minuto >= minutos(h.inicio, 480) && t.minuto < fim)) return false;
+  const pausa = pausaValida(h.pausa);   // almoço: oficina fechada, então conta como fora do expediente
+  if (pausa && t.minuto >= minutos(pausa.de, 0) && t.minuto < minutos(pausa.ate, 0)) return false;
+  return true;
 }
 
 /** Está no silêncio da madrugada? (faixa que atravessa a meia-noite) */

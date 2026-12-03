@@ -1213,7 +1213,12 @@ Branch `obd-etapas-1-4`, PR #167. **Não está na main.** Depende do `supabase/v
 - Testes: `teste/teste_gastos_servicos.py` (conteúdo, clique, detalhe, altura nos 5 tamanhos PC e celular, nada cortado) e `teste/teste_servicosfaturam.mjs`.
 - Cuidado: botões com margem negativa para o "hover" estourar a largura geram rolagem lateral na janela (`overflow:auto`); aqui o recuo é de 8 px dentro do botão.
 
-## Painel: janela "Composição da receita" com rosca (03/12/2026)
-- `Composicao` em `js/telas/painel.js`: rosca (mão de obra, peças, outros; cores iguais às do Resultado do mês) + legenda escrita com valor e % + margem nas peças com custo lançado. Dados: `r.composicao` do `painel_resumo` (segue o período do Painel). Sem SQL.
-- Janela com fundo de card próprio (`.painel .janela.j-composicao`), porque o visual aberto tira o fundo das janelas sem estilo próprio. Layout pela largura da janela (`@container`, quebra em 420 px).
-- Teste: `teste/teste_composicao_receita.py` (5 tamanhos, PC e celular, fundo, nada cortado).
+## Painel: janela "Composição da receita" completa (03/12/2026, protótipo aprovado)
+- `js/telas/painelcomposicao.js` (janela) + `js/composicaoreceita.js` (contas puras). A rosca e o total vêm de `r.composicao` do `painel_resumo` (período do Painel);
+  a comparação (▲/▼) vem de `ra.composicao` (período anterior). **Sobrou** por fatia, **itens que mais pesam** e **últimas O.S. do item** vêm do `relatorioItens` do período
+  (O.S. entregues, itens aprovados e não fornecidos pelo cliente; custo = `custo_unit`, que na mão de obra é a comissão, v61). Sobrou = valor dos itens COM custo lançado menos o custo;
+  abaixo de 80% de cobertura aparece "Margem incompleta" e o % ganha asterisco. "Outros" lista pelo nome do item (o sistema não guarda qual oficina fez o terceiro).
+- Últimos meses: `composicaoDoMes` (js/numeros.js) sobre o cache do ano (`useNumeros`), até 6 meses do ano corrente (em janeiro/fevereiro mostra menos barras).
+- Layout pela largura da janela (`useLargura`, quebras em 340/560/900 px): ≥900 três colunas; 560–899 duas colunas com abas; <560 abas Resumo/O que pesa/Meses. Fundo de card próprio
+  (`.painel .janela.j-composicao`) e, só no PC e na inteira, altura pelo conteúdo (`.t12` com `height:auto!important`); nos demais tamanhos a altura padrão do Painel.
+- Testes: `teste/teste_composicao_receita.py` (113 verificações) e `teste/teste_composicaoreceita.mjs`.

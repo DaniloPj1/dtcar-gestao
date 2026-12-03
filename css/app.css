@@ -3024,16 +3024,45 @@ button.kpi{text-align:left;font:inherit;color:inherit;cursor:pointer}
 .painel .janela.j-gastos:not(.sem-moldura),.painel .janela.j-servicos:not(.sem-moldura){background:var(--surface);border:1px solid var(--line);padding:16px 18px;gap:10px}
 @media (max-width:640px){.painel .janela.j-gastos:not(.sem-moldura),.painel .janela.j-servicos:not(.sem-moldura){padding:12px}}
 
-/* Composição da receita (03/12/2026): rosca + legenda escrita, janela própria com fundo de card; muda pela largura da janela */
+/* Composição da receita (03/12/2026, protótipo aprovado): janela com fundo de card; o desenho muda pela largura da janela (useLargura) */
 .painel .janela.j-composicao:not(.sem-moldura){background:var(--surface);border:1px solid var(--line);padding:16px 18px;gap:10px}
 @media (max-width:640px){.painel .janela.j-composicao:not(.sem-moldura){padding:12px}}
-.j-composicao .janela-corpo{container-type:inline-size}
-.cr{display:flex;flex-direction:column;gap:12px;align-items:center}
-.cr svg{width:132px;height:132px;flex:none}
+.cr{display:flex;flex-direction:column;gap:8px;min-height:0;flex:1 1 auto;container-type:inline-size}
+.cr-rec{display:flex;align-items:center;gap:14px}.cr-rec svg{width:112px;height:112px;flex:none}
 .cr .cen{font-family:var(--f-display);font-weight:700;font-size:15px;fill:var(--ink)}.cr .cen2{font-size:7px;fill:var(--muted);font-weight:600}
-.cr-leg{list-style:none;margin:0;padding:0;display:grid;gap:8px;width:100%}
-.cr-leg li{display:grid;grid-template-columns:10px 1fr auto;gap:1px 8px;align-items:center}
-.cr-leg i{width:10px;height:10px;border-radius:3px}.cr-leg span{font-weight:600;font-size:14px}.cr-leg b{font-size:14px;font-variant-numeric:tabular-nums}
-.cr-leg em{grid-column:2/4;font-style:normal;font-size:12px;color:var(--muted)}
-.cr-mg{width:100%;margin:0;font-size:12.5px;color:var(--muted)}.cr-mg b{color:var(--ink)}
-@container (min-width:420px){.cr{flex-direction:row;flex-wrap:wrap;align-items:center;gap:18px}.cr-leg{flex:1;min-width:200px;max-width:380px;width:auto}.cr-mg{flex-basis:100%}}
+.cr-fat{display:grid;gap:2px;flex:1;min-width:0}
+.cr-fat button{display:grid;grid-template-columns:10px 1fr auto;gap:0 8px;align-items:center;text-align:left;font:inherit;background:none;border:0;border-radius:6px;padding:3px 8px;width:100%;cursor:pointer;color:var(--ink)}
+.cr-fat button:hover{background:var(--surface-2)}.cr-fat button[aria-pressed="true"]{background:var(--brand-soft)}
+.cr-fat i{width:10px;height:10px;border-radius:3px}.cr-fat .n,.cr-fat .v,.cr-fat .sb{white-space:nowrap}
+.cr-fat .n{font-weight:600;font-size:14px}.cr-fat .v{font-weight:700;font-size:14px;font-variant-numeric:tabular-nums}
+.cr-fat em{grid-column:2/4;font-style:normal;font-size:12px;color:var(--muted);display:flex;gap:6px;white-space:nowrap}
+.cr-fat em .sb{font-weight:700;color:var(--ink)}.cr-fat em .m{margin-left:auto;font-weight:700}
+.cr-mg,.cr-evn{font-size:12.5px;color:var(--muted);margin:0}.cr-mg b,.cr-evn b{color:var(--ink)}
+.cr-aviso{font-size:12.5px;margin:0;border:1px solid var(--warn);border-radius:8px;padding:5px 8px;color:var(--ink)}.cr-aviso b{color:var(--warn)}
+.cr-rot{font-size:11px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);margin:0 0 6px;display:flex;justify-content:space-between;gap:8px}
+.cr-rot em{font-style:normal;color:var(--ink);letter-spacing:.02em;text-transform:none;font-size:12.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cr-sem{font-size:13px;color:var(--muted);margin:0}
+.cr-it,.cr-os,.cr-vt{font:inherit;color:var(--ink);background:none;border:0;cursor:pointer;text-align:left}
+.cr-it{display:grid;grid-template-columns:minmax(0,1fr) auto 12px;gap:1px 8px;align-items:center;width:100%;border-radius:6px;padding:2px 6px;margin:0 0 3px}
+.cr-it:hover,.cr-os:hover{background:var(--surface-2)}
+.cr-it span{font-size:13.5px;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.cr-it b{font-size:13.5px;font-variant-numeric:tabular-nums}.cr-it u{text-decoration:none;color:var(--muted)}
+.cr-it .t{grid-column:1/4;height:4px;border-radius:3px;background:var(--surface-2);overflow:hidden}.cr-it .t i{display:block;height:100%}
+.cr-vt{font-size:13px;font-weight:700;color:var(--brand-strong);padding:0 0 6px}
+.cr-os{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:8px;align-items:baseline;width:100%;padding:4px 6px;border-bottom:1px solid var(--line);font-size:13.5px}
+.cr-os b{font-variant-numeric:tabular-nums}.cr-os span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--muted)}
+.cr-evo{display:flex;align-items:flex-end;gap:8px;margin:2px 0 4px}
+.cr-evo>div{flex:1;display:flex;flex-direction:column;align-items:center;gap:3px;min-width:0}
+.cr-evo .col{width:100%;max-width:34px;display:flex;flex-direction:column-reverse;border-radius:4px;overflow:hidden;background:var(--surface-2)}.cr-evo .col i{display:block;width:100%}
+.cr-evo small{font-size:11.5px;color:var(--muted);font-weight:600}.cr-evo>div.at small{color:var(--ink);font-weight:800}
+.cr-abas{display:flex;gap:4px;margin:0 0 6px}
+.cr-abas button{font:inherit;font-size:12.5px;font-weight:600;border:1px solid var(--line);background:var(--surface);color:var(--ink);border-radius:6px;padding:3px 9px;cursor:pointer;white-space:nowrap}
+.cr-abas button[aria-selected="true"]{background:var(--brand-soft);border-color:var(--brand);color:var(--brand-strong)}
+.cr-2,.cr-3{display:grid;min-height:0}.cr-2{grid-template-columns:minmax(0,5fr) minmax(0,6fr)}.cr-3{grid-template-columns:minmax(0,6fr) minmax(0,3fr) minmax(0,5fr)}
+.cr-2>div,.cr-3>div{padding:0 14px;min-width:0}.cr-2>div:first-child,.cr-3>div:first-child{padding-left:0}.cr-2>div:last-child,.cr-3>div:last-child{padding-right:0}.cr-2>div+div,.cr-3>div+div{border-left:1px solid var(--line)}
+.cr-2 .cr-rec{flex-direction:column;align-items:stretch;gap:6px}.cr-2 .cr-rec svg{align-self:center;width:84px;height:84px}
+.cr-3 .cr-rec svg{width:132px;height:132px}.cr-3 .cr-it{padding:4px 6px;margin-bottom:5px}.cr-3 .cr-fat button{padding:5px 8px}
+.cr-s .cr-rec{flex-direction:row}
+@container (max-width:459px){.cr-s .cr-rec svg{width:96px;height:96px}.cr-s .cr-rec{gap:10px}}
+@container (max-width:340px){.cr-s .cr-rec{flex-direction:column;align-items:stretch}.cr-s .cr-rec svg{align-self:center;width:84px;height:84px}.cr-s .cr-rot em{display:none}.cr-s .cr-fat button{padding:2px 8px}}
+/* tamanho inteira: a janela segue o conteúdo (sem altura fixa) para não sobrar espaço vazio */
+@media (min-width:641px){.grade-painel:not(.editando)>.janela.j-composicao.t12{height:auto!important}}

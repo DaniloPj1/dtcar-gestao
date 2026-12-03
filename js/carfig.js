@@ -21,6 +21,9 @@ function pastaFiguras() {
    ano-modelo que a figura representa (a geração certa): veículo de ano fora da faixa fica SEM figura,
    porque figura de outra geração é carro errado na tela. Entrada sem "anos" vale para qualquer ano. */
 export const FIGURAS = [
+  { arq: "fiat-ducato-teto-alto-2005-branco.jpg", chaves: ["fiat", "ducato", "alto"], cor: "branco", anos: [1998, 2017] },
+  { arq: "fiat-ducato-2005-branco.jpg", chaves: ["fiat", "ducato"], cor: "branco", anos: [1998, 2017] },
+  { arq: "fiat-fiorino-2005-branco.jpg", chaves: ["fiat", "fiorino"], cor: "branco", anos: [1988, 2013] },
   { arq: "fiat-uno-mille-branco.jpg", chaves: ["fiat", "uno", "mille"], cor: "branco", anos: [1990, 2013] },
   { arq: "toyota-hilux-2013-branco.jpg", chaves: ["toyota", "hilux"], cor: "branco", anos: [2005, 2015] },
   { arq: "toyota-hilux-2013-cinza.jpg", chaves: ["toyota", "hilux"], cor: "cinza", anos: [2005, 2015] },

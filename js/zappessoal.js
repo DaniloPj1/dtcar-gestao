@@ -46,6 +46,21 @@ export const RESPOSTA_PADRAO =
   "• se você quer orçamento ou agendar.\n" +
   "Obrigado!";
 
+/** Resposta padrão à ligação não atendida (o Danilo pode trocar o texto na tela). */
+export const RESPOSTA_LIGACAO =
+  "Olá! Eu sou o assistente do WhatsApp do Danilo, da DTCar Centro Automotivo.\n" +
+  "Ele não conseguiu atender a sua ligação agora.\n" +
+  "Me diga por favor o assunto — a placa do carro e o que está acontecendo — que ele retorna assim que puder.";
+
+/** Ligação não atendida (pedido do Danilo em 03/12/2026): "é justamente na hora do almoço que eu quero que ele
+ *  responda sozinho, ou depois do horário, ou uma ligação pelo zap que eu não atendi."
+ *  - perdida (tocou e ninguém atendeu): responde na hora, em QUALQUER horário (quem ligou está acordado) — só o
+ *    silêncio da madrugada segura, e `so_fora_horario` aqui começa DESLIGADO, ao contrário das mensagens;
+ *  - recusada (ele apertou recusar): espera `recusada_min` minutos e, se ele não falou com a pessoa nesse meio
+ *    tempo (mensagem ou reação), responde do mesmo jeito — regra ditada por ele;
+ *  - mesmos filtros de sempre: só grupo marcado para ler E responder, PARAR, 1 por contato a cada 12 h, teto do dia. */
+export const LIGACAO_PADRAO = { responder: true, so_fora_horario: false, recusada: true, recusada_min: 2, texto: "" };
+
 export const PADRAO = {
   ligado: false,            // o robô da linha pessoal está ligado
   responder: false,         // ele pode responder automático (a chave geral; cada grupo ainda decide)
@@ -58,6 +73,7 @@ export const PADRAO = {
   idade_max_min: 30,        // mensagem mais velha que isso não é respondida (motor parado, histórico do celular)
   horario: HORARIO_PADRAO,
   silencio: SILENCIO_PADRAO,
+  ligacao: LIGACAO_PADRAO,
   grupos: []
 };
 
@@ -79,7 +95,11 @@ export function cfgPessoal(cfg) {
     numeros: (Array.isArray(g.numeros) ? g.numeros : []).map((n) => String(n || "").replace(/\D/g, "")).filter(Boolean)
   }));
   const num = (v, d, min, max) => { const n = Number(v); return Number.isFinite(n) && n >= min && n <= max ? n : d; };
-  return { ...PADRAO, ...p, horario: h, silencio: s, grupos,
+  const l0 = (p.ligacao && typeof p.ligacao === "object") ? p.ligacao : {};
+  const ligacao = { responder: l0.responder !== false, so_fora_horario: !!l0.so_fora_horario,
+    recusada: l0.recusada !== false, recusada_min: num(l0.recusada_min, LIGACAO_PADRAO.recusada_min, 1, 30),
+    texto: String(l0.texto || "").slice(0, 1200) };
+  return { ...PADRAO, ...p, horario: h, silencio: s, ligacao, grupos,
     sem_resposta_h: num(p.sem_resposta_h, PADRAO.sem_resposta_h, 1, 48),
     espera_resposta_h: num(p.espera_resposta_h, PADRAO.espera_resposta_h, 1, 72),
     por_dia: num(p.por_dia, PADRAO.por_dia, 1, 200),
@@ -204,6 +224,40 @@ export function decidirResposta(cfg, telefone, ctx = {}, agora = new Date()) {
   return { responder: true, motivo: "", texto: textoResposta(g), grupo: g.nome };
 }
 
+/** Texto da resposta à ligação não atendida (o da tela ou o padrão). */
+export const textoLigacao = (cfg) => (cfgPessoal(cfg).ligacao.texto || RESPOSTA_LIGACAO).slice(0, 1200);
+
+/** O robô responde essa LIGAÇÃO não atendida? Devolve { responder, motivo, texto, espera_min }.
+ *  `recusada = true` é a ligação que o Danilo recusou: a resposta só sai depois de `espera_min` minutos, e o banco
+ *  cancela na hora do envio se ele tiver falado com a pessoa (mensagem ou reação) nesse meio tempo.
+ *  `ctx` é o mesmo da decidirResposta. ESTA REGRA TEM CÓPIA EM SQL (whatsapp_pessoal_decidir_ligacao, v74):
+ *  mudou uma, mude a outra. */
+export function decidirLigacao(cfg, telefone, ctx = {}, agora = new Date()) {
+  const c = cfgPessoal(cfg), recusada = !!ctx.recusada;
+  const nao = (motivo) => ({ responder: false, motivo, texto: "", espera_min: 0 });
+  if (!c.ligado) return nao("robô desligado");
+  if (!c.responder) return nao("resposta automática desligada");
+  if (!c.ligacao.responder) return nao("resposta a ligação desligada");
+  if (ctx.excluido) return nao("número do sistema");
+  if (ctx.optout) return nao("o contato pediu PARAR");
+  const g = grupoDoTelefone(cfg, telefone, ctx.ehCliente);
+  if (!g) return nao("contato fora dos grupos");
+  if (!g.ler) return nao(`o grupo "${g.nome}" não é lido`);
+  if (!g.responder) return nao(`o grupo "${g.nome}" não é respondido`);
+  if (noSilencio(cfg, agora)) return nao("silêncio da madrugada");
+  if (c.ligacao.so_fora_horario && noExpediente(cfg, agora)) return nao("dentro do expediente");
+  const idade = ctx.em ? (agora.getTime() - new Date(ctx.em).getTime()) / 60000 : 0;
+  if (idade > c.idade_max_min) return nao("ligação antiga");
+  if (ctx.respondido_em && agora.getTime() - new Date(ctx.respondido_em).getTime() < c.espera_resposta_h * 3600000)
+    return nao("já respondeu a esse contato há pouco");
+  if (ctx.respondeu_ele_em && agora.getTime() - new Date(ctx.respondeu_ele_em).getTime() < c.espera_resposta_h * 3600000)
+    return nao("o Danilo já respondeu esse contato");
+  if (Number(ctx.hoje || 0) >= c.por_dia) return nao("teto de respostas do dia");
+  if (recusada && !c.ligacao.recusada) return nao("ligação recusada não é respondida");
+  return { responder: true, motivo: "", texto: textoLigacao(cfg), grupo: g.nome,
+    espera_min: recusada ? c.ligacao.recusada_min : 0 };
+}
+
 /** Resumo em uma linha para a tela, para o Danilo ver o que está ligado sem abrir cada quadro. */
 export function resumoPessoal(cfg) {
   const c = cfgPessoal(cfg);
@@ -213,5 +267,6 @@ export function resumoPessoal(cfg) {
   const quando = !c.responder ? "não responde ninguém"
     : resp.length ? `responde ${resp.map((g) => g.nome).join(", ")}${c.so_fora_horario ? " fora do expediente" : " a qualquer hora"}`
     : "nenhum grupo marcado para responder";
-  return `Lê ${lidos.map((g) => g.nome).join(", ")} · ${quando}.`;
+  const lig = c.responder && c.ligacao.responder && resp.length ? " Responde ligação não atendida." : "";
+  return `Lê ${lidos.map((g) => g.nome).join(", ")} · ${quando}.${lig}`;
 }

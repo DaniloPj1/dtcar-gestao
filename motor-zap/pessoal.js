@@ -24,11 +24,11 @@ import { homedir, hostname, platform, release } from "node:os";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { randomUUID } from "node:crypto";
-import { paraGuardar, jidParaEnvio, enviarTexto, chaveTel, conversaIndividual, numeroDoSock } from "./whats.js";
+import { paraGuardar, jidParaEnvio, enviarTexto, chaveTel, conversaIndividual, numeroDoSock, telefoneDaChave, conteudo } from "./whats.js";
 import { versaoWaWeb } from "./motor.js";
 import { qrMatriz } from "../js/qr.js";
 
-export const VERSAO = "1.0";
+export const VERSAO = "1.1";
 export const PULSO_MS = 30000;          // sinal ao banco
 export const SEM_PULSO_MS = 70000;      // sem sinal aceito há isso: larga a conexão (a vez vence em 90 s)
 export const CLIENTES_MS = 30 * 60000;  // de quanto em quanto tempo conferir a lista de clientes (pelo hash)
@@ -82,7 +82,8 @@ export function criarMotorPessoal({ config, buscar = globalThis.fetch, criarSock
     ligado: false, responder: false, chaves: new Set(), clientes: false, clientesChaves: new Set(),
     clientesHash: null, clientesEm: 0, qr: null, pedido: null,
     recebidas: 0, guardadas: 0, fora: 0, ultimaRecebida: null, enviadas: 0, erros: 0,
-    aGuardar: [], guardando: false, enviando: false, inicio: agora() };
+    aGuardar: [], guardando: false, enviando: false, inicio: agora(),
+    ligacoes: new Map(), ligPerdidas: 0, ligRecusadas: 0 };
   let fila = Promise.resolve();
   const pendentes = new Map();
   const dormir = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -224,6 +225,19 @@ export function criarMotorPessoal({ config, buscar = globalThis.fetch, criarSock
       s.ev.on("messages.upsert", ({ messages, type }) => {
         if (type !== "notify") return;    // histórico do celular não vira aviso nem resposta
         for (const m of messages || []) {
+          // reação do PRÓPRIO Danilo numa conversa individual: vai ao banco só para o cancelamento da
+          // resposta de ligação recusada enxergar que ele se manifestou (v74). Reação de outra pessoa não entra.
+          const rx = conteudo(m) && conteudo(m).reactionMessage;
+          if (rx && m.key && m.key.fromMe && conversaIndividual(m.key.remoteJid)) {
+            const tel = telefoneDaChave(m.key);
+            if (liberado(tel) && st.aGuardar.length < 500) {
+              const ts = Number(m.messageTimestamp && (m.messageTimestamp.low ?? m.messageTimestamp)) || 0;
+              st.aGuardar.push({ msg_id: m.key.id, telefone: tel, nome: "", de_mim: true,
+                texto: String(rx.text || "👍").slice(0, 20), tipo: "reacao",
+                em: new Date(ts ? ts * 1000 : Date.now()).toISOString() });
+            }
+            continue;
+          }
           const g = paraGuardar(m);       // null = grupo, status, canal: nunca entram
           if (!g || !conversaIndividual(m.key && m.key.remoteJid)) continue;
           if (!m.key.fromMe) { st.recebidas++; st.ultimaRecebida = new Date().toISOString(); }
@@ -231,6 +245,36 @@ export function criarMotorPessoal({ config, buscar = globalThis.fetch, criarSock
           if (!liberado(g.telefone)) { st.fora++; continue; }
           if (st.aGuardar.length < 500) st.aGuardar.push(g);
         }
+        if (st.aGuardar.length) guardarMensagens();
+      });
+      // Ligação não atendida (v74, pedido do Danilo): perdida responde na hora; recusada espera os minutos da tela
+      // e o BANCO cancela se ele falar com a pessoa. Aqui só se REGISTRA — quem decide é o banco, como nas mensagens.
+      s.ev.on("call", (eventos) => {
+        for (const ev of eventos || []) {
+          if (!ev || !ev.id) continue;
+          const jid = ev.chatId || ev.from;
+          if (ev.isGroup || !conversaIndividual(jid)) continue;        // ligação de grupo nunca entra
+          const tel = telefoneDaChave({ remoteJid: jid });
+          if (ev.status === "offer" || ev.status === "ringing") {
+            // A PORTA vale também para ligação: contato fora da lista branca não sai do tablet
+            if (!liberado(tel)) continue;
+            if (st.ligacoes.size < 50) st.ligacoes.set(ev.id, { telefone: tel, em: Date.now() });
+            continue;
+          }
+          const lig = st.ligacoes.get(ev.id);
+          if (!lig) continue;                                          // atendida, antiga ou de contato não liberado
+          if (ev.status === "accept") { st.ligacoes.delete(ev.id); continue; }
+          if (ev.status !== "timeout" && ev.status !== "reject") continue;
+          st.ligacoes.delete(ev.id);
+          const recusada = ev.status === "reject";
+          if (recusada) st.ligRecusadas++; else st.ligPerdidas++;
+          if (st.aGuardar.length < 500) st.aGuardar.push({
+            msg_id: "lig_" + String(ev.id).slice(0, 60), telefone: lig.telefone, nome: "", de_mim: false,
+            texto: recusada ? "[ligação recusada]" : "[ligação perdida]",
+            tipo: recusada ? "ligacao_recusada" : "ligacao", em: new Date(lig.em).toISOString() });
+        }
+        // ligação que ficou pendurada (evento final perdido): esquece depois de 10 min
+        for (const [id, l] of st.ligacoes) if (agora() - l.em > 600000) st.ligacoes.delete(id);
         if (st.aGuardar.length) guardarMensagens();
       });
     } catch (e) {
@@ -315,7 +359,9 @@ export function criarMotorPessoal({ config, buscar = globalThis.fetch, criarSock
   async function pulso(situacao = null, detalhe = null, qr = undefined) {
     const info = { versao: VERSAO, aparelho: config.aparelho || hostname(), node: process.version,
       sistema: `${platform()} ${release()}`, desde: st.desde, recebidas: st.recebidas, guardadas: st.guardadas,
-      fora_do_filtro: st.fora, enviadas: st.enviadas, erros: st.erros, ligado_em: new Date(st.inicio).toISOString() };
+      fora_do_filtro: st.fora, enviadas: st.enviadas, erros: st.erros,
+      ligacoes_perdidas: st.ligPerdidas, ligacoes_recusadas: st.ligRecusadas,
+      ligado_em: new Date(st.inicio).toISOString() };
     const r = await rpc("whatsapp_pessoal_motor_pulso", { ...base(), p_info: info,
       p_situacao: situacao, p_numero: st.numero || null, p_detalhe: detalhe,
       p_qr: qr !== undefined ? qr : (st.qr === null ? null : st.qr) });

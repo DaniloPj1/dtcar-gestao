@@ -10,7 +10,7 @@ import { api } from "../api.js";
 import { useApp, useQuadrosDobraveis } from "../ui.js";
 import { AbasMensagens } from "./email.js";
 import { fmtDataHora, fmtTel } from "../util.js";
-import { cfgPessoal, grupoNovo, resumoPessoal, noExpediente, noSilencio, pausaValida, RESPOSTA_PADRAO } from "../zappessoal.js";
+import { cfgPessoal, grupoNovo, resumoPessoal, noExpediente, noSilencio, pausaValida, RESPOSTA_PADRAO, RESPOSTA_LIGACAO } from "../zappessoal.js";
 
 const CMD_INSTALAR = "curl -fsSL https://raw.githubusercontent.com/DaniloPj1/dtcar-gestao/main/motor-zap/instalar_pessoal.sh -o instalar_pessoal.sh && bash instalar_pessoal.sh";
 const SIT = { desligado: ["Desligado", "muted"], pareando: ["Pareando…", "info"], conectado: ["Vinculado", "ok"], erro: ["Com problema", "bad"] };
@@ -29,6 +29,7 @@ export function WhatsAppPessoal() {
   const [cfg, setCfg] = useState(null), [resumo, setResumo] = useState(null), [chave, setChave] = useState("");
   const [abrirMsgs, setAbrirMsgs] = useState(false), [conversa, setConversa] = useState(null), [nomeNovo, setNomeNovo] = useState("");
   const [temV73, setTemV73] = useState(true);   // até conferir, não assusta à toa
+  const [temV74, setTemV74] = useState(true);
   const vivo = useRef(true), msgsRef = useRef(false);
   msgsRef.current = abrirMsgs;
 
@@ -43,6 +44,7 @@ export function WhatsAppPessoal() {
   useEffect(() => {
     lerSt(); lerCfg();
     api.zapPessoal.temPausa().then(v => vivo.current && setTemV73(v)).catch(() => {});
+    api.zapPessoal.temLigacao().then(v => vivo.current && setTemV74(v)).catch(() => {});
     const t = setInterval(() => { lerSt(); lerResumo(); }, 20000);
     return () => { vivo.current = false; clearInterval(t); };
   }, []);
@@ -188,8 +190,40 @@ export function WhatsAppPessoal() {
       </div>
     </div>
 
+    <div class="card zp-ligacoes">
+      <h3>3. Ligações não atendidas</h3>
+      <p class="sub">Ligação pelo WhatsApp que tocou e você não atendeu: o assistente responde <b>por escrito</b> para a pessoa
+        (o texto abaixo). Valem a chave geral "Deixar o robô responder" do quadro 1 e os mesmos grupos: só contato de grupo
+        marcado para ler e responder, uma resposta por contato a cada ${c.espera_resposta_h} h, nunca no silêncio da madrugada.</p>
+      <label class="zp-chave"><input type="checkbox" checked=${c.ligacao.responder} disabled=${!!fazendo}
+        onChange=${e => gravar({ ligacao: { ...c.ligacao, responder: e.target.checked } },
+          e.target.checked ? "Resposta a ligação ligada." : "Resposta a ligação desligada.", "ligresp")} />
+        <span><b>Responder ligação perdida</b> (tocou e ninguém atendeu)</span></label>
+      <label class="zp-campo">Quando:
+        <select class="inp" disabled=${!!fazendo || !c.ligacao.responder} value=${c.ligacao.so_fora_horario ? "fora" : "sempre"}
+          onChange=${e => gravar({ ligacao: { ...c.ligacao, so_fora_horario: e.target.value === "fora" } }, "", "ligqdo")}>
+          <option value="sempre">em qualquer horário (quem ligou está acordado; só a madrugada segura)</option>
+          <option value="fora">só fora do expediente, como as mensagens</option>
+        </select></label>
+      <label class="zp-chave"><input type="checkbox" checked=${c.ligacao.recusada} disabled=${!!fazendo || !c.ligacao.responder}
+        onChange=${e => gravar({ ligacao: { ...c.ligacao, recusada: e.target.checked } }, "", "ligrec")} />
+        <span>Responder também a ligação que eu <b>recusei</b>, se eu não falar com a pessoa em
+        <input class="inp inp-num" type="number" min="1" max="30" value=${c.ligacao.recusada_min}
+          disabled=${!!fazendo || !c.ligacao.responder || !c.ligacao.recusada}
+          onClick=${e => e.preventDefault()}
+          onChange=${e => gravar({ ligacao: { ...c.ligacao, recusada_min: Number(e.target.value) } }, "", "ligmin")} />
+        minutos (mensagem ou reação sua cancela a resposta)</span></label>
+      <label class="zp-campo zp-ligtexto">Texto da resposta à ligação
+        <textarea class="inp" rows="4" maxlength="1200" placeholder=${RESPOSTA_LIGACAO} disabled=${!!fazendo}
+          value=${c.ligacao.texto}
+          onChange=${e => gravar({ ligacao: { ...c.ligacao, texto: e.target.value.slice(0, 1200) } }, "Texto da ligação salvo.", "ligtxt")} /></label>
+      <p class="sub">Em branco, vale o texto padrão acima (aparece acinzentado). Ligação de quem não está em grupo nenhum
+        — família, por exemplo — não é registrada e não recebe nada.
+        ${!temV74 ? html` <b>Para a resposta a ligação valer, falta rodar o supabase/v74.sql e publicar a motor-v3.12.</b>` : null}</p>
+    </div>
+
     <div class="card">
-      <h3>3. Grupos de contatos</h3>
+      <h3>4. Grupos de contatos</h3>
       <p class="sub">É aqui que você separa trabalho de pessoal. Em cada grupo você diz se o robô <b>lê</b> (guarda e avisa) e
         se ele <b>responde</b>, e escreve a resposta gravada que vai para esses contatos fora do expediente. Quem não está em
         nenhum grupo marcado para ler fica totalmente de fora.</p>
@@ -227,7 +261,7 @@ export function WhatsAppPessoal() {
     </div>
 
     <div class="card">
-      <h3>4. Vincular o meu número</h3>
+      <h3>5. Vincular o meu número</h3>
       ${!temV72 ? html`<div class="aviso">Falta rodar o supabase/v72.sql no Supabase.</div>` : null}
       ${st && st.situacao === "conectado" ? html`<p class="sub">Seu número está vinculado. Para tirar o robô do seu WhatsApp,
           desconecte aqui (a sessão é apagada) ou retire o aparelho em WhatsApp › Aparelhos conectados, no seu celular.</p>
@@ -249,7 +283,7 @@ export function WhatsAppPessoal() {
     </div>
 
     <div class="card">
-      <h3>5. Robô no tablet</h3>
+      <h3>6. Robô no tablet</h3>
       <p class="sub">É um segundo programa no mesmo tablet do WhatsApp da oficina, com chave e sessão próprias. O motor da
         oficina não muda e não para por causa dele.</p>
       ${st ? html`<ul class="res-lista">
@@ -290,7 +324,7 @@ export function WhatsAppPessoal() {
     </div>
 
     <div class="card">
-      <h3>6. Mensagens do meu número</h3>
+      <h3>7. Mensagens do meu número</h3>
       <p class="sub">Só os contatos dos grupos marcados para ler, guardados por 30 dias. Fica fechado por padrão: assim a sua
         conversa não aparece para quem passa na recepção, e nada é buscado do servidor enquanto estiver fechado.</p>
       <div class="acoes"><button type="button" class="btn" onClick=${() => setAbrirMsgs(!abrirMsgs)}>

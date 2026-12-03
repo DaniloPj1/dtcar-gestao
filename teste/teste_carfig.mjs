@@ -33,7 +33,15 @@ confere("Hilux 2014 prata", f({ marca: "Toyota", modelo: "HILUX CD4X4 SRV", ano:
 confere("S10 2015 → frente 2012-2016", f({ marca: "Chevrolet", modelo: "S10 LT", ano: "2014/2015", cor: "Branca" }), "chevrolet-s10-2013-branco.jpg");
 confere("S10 2018 → frente 2017-2020", f({ marca: "Chevrolet", modelo: "S10 LS", ano: "2018", cor: "Prata" }), "chevrolet-s10-2017-prata.jpg");
 confere("S10 2023: geração sem figura ainda", f({ marca: "Chevrolet", modelo: "S10 LS DD4", ano: "2022/2023", cor: "Branca" }), "");
-confere("Hilux 2020: geração sem figura ainda", f({ marca: "Toyota", modelo: "HILUX SRX", ano: "2020", cor: "Branca" }), "");
+confere("Hilux 2020 → frente 2016-2020", f({ marca: "Toyota", modelo: "HILUX SRX", ano: "2020", cor: "Branca" }),
+  "toyota-hilux-2016-branco.jpg");
+confere("Hilux 2017 preta: cor exata", f({ marca: "Toyota", modelo: "HILUX CD4X4 SRV", ano: "2017", cor: "Preta" }),
+  "toyota-hilux-2016-preto.jpg");
+// a reestilização de 2021 mudou grade e faróis: sem figura até ter a imagem certa
+confere("Hilux 2023: reestilizada sem figura ainda", f({ marca: "Toyota", modelo: "HILUX 2.8 DIESEL", ano: "2023", cor: "Branca" }), "");
+// a geração 2005-2015 continua valendo para os anos dela
+confere("Hilux 2014 continua na frente antiga", f({ marca: "Toyota", modelo: "HILUX CD4X4 SRV", ano: "2014/2015", cor: "Branco" }),
+  "toyota-hilux-2013-branco.jpg");
 confere("Uno novo 2012 não ganha figura do Mille", f({ marca: "Fiat", modelo: "UNO VIVACE", ano: "2012", cor: "Branca" }), "");
 
 // --- Chevrolet da folha de 29/11/2026

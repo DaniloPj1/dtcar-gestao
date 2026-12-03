@@ -3019,3 +3019,7 @@ button.kpi{text-align:left;font:inherit;color:inherit;cursor:pointer}
 .gp-s .gp-nums,.gp-m .gp-nums{gap:14px}.gp-s .gp-nums b{font-size:21px}.gp-s .gp-cab{flex-direction:column;align-items:stretch;gap:6px}.gp-s .gp-nums small,.gp-s .gp-nums b{text-align:left}
 .gp-m .gp-col:first-child,.gp-1 .gp-col{padding-left:0}.gp-m .gp-col:last-child{padding-right:0}
 .gp-s .gp-faixa{margin-bottom:4px}.gp-s .gp-cat{padding:2px 6px}
+
+/* Gastos e Serviços no Painel (03/12/2026): o visual aberto tirava o fundo das duas janelas; voltam com fundo de card, como Agenda e Contas */
+.painel .janela.j-gastos:not(.sem-moldura),.painel .janela.j-servicos:not(.sem-moldura){background:var(--surface);border:1px solid var(--line);padding:16px 18px;gap:10px}
+@media (max-width:640px){.painel .janela.j-gastos:not(.sem-moldura),.painel .janela.j-servicos:not(.sem-moldura){padding:12px}}

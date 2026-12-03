@@ -47,6 +47,7 @@ with sync_playwright() as p:
         ht = pg.evaluate("document.querySelector('%s').getBoundingClientRect().height" % J)
         chk(T("altura padrão do Painel"), round(ht) == (420 if nome == "pc" else 460), ht)
         chk(T("nada cortado para o lado"), pg.evaluate(cortado % J) == 0)
+        chk(T("janela tem fundo de card"), pg.evaluate("getComputedStyle(document.querySelector('%s')).backgroundColor" % J) not in ("rgba(0, 0, 0, 0)", "transparent"))
         chk(T("lista cabe sem rolar"), pg.evaluate("(()=>{const c=document.querySelector('%s .janela-corpo');return c.scrollHeight<=c.clientHeight+1})()" % J))
         pg.locator(J).screenshot(path="/tmp/sv_lista_" + nome + ".png")
         pg.click(J + " .sv-it >> nth=1"); pg.wait_for_timeout(400); t = pg.inner_text(J).replace("\xa0", " ")

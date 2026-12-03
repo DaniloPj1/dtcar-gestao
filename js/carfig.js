@@ -37,6 +37,7 @@ export const FIGURAS = [
   { arq: "volkswagen-fox-2011-branco.jpg", chaves: ["volkswagen", "fox"], cor: "branco", anos: [2010, 2014] },
   { arq: "volkswagen-fox-2011-cinza.jpg", chaves: ["volkswagen", "fox"], cor: "cinza", anos: [2010, 2014] },
   { arq: "volkswagen-fox-2011-preto.jpg", chaves: ["volkswagen", "fox"], cor: "preto", anos: [2010, 2014] },
+  { arq: "volkswagen-tiguan-2017-branco.jpg", chaves: ["volkswagen", "tiguan"], cor: "branco", anos: [2012, 2018] },
   // Chevrolet — folha do Danilo de 29/11/2026, recortada e conferida contra a geração de cada ano (Silverado 2001 ficou fora: a figura era de cabine dupla e a brasileira é simples)
   { arq: "chevrolet-agile-2009-prata.jpg", chaves: ["chevrolet", "agile"], cor: "prata", anos: [2009, 2014] },
   { arq: "chevrolet-astra-1998-prata.jpg", chaves: ["chevrolet", "astra"], cor: "prata", anos: [1998, 2011] },

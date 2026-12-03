@@ -19,6 +19,8 @@ const DIAS = [[1, "seg"], [2, "ter"], [3, "qua"], [4, "qui"], [5, "sex"], [6, "s
 const seg = iso => iso ? Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 1000)) : null;
 const haQuanto = iso => { const s = seg(iso); if (s === null) return "nunca"; if (s < 60) return "há " + s + " s"; if (s < 3600) return "há " + Math.round(s / 60) + " min"; return fmtDataHora(iso); };
 const tel55 = d => (d.length === 10 || d.length === 11 ? "55" + d : d);
+// o dia de Brasília: das 21h à meia-noite o dia em UTC já virou, e a contagem do dia aparecia zerada
+const hojeBR = () => new Date().toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" });
 
 export function WhatsAppPessoal() {
   useQuadrosDobraveis("whatsapp-pessoal");
@@ -113,10 +115,12 @@ export function WhatsAppPessoal() {
         <li>Número vinculado: <b>${st.numero ? fmtTel(st.numero) : "—"}</b></li>
         <li>Agora: ${noExpediente({ zapPessoal: c }) ? "dentro do expediente" : "fora do expediente"}${noSilencio({ zapPessoal: c }) ? " · silêncio da madrugada" : ""}</li>
         <li>O robô: ${resumoPessoal({ zapPessoal: c })}</li>
-        <li>Respostas automáticas hoje: <b>${st.respostas_data === new Date().toISOString().slice(0, 10) ? (st.respostas_dia || 0) : 0}</b> de ${c.por_dia}</li>
+        <li>Respostas automáticas hoje: <b>${st.respostas_data === hojeBR() ? (st.respostas_dia || 0) : 0}</b> de ${c.por_dia}</li>
         <li>Último aviso: ${st.detalhe || "—"}</li>
       </ul>` : null}
-      ${erro ? html`<div class="aviso" role="alert">${erro}</div>` : null}
+      ${!st || temV72 ? null : html`<div class="aviso aviso-erro" role="alert">Falta rodar o <b>supabase/v72.sql</b> no Supabase.
+        Até lá o robô não lê nem responde nada — os grupos que você montar aqui ficam guardados e passam a valer depois.</div>`}
+      ${erro && temV72 ? html`<div class="aviso" role="alert">${erro}</div>` : null}
     </div>
 
     <div class="card">
@@ -174,6 +178,8 @@ export function WhatsAppPessoal() {
       <p class="sub">É aqui que você separa trabalho de pessoal. Em cada grupo você diz se o robô <b>lê</b> (guarda e avisa) e
         se ele <b>responde</b>, e escreve a resposta gravada que vai para esses contatos fora do expediente. Quem não está em
         nenhum grupo marcado para ler fica totalmente de fora.</p>
+      <p class="sub">Vale o <b>primeiro grupo da lista</b> em que o contato cair. Se um cliente do cadastro também estiver num
+        grupo que você não quer ler, ponha esse grupo antes (apague e crie de novo na ordem que quiser).</p>
       ${!grupos.length ? html`<div class="aviso">Nenhum grupo criado: o robô não lê ninguém. Crie o primeiro, por exemplo
         "Clientes", e marque <b>todos os clientes do sistema</b> para ele reconhecer quem já está no cadastro.</div>` : null}
       ${grupos.map((g, i) => html`<div class="zp-grupo" key=${g.id || i}>
@@ -269,7 +275,7 @@ export function WhatsAppPessoal() {
     </div>
 
     <div class="card">
-      <h3 class="zp-msgs-titulo">6. Mensagens do meu número</h3>
+      <h3>6. Mensagens do meu número</h3>
       <p class="sub">Só os contatos dos grupos marcados para ler, guardados por 30 dias. Fica fechado por padrão: assim a sua
         conversa não aparece para quem passa na recepção, e nada é buscado do servidor enquanto estiver fechado.</p>
       <div class="acoes"><button type="button" class="btn" onClick=${() => setAbrirMsgs(!abrirMsgs)}>

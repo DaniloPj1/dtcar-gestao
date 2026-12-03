@@ -16,6 +16,13 @@ NOME="${NOME:-Tablet da oficina}"
 umask 077
 node -e 'const [c, n, a] = process.argv.slice(1); require("fs").writeFileSync(a, JSON.stringify({ chave_pessoal: c, aparelho: n }, null, 2));' "$CHAVE" "$NOME" "$HOME/.dtcar-pessoal.json"
 chmod 600 "$HOME/.dtcar-pessoal.json"
+if [ ! -f "$DIR/pessoal.js" ]; then
+  echo "-- O código do robô da linha pessoal ainda não chegou neste tablet."
+  echo "   Ele só desce quando sai uma versão aprovada nova do motor (etiqueta motor-vX.Y no GitHub, a mesma do motor da oficina)."
+  echo "   A chave já ficou guardada. Quando a versão nova chegar (o motor da oficina busca a cada reinício, de 12 em 12 h),"
+  echo "   rode de novo: bash $DIR/instalar_pessoal.sh"
+  exit 0
+fi
 echo "-- Conferindo a chave com o banco…"
 ( cd "$DIR" && node pessoal.js --teste ) || { echo "A chave não foi aceita. Gere outra na tela e rode de novo: bash $DIR/configurar_pessoal.sh"; exit 1; }
 NODE_PID="$HOME/.dtcar-pessoal-node.pid"

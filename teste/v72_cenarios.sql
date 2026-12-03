@@ -278,3 +278,85 @@ do $$ declare n int; begin
   if n > 0 then raise exception 'FALHOU 25c: a tela lê o resumo da chave do motor'; end if;
   raise notice 'v72 OK — segredos fora do alcance do sistema';
 end $$;
+
+-- =====================================================================
+-- 26 a 31: o que a revisão independente do PR #257 apontou (03/12/2026)
+-- =====================================================================
+select null from set_config('request.jwt.claim.sub', '99999999-9999-9999-9999-999999999999', false);
+do $$
+declare ch text := 'chave-de-teste-do-motor-pessoal-v72-com-mais-de-40-caracteres'; r jsonb; d jsonb; f text;
+begin
+  -- 26. P0: as funções internas NÃO podem ficar abertas para anon (a chave publicável é pública). Elas são
+  -- security definer e leem a config e o cadastro de clientes por dentro: abertas, entregariam a lista de contatos
+  -- do Danilo e deixariam descobrir, telefone por telefone, quem é cliente da oficina.
+  foreach f in array array['public.whatsapp_pessoal_cfg()', 'public.whatsapp_pessoal_grupo(text, jsonb)',
+                           'public.whatsapp_pessoal_pode_ler(text, jsonb)', 'public.whatsapp_pessoal_decidir(text, timestamptz, jsonb)',
+                           'public.whatsapp_pessoal_excluido(text)', 'public.whatsapp_pessoal_no_expediente(jsonb)',
+                           'public.whatsapp_pessoal_no_silencio(jsonb)', 'public.whatsapp_pessoal_conferir(text)',
+                           'public.whatsapp_pessoal_clientes_chaves()', 'public.whatsapp_pessoal_clientes_hash()',
+                           'public.whatsapp_pessoal_limpar()', 'public.whatsapp_pessoal_vigiar()'] loop
+    if has_function_privilege('anon', f, 'execute') then raise exception 'FALHOU 26: anon executa %', f; end if;
+    if has_function_privilege('authenticated', f, 'execute') then raise exception 'FALHOU 26b: qualquer logado executa %', f; end if;
+  end loop;
+  -- o motor entra com a chave publicável: estas PRECISAM continuar abertas
+  foreach f in array array['public.whatsapp_pessoal_motor_pulso(text, text, jsonb, text, text, text, text)',
+                           'public.whatsapp_pessoal_motor_ler(text, text[])', 'public.whatsapp_pessoal_motor_gravar(text, jsonb)',
+                           'public.whatsapp_pessoal_motor_guardar(text, text, jsonb)', 'public.whatsapp_pessoal_motor_proxima(text, text)',
+                           'public.whatsapp_pessoal_motor_clientes(text)'] loop
+    if not has_function_privilege('anon', f, 'execute') then raise exception 'FALHOU 26c: o motor não chama %', f; end if;
+  end loop;
+  -- e o motor continua funcionando com as internas fechadas (security definer chama por dentro)
+  r := public.whatsapp_pessoal_motor_pulso(ch, 'motor-p1');
+  if not (r ->> 'vez')::boolean then raise exception 'FALHOU 26d: o motor parou de funcionar: %', r; end if;
+
+  -- 27. a trava do laço não pode depender de whatsapp_conexao.numero: desconectar a oficina limpa esse campo
+  if (select numero_oficina from public.whatsapp_pessoal_conexao where id = 1) <> '5527992470140' then
+    raise exception 'FALHOU 27: o sinal do motor não guardou o número da oficina';
+  end if;
+  update public.whatsapp_conexao set numero = '' where id = 1;   -- oficina desconectada
+  if not public.whatsapp_pessoal_excluido('5527992470140') then
+    raise exception 'FALHOU 27b: com a oficina desconectada o robô passou a ler o número dela (laço)';
+  end if;
+  update public.whatsapp_conexao set numero = '5527992470140' where id = 1;
+
+  -- 28. PARAR dito a ESTA linha vale (o whatsapp_optout é o da oficina; aqui ninguém grava nele)
+  insert into public.whatsapp_pessoal_mensagens (msg_id, telefone, chave_tel, de_mim, texto, em)
+  values ('P30', '5527966665555', public.whatsapp_chave_tel('27966665555'), false, 'PARAR', now());
+  d := public.whatsapp_pessoal_decidir('5527966665555', now());
+  if (d ->> 'responder')::boolean or d ->> 'motivo' <> 'o contato pediu PARAR' then raise exception 'FALHOU 28: %', d; end if;
+  delete from public.whatsapp_pessoal_mensagens where msg_id = 'P30';
+
+  -- 29. resposta que deu ERRO também segura a próxima: o texto pode ter saído e o resultado não ter sido gravado
+  delete from public.whatsapp_pessoal_fila;
+  insert into public.whatsapp_pessoal_fila (telefone, texto, situacao, origem, erro)
+  values ('5527977778888', 'resposta', 'erro', 'auto', 'o motor parou no meio do envio');
+  d := public.whatsapp_pessoal_decidir('5527977778888', now());
+  if (d ->> 'responder')::boolean then raise exception 'FALHOU 29: responderia de novo depois de um erro: %', d; end if;
+  delete from public.whatsapp_pessoal_fila;
+
+  -- 30. número estragado na configuração não derruba a gravação do lote (vale o padrão)
+  update public.config set dados = jsonb_set(dados, '{zapPessoal,por_dia}', '"muitas"'::jsonb) where id = 1;
+  if (public.whatsapp_pessoal_cfg() ->> 'por_dia')::int <> 40 then raise exception 'FALHOU 30: por_dia estragado não voltou ao padrão'; end if;
+  r := public.whatsapp_pessoal_motor_guardar(ch, 'motor-p1', jsonb_build_array(
+    jsonb_build_object('msg_id', 'P31', 'telefone', '5527933334444', 'texto', 'config estragada', 'em', now())));
+  if (r ->> 'guardadas')::int <> 1 then raise exception 'FALHOU 30b: o lote inteiro caiu por causa da configuração: %', r; end if;
+  update public.config set dados = jsonb_set(dados, '{zapPessoal,por_dia}', '9999'::jsonb) where id = 1;
+  if (public.whatsapp_pessoal_cfg() ->> 'por_dia')::int <> 40 then raise exception 'FALHOU 30c: por_dia fora da faixa passou'; end if;
+  update public.config set dados = jsonb_set(dados, '{zapPessoal,ligado}', '"sim"'::jsonb) where id = 1;
+  if (public.whatsapp_pessoal_cfg() ->> 'ligado')::boolean then raise exception 'FALHOU 30d: chave estragada ligou o robô'; end if;
+  update public.config set dados = jsonb_set(jsonb_set(dados, '{zapPessoal,ligado}', 'true'::jsonb), '{zapPessoal,por_dia}', '40'::jsonb) where id = 1;
+
+  -- 31. a contagem do dia anda numa instrução só (ler e depois gravar furava o teto e fazia o contador voltar)
+  update public.whatsapp_pessoal_conexao set respostas_dia = 7, respostas_data = (now() at time zone 'America/Sao_Paulo')::date where id = 1;
+  update public.whatsapp_pessoal_conexao
+     set respostas_dia = case when respostas_data = (now() at time zone 'America/Sao_Paulo')::date then respostas_dia + 1 else 1 end,
+         respostas_data = (now() at time zone 'America/Sao_Paulo')::date where id = 1;
+  if (select respostas_dia from public.whatsapp_pessoal_conexao where id = 1) <> 8 then raise exception 'FALHOU 31: a contagem do dia não andou'; end if;
+  update public.whatsapp_pessoal_conexao set respostas_data = (now() at time zone 'America/Sao_Paulo')::date - 1 where id = 1;
+  update public.whatsapp_pessoal_conexao
+     set respostas_dia = case when respostas_data = (now() at time zone 'America/Sao_Paulo')::date then respostas_dia + 1 else 1 end,
+         respostas_data = (now() at time zone 'America/Sao_Paulo')::date where id = 1;
+  if (select respostas_dia from public.whatsapp_pessoal_conexao where id = 1) <> 1 then raise exception 'FALHOU 31b: virou o dia e a contagem não zerou'; end if;
+
+  raise notice 'v72 OK — correções da revisão (26 a 31)';
+end $$;

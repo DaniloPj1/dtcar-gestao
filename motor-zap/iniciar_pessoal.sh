@@ -19,6 +19,10 @@ while true; do
     echo "$(date '+%d/%m %H:%M') esperando a biblioteca do WhatsApp ser instalada…"
     sleep 30; continue
   fi
+  if [ ! -f "$DIR/pessoal.js" ]; then
+    echo "$(date '+%d/%m %H:%M') o código do robô da linha pessoal ainda não chegou neste tablet (falta a versão aprovada motor-vX.Y nova); esperando…"
+    sleep 300; continue
+  fi
   ( cd "$DIR" && exec node pessoal.js ) & FILHO=$!
   echo "$FILHO" > "$HOME/.dtcar-pessoal-node.pid"
   wait "$FILHO"; CODIGO=$?

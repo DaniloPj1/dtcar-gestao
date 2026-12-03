@@ -265,12 +265,22 @@ Tudo o que aparece na tela, nos textos e nos comentários do código fica em **p
   **Resposta automática:** só fora do expediente (chave `so_fora_horario`), nunca no silêncio 22h–7h, uma por contato a cada
   `espera_resposta_h` (12 h), não responde se o próprio Danilo já respondeu pelo celular dele, não responde mensagem com mais
   de 30 min (motor parado, histórico do celular) e tem teto por dia. Intervalo de 15 a 40 s antes de sair.
+  **Duas travas que a revisão independente do PR #257 pegou, e que não podem voltar:** (1) as funções internas
+  (`_cfg`, `_grupo`, `_pode_ler`, `_decidir`, `_excluido`, `_conferir`…) são `security definer` e leem a `config` e o
+  cadastro de clientes por dentro — **sem `revoke … from public, anon, authenticated` elas ficam abertas pelo padrão do
+  Postgres**, e com a chave publicável (que é pública) qualquer um lia a lista de contatos do Danilo e descobria,
+  telefone por telefone, quem é cliente da oficina. Só as `whatsapp_pessoal_motor_*` ficam abertas para `anon`.
+  (2) O conector: `whatsapp_pessoal_sessao` entrou em `BLOQUEADAS` e o `qr_svg`/`motor_hash` da linha pessoal em
+  `ESCONDIDAS` (`agente/ferramentas.ts`) — quem lê esse QR entra como aparelho conectado no WhatsApp PESSOAL dele.
+  Tabela nova desta linha precisa entrar nessas duas listas.
   **Motor:** `motor-zap/pessoal.js` (VERSAO 1.0), processo separado no MESMO tablet, com `iniciar_pessoal.sh`,
   `configurar_pessoal.sh`, `instalar_pessoal.sh` e `parar_pessoal.sh`. Quem busca a versão nova do código e instala a
   biblioteca continua sendo o `iniciar.sh` da oficina (os dois usam a mesma pasta do repositório; dois `git checkout` ao mesmo
   tempo se atrapalhariam). **O pareamento é no tablet**, não na função zap: o motor desenha o QR Code em SVG com o
-  `js/qr.js` do próprio sistema (o mesmo do Pix do boleto) e manda no sinal; a tela mostra. Mudou `motor-zap/`? Marque a
-  etiqueta `motor-vX.Y` como sempre.
+  `js/qr.js` do próprio sistema (o mesmo do Pix do boleto) e manda no sinal; a tela mostra. **A etiqueta é a MESMA dos dois
+  motores** (`iniciar.sh` pega a `motor-v*` mais nova): o `VERSAO = "1.0"` do `pessoal.js` é só o número que aparece na
+  tela, e o código dele só chega ao tablet quando sai uma etiqueta `motor-vX.Y` nova — a primeira com este PR é a
+  **`motor-v3.11`**. Antes dela, `instalar_pessoal.sh` guarda a chave e avisa que o código ainda não chegou.
   **Tela:** Sistema › WhatsApp › **Meu número** (`#/meu-numero`, `js/telas/whatsapppessoal.js`, só administrador; 4ª aba de
   `AbasMensagens`). O quadro das mensagens começa FECHADO e, fechado, nada é buscado do servidor — conversa do número pessoal
   dele não fica à vista de quem passa na recepção.

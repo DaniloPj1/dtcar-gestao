@@ -48,6 +48,7 @@ create table if not exists public.whatsapp_pessoal_conexao (
   motor_info jsonb,                            -- versão, aparelho, contadores
   dono_id text,                                -- processo que está com a linha
   dono_ate timestamptz,
+  numero_oficina text not null default '',     -- cópia do número da oficina (trava do laço; ver whatsapp_pessoal_excluido)
   respostas_dia int not null default 0,        -- respostas automáticas que já saíram hoje
   respostas_data date,
   vigiado_em timestamptz,
@@ -56,6 +57,7 @@ create table if not exists public.whatsapp_pessoal_conexao (
 );
 insert into public.whatsapp_pessoal_conexao (id) values (1) on conflict (id) do nothing;
 comment on table public.whatsapp_pessoal_conexao is 'Situação da linha pessoal do WhatsApp (v72). Uma linha; só o administrador lê, sem o resumo da chave do motor.';
+alter table public.whatsapp_pessoal_conexao add column if not exists numero_oficina text not null default '';
 alter table public.whatsapp_pessoal_conexao enable row level security;
 drop policy if exists whatsapp_pessoal_conexao_ler on public.whatsapp_pessoal_conexao;
 create policy whatsapp_pessoal_conexao_ler on public.whatsapp_pessoal_conexao for select to authenticated using (public.e_admin());
@@ -149,17 +151,48 @@ end $$;
 -- REGRAS DO FILTRO (a cópia que vale; js/zappessoal.js tem a mesma lógica para a tela e para o motor)
 -- =====================================================================
 
+-- Número fora da faixa, escrito errado ou de outro tipo volta ao padrão. A tela já limita, mas o banco NÃO pode
+-- depender disso: um "por_dia": "muitas" gravado por engano derrubaria a gravação do lote inteiro de mensagens.
+create or replace function public.whatsapp_pessoal_num(p jsonb, p_padrao int, p_min int, p_max int) returns int
+language plpgsql immutable as $$
+declare n int;
+begin
+  if p is null or jsonb_typeof(p) not in ('number', 'string') then return p_padrao; end if;
+  begin n := floor((p #>> '{}')::numeric)::int; exception when others then return p_padrao; end;
+  if n is null or n < p_min or n > p_max then return p_padrao; end if;
+  return n;
+end $$;
+
+-- Chave de liga/desliga: qualquer coisa que não seja true/false vale o padrão.
+create or replace function public.whatsapp_pessoal_bool(p jsonb, p_padrao boolean) returns boolean
+language sql immutable as $$
+  select case when p is null or jsonb_typeof(p) <> 'boolean' then p_padrao else (p #>> '{}')::boolean end
+$$;
+
 -- Configuração com os padrões onde o Danilo não escolheu nada (cfg.zapPessoal, tabela config).
 create or replace function public.whatsapp_pessoal_cfg() returns jsonb
-language sql stable security definer set search_path = public as $$
-  select jsonb_build_object(
-           'ligado', false, 'responder', false, 'so_fora_horario', true, 'avisar', true, 'transcrever', true,
-           'sem_resposta_h', 2, 'espera_resposta_h', 12, 'por_dia', 40, 'idade_max_min', 30,
-           'horario', jsonb_build_object('dias', '[1,2,3,4,5,6]'::jsonb, 'inicio', '08:00', 'fim', '18:00', 'sabado_fim', '12:00'),
-           'silencio', jsonb_build_object('de', '22:00', 'ate', '07:00'),
-           'grupos', '[]'::jsonb)
-         || coalesce((select dados -> 'zapPessoal' from public.config where id = 1), '{}'::jsonb)
-$$;
+language plpgsql stable security definer set search_path = public as $$
+declare c jsonb;
+begin
+  c := jsonb_build_object(
+         'ligado', false, 'responder', false, 'so_fora_horario', true, 'avisar', true, 'transcrever', true,
+         'sem_resposta_h', 2, 'espera_resposta_h', 12, 'por_dia', 40, 'idade_max_min', 30,
+         'horario', jsonb_build_object('dias', '[1,2,3,4,5,6]'::jsonb, 'inicio', '08:00', 'fim', '18:00', 'sabado_fim', '12:00'),
+         'silencio', jsonb_build_object('de', '22:00', 'ate', '07:00'),
+         'grupos', '[]'::jsonb)
+       || coalesce((select dados -> 'zapPessoal' from public.config where id = 1), '{}'::jsonb);
+  return c || jsonb_build_object(
+    'ligado', public.whatsapp_pessoal_bool(c -> 'ligado', false),
+    'responder', public.whatsapp_pessoal_bool(c -> 'responder', false),
+    'so_fora_horario', public.whatsapp_pessoal_bool(c -> 'so_fora_horario', true),
+    'avisar', public.whatsapp_pessoal_bool(c -> 'avisar', true),
+    'transcrever', public.whatsapp_pessoal_bool(c -> 'transcrever', true),
+    'sem_resposta_h', public.whatsapp_pessoal_num(c -> 'sem_resposta_h', 2, 1, 48),
+    'espera_resposta_h', public.whatsapp_pessoal_num(c -> 'espera_resposta_h', 12, 1, 72),
+    'por_dia', public.whatsapp_pessoal_num(c -> 'por_dia', 40, 1, 200),
+    'idade_max_min', public.whatsapp_pessoal_num(c -> 'idade_max_min', 30, 5, 240),
+    'grupos', case when jsonb_typeof(c -> 'grupos') = 'array' then c -> 'grupos' else '[]'::jsonb end);
+end $$;
 
 -- "08:00" -> minutos do dia
 create or replace function public.whatsapp_pessoal_min(p text, p_padrao int) returns int
@@ -198,11 +231,14 @@ begin
 end $$;
 
 -- Números que o robô NUNCA lê nem responde: o da oficina (os avisos do próprio sistema) e o dele mesmo.
+-- O número da OFICINA é guardado em whatsapp_pessoal_conexao.numero_oficina a cada sinal do motor: desconectar a linha
+-- da oficina limpa whatsapp_conexao.numero, e sem essa cópia a trava do laço cairia justamente aí.
 create or replace function public.whatsapp_pessoal_excluido(p_tel text) returns boolean
 language sql stable security definer set search_path = public as $$
   select public.whatsapp_chave_tel(p_tel) in (
            coalesce((select public.whatsapp_chave_tel(numero) from public.whatsapp_conexao where id = 1 and numero <> ''), '-'),
            coalesce((select public.whatsapp_chave_tel(alerta_telefone) from public.whatsapp_conexao where id = 1 and coalesce(alerta_telefone, '') <> ''), '-'),
+           coalesce((select public.whatsapp_chave_tel(numero_oficina) from public.whatsapp_pessoal_conexao where id = 1 and numero_oficina <> ''), '-'),
            coalesce((select public.whatsapp_chave_tel(numero) from public.whatsapp_pessoal_conexao where id = 1 and numero <> ''), '-'))
 $$;
 comment on function public.whatsapp_pessoal_excluido(text) is 'Número do sistema (oficina, número dos avisos e a própria linha pessoal): nunca lido nem respondido — evitaria laço de robô com robô.';
@@ -247,7 +283,10 @@ begin
   if not coalesce((c ->> 'ligado')::boolean, false) then return jsonb_build_object('responder', false, 'motivo', 'robô desligado'); end if;
   if not coalesce((c ->> 'responder')::boolean, false) then return jsonb_build_object('responder', false, 'motivo', 'resposta automática desligada'); end if;
   if public.whatsapp_pessoal_excluido(p_tel) then return jsonb_build_object('responder', false, 'motivo', 'número do sistema'); end if;
-  if exists (select 1 from public.whatsapp_optout o where o.telefone = public.whatsapp_chave_tel(p_tel)) then
+  if exists (select 1 from public.whatsapp_optout o where o.telefone = public.whatsapp_chave_tel(p_tel))
+     or exists (select 1 from public.whatsapp_pessoal_mensagens m
+                 where m.chave_tel = public.whatsapp_chave_tel(p_tel) and not m.de_mim
+                   and m.texto ~* '^[[:space:]]*(parar|pare|sair|stop|cancelar)[[:punct:][:space:]]*$') then
     return jsonb_build_object('responder', false, 'motivo', 'o contato pediu PARAR');
   end if;
   g := public.whatsapp_pessoal_grupo(p_tel, c);
@@ -269,7 +308,7 @@ begin
   -- já respondeu esse contato há pouco? (resposta automática que saiu)
   select max(f.criado_em) into v_ultima from public.whatsapp_pessoal_fila f
    where public.whatsapp_chave_tel(f.telefone) = public.whatsapp_chave_tel(p_tel)
-     and f.origem = 'auto' and f.situacao in ('pendente', 'enviando', 'enviada');
+     and f.origem = 'auto' and f.situacao in ('pendente', 'enviando', 'enviada', 'erro');
   if v_ultima is not null and v_ultima > now() - make_interval(hours => v_espera) then
     return jsonb_build_object('responder', false, 'motivo', 'já respondeu a esse contato há pouco');
   end if;
@@ -390,6 +429,7 @@ begin
   -- a linha pessoal tem um dono só (o motor do tablet): a vez vale 90 s e quem está com ela renova
   update public.whatsapp_pessoal_conexao
      set dono_id = p_id, dono_ate = now() + interval '90 seconds', motor_visto = now(),
+         numero_oficina = coalesce(nullif((select numero from public.whatsapp_conexao where id = 1), ''), numero_oficina),
          motor_info = coalesce(p_info, '{}'::jsonb),
          situacao = coalesce(nullif(p_situacao, ''), situacao),
          numero = case when p_numero is null then numero else regexp_replace(p_numero, '\D', '', 'g') end,
@@ -462,7 +502,7 @@ create or replace function public.whatsapp_pessoal_motor_guardar(p_chave text, p
 language plpgsql security definer set search_path = public as $$
 declare c jsonb; m jsonb; v_tel text; v_k text; v_em timestamptz; v_g jsonb; v_dec jsonb;
         v_guardadas int := 0; v_fora int := 0; v_resp int := 0; v_id bigint; v_fila bigint;
-        v_avisos text[] := '{}'; v_hoje int; v_data date; v_espera int;
+        v_avisos text[] := '{}';
 begin
   perform public.whatsapp_pessoal_conferir(p_chave);
   c := public.whatsapp_pessoal_cfg();
@@ -497,17 +537,17 @@ begin
               m ->> 'msg_id', 'auto', now() + make_interval(secs => 15 + floor(random() * 25)::int))
       returning id into v_fila;
       update public.whatsapp_pessoal_mensagens set resposta_fila_id = v_fila where id = v_id;
-      select case when respostas_data = (now() at time zone 'America/Sao_Paulo')::date then respostas_dia else 0 end,
-             (now() at time zone 'America/Sao_Paulo')::date into v_hoje, v_data
-        from public.whatsapp_pessoal_conexao where id = 1;
+      -- numa instrução só: ler e depois gravar deixava duas gravações ao mesmo tempo furarem o teto do dia
       update public.whatsapp_pessoal_conexao
-         set respostas_dia = coalesce(v_hoje, 0) + 1, respostas_data = v_data, atualizado_em = now() where id = 1;
+         set respostas_dia = case when respostas_data = (now() at time zone 'America/Sao_Paulo')::date
+                                  then respostas_dia + 1 else 1 end,
+             respostas_data = (now() at time zone 'America/Sao_Paulo')::date, atualizado_em = now()
+       where id = 1;
       v_resp := v_resp + 1;
     end if;
     -- aviso ao Danilo (sai pela fila da oficina, que já conhece o número dele e o silêncio da madrugada).
-    -- Um aviso por contato a cada espera_resposta_h: mensagem seguida do mesmo contato não vira aviso novo.
+    -- Um aviso por contato a cada 45 minutos: mensagem seguida do mesmo contato não vira aviso novo.
     if coalesce((c ->> 'avisar')::boolean, true) then
-      v_espera := coalesce((c ->> 'espera_resposta_h')::int, 12);
       if not exists (select 1 from public.whatsapp_pessoal_mensagens a
                       where a.chave_tel = v_k and a.id <> v_id and a.avisado_em is not null
                         and a.avisado_em > now() - interval '45 minutes') then
@@ -580,7 +620,8 @@ begin
     'no_expediente', public.whatsapp_pessoal_no_expediente(c),
     'no_silencio', public.whatsapp_pessoal_no_silencio(c),
     'guardadas', (select count(*) from public.whatsapp_pessoal_mensagens),
-    'hoje', (select count(*) from public.whatsapp_pessoal_mensagens where em > (now() at time zone 'America/Sao_Paulo')::date),
+    'hoje', (select count(*) from public.whatsapp_pessoal_mensagens
+              where em >= ((now() at time zone 'America/Sao_Paulo')::date::timestamp at time zone 'America/Sao_Paulo')),
     'fila', (select coalesce(jsonb_agg(jsonb_build_object('id', f.id, 'telefone', f.telefone, 'situacao', f.situacao,
                                                           'texto', left(f.texto, 120), 'erro', f.erro, 'em', f.criado_em)
                                        order by f.id desc), '[]'::jsonb)
@@ -674,6 +715,16 @@ begin
 end $$;
 
 -- Quem pode chamar o quê
+-- As funções INTERNAS ficam fechadas: são security definer e leem a tabela config e o cadastro de clientes por dentro,
+-- então deixá-las no padrão do Postgres (aberto a todos) entregaria a lista de contatos do Danilo e permitiria
+-- descobrir, telefone por telefone, quem é cliente da oficina — com a chave publicável, que é pública.
+revoke all on function public.whatsapp_pessoal_cfg(), public.whatsapp_pessoal_num(jsonb, int, int, int),
+  public.whatsapp_pessoal_bool(jsonb, boolean), public.whatsapp_pessoal_min(text, int),
+  public.whatsapp_pessoal_no_expediente(jsonb), public.whatsapp_pessoal_no_silencio(jsonb),
+  public.whatsapp_pessoal_excluido(text), public.whatsapp_pessoal_grupo(text, jsonb),
+  public.whatsapp_pessoal_pode_ler(text, jsonb), public.whatsapp_pessoal_decidir(text, timestamptz, jsonb),
+  public.whatsapp_pessoal_conferir(text)
+  from public, anon, authenticated;
 revoke all on function public.whatsapp_pessoal_nova_chave(), public.whatsapp_pessoal_revogar(),
   public.whatsapp_pessoal_pedir(text), public.whatsapp_pessoal_resumo(), public.whatsapp_pessoal_mensagens_de(text, int)
   from public, anon;
@@ -686,7 +737,7 @@ grant execute on function public.whatsapp_pessoal_motor_pulso(text, text, jsonb,
   public.whatsapp_pessoal_motor_guardar(text, text, jsonb), public.whatsapp_pessoal_motor_proxima(text, text),
   public.whatsapp_pessoal_motor_resultado(text, text, bigint, boolean, text, text),
   public.whatsapp_pessoal_motor_clientes(text) to anon, authenticated;
-revoke all on function public.whatsapp_pessoal_clientes_chaves(), public.whatsapp_pessoal_clientes_hash() from public, anon;
+revoke all on function public.whatsapp_pessoal_clientes_chaves(), public.whatsapp_pessoal_clientes_hash() from public, anon, authenticated;
 revoke all on function public.whatsapp_pessoal_limpar(), public.whatsapp_pessoal_vigiar() from public, anon, authenticated;
 
 -- ---------------------------------------------------------------------

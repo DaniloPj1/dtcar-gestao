@@ -22,6 +22,7 @@ try:
       d.recibos = []; })()""")
     U = "http://localhost:8767/"
     pg.goto(U + "#/boletos"); pg.wait_for_timeout(2000)
+    pg.click(".abas button:has-text('Emitir')"); pg.wait_for_timeout(500)  # a tela abre no Painel (05/12/2026)
     corpo = pg.inner_text("body")
     chk("modo API no subtítulo", "API do Sicredi (ambiente de teste)" in corpo)
     chk("aviso de Sandbox", "ambiente de teste do Sicredi (Sandbox)" in corpo)

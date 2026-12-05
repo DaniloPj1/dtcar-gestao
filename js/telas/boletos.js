@@ -14,6 +14,9 @@ import { codigoBarras, linhaDigitavel, linhaFmt, nossoNumero, nossoNumeroFmt, co
 import { pdfBoletos, nomePdf, codigoBeneficiario, ESPECIES } from "../boletopdf.js";
 import { referenteOS } from "./recibos.js";
 import { baixarParcela } from "./receber.js";
+import { PainelBoletos } from "./boletospainel.js";
+import { ehReserva, montarPainel } from "../boletospainel.js";
+export { ehReserva };
 
 /** Carteira de cobrança: o que foi conferido no internet banking (03/11/2026) + o que o Danilo ajustar */
 /** Só entram para emissão as parcelas criadas a partir desta data: as anteriores já têm boleto emitido fora (PicPay), decisão do Danilo em 04/11/2026 */
@@ -43,8 +46,7 @@ export function situacaoDaApi(s) {
 const SIT = { gerado: ["Aguardando o banco", "info"], registrado: ["Registrado", "ok"], rejeitado: ["Rejeitado", "bad"], pago: ["Pago", "ok"],
   baixa_pedida: ["Baixa pedida", "warn"], baixado: ["Baixado", "muted"], enviado: ["Aguardando o banco", "info"] };
 const ATIVOS = ["gerado", "enviado", "registrado", "baixa_pedida"];
-/** Reserva do Claude (v41): a parcela foi separada para emitir pela API e a resposta do Sicredi não chegou. Não é boleto para pagar. */
-export const ehReserva = b => b.situacao === "gerado" && !b.linha_digitavel && /^000/.test(String(b.nosso_numero || ""));
+// ehReserva (reserva do Claude, v41) mora em js/boletospainel.js, junto das regras do painel
 const pagadorDe = (c, o) => { c = c || {}; const oc = (o && o.cliente) || {};
   return { nome: c.nome || oc.nome || "", doc: soDig(c.doc || oc.doc), endereco: [c.rua, c.complemento].filter(Boolean).join(" ") || c.endereco || "",
     bairro: c.bairro || "", cep: soDig(c.cep), cidade: c.cidade || "", uf: (c.uf || "").toUpperCase() }; };
@@ -58,7 +60,7 @@ export const msgBoleto = (b, cfg) => `Olá, ${(b.pagador_nome || "").split(" ")[
 const LS_VENC_BOL = "dtcar-boletos-venc";
 export function Boletos() {
   const { dados, cfg, perfil, avisar, confirmar, recarregar, ir } = useApp();
-  const [aba, setAba] = useState("emitir"), [boletos, setBoletos] = useState(null), [arquivos, setArquivos] = useState([]), [erro, setErro] = useState("");
+  const [aba, setAba] = useState("painel"), [boletos, setBoletos] = useState(null), [arquivos, setArquivos] = useState([]), [erro, setErro] = useState("");
   const [nfs, setNfs] = useState({});
   const [marcadas, setMarcadas] = useState({}), [ocupado, setOcupado] = useState(""), [resultado, setResultado] = useState(null), [ajustes, setAjustes] = useState(false), [q, setQ] = useState("");
   // filtro por data de vencimento dos boletos, guardado no aparelho (pedido do Danilo em 25/11/2026)
@@ -251,9 +253,13 @@ export function Boletos() {
   const tel = b => { const c = dados.clientes.find(x => x.id === b.cliente_id); return (c && c.telefone) || ""; };
 
   const lista = (boletos || []).filter(b => noVencimento(b.vencimento, venc))
-    .filter(b => !q || norm(b.pagador_nome).includes(norm(q)) || String(b.os_numero).includes(q) || b.nosso_numero.includes(soDig(q)));
+    .filter(b => !q || norm(b.pagador_nome).includes(norm(q)) || String(b.os_numero).includes(q) || (soDig(q) && b.nosso_numero.includes(soDig(q))));
   const grupos = { abertos: lista.filter(b => ATIVOS.includes(b.situacao)), pagos: lista.filter(b => b.situacao === "pago"), outros: lista.filter(b => ["rejeitado", "baixado"].includes(b.situacao)) };
   const soma = l => l.reduce((s, b) => s + Number(b.valor), 0);
+  const hoje = hojeISO(), painel = montarPainel(boletos || [], lista, hoje, { todosPagos: !!venc.venc });
+  const acoesPainel = { ordem: b => dados.ordens.find(o => o.id === b.ordem_id), pdf: b => pdfBoletos([b], cob, empresa(cfg)).save(nomePdf(b)),
+    copiar: b => { navigator.clipboard && navigator.clipboard.writeText(b.qr_url ? emvDoBoleto(b, cfg) : b.linha_digitavel); avisar(b.qr_url ? "Pix copia e cola copiado." : "Linha digitável copiada."); },
+    zap: b => linkWhats(tel(b), msgBoleto(b, cfg)), os: b => ir("/os/" + b.ordem_id), recibos: () => ir("/recibos"), baixa: pedirBaixa };
   const liberarReserva = async b => {
     if (!await confirmar({ titulo: "Liberar a reserva", texto: "Só libere depois de conferir no Portal PJ do Sicredi que este boleto NÃO foi registrado (" + b.pagador_nome + ", " + reais(b.valor) + ", vencimento " + fmtData(b.vencimento) + "). A parcela volta a poder receber boleto.", botao: "Liberar", perigo: true })) return;
     try { await api.boletos.atualizar(b.id, { situacao: "rejeitado", ocorrencia: "Reserva do Claude liberada por " + perfil.nome + " em " + fmtDataHora(new Date().toISOString()) + ": não estava no banco." }); avisar("Reserva liberada."); await ler(); }
@@ -282,16 +288,20 @@ export function Boletos() {
     ${cfg.espelhoLegado !== false ? html`<div class="aviso">Período de transição: só gere boletos reais depois da virada. Até lá, use ${porApi ? html`o <b>Testar ligação</b> (Dados da carteira)` : html`o <b>arquivo de teste</b>`} para os testes.</div>` : null}
     ${porApi && cob.ambiente !== "producao" ? html`<div class="aviso">A API está no <b>ambiente de teste do Sicredi (Sandbox)</b>: dá para testar a ligação, mas nenhum boleto de verdade é registrado. Troque para Produção em Dados da carteira quando o Sicredi liberar.</div>` : null}
     ${faltaCarteira.length ? html`<div class="aviso">Falta completar a carteira: ${faltaCarteira.join(" ")} <button type="button" class="btn-link" onClick=${() => setAjustes(true)}>Completar</button></div>` : null}
-    <div class="kpis fin-kpis">
+    ${aba === "painel" ? null : html`<div class="kpis fin-kpis">
       <div class="kpi"><span>Para emitir</span><b class="kpi-din">${reais(candidatas.reduce((s, p) => s + Number(p.valor), 0))}</b><small>${candidatas.length} parcela(s) "Boleto"</small></div>
       <div class="kpi"><span>Aguardando o banco</span><b class="kpi-din">${reais(soma(grupos.abertos.filter(b => b.situacao !== "registrado")))}</b><small>${grupos.abertos.filter(b => b.situacao !== "registrado").length} boleto(s)</small></div>
       <div class="kpi"><span>Registrados em aberto</span><b class="kpi-din">${reais(soma(grupos.abertos.filter(b => b.situacao === "registrado")))}</b><small>${grupos.abertos.filter(b => b.situacao === "registrado").length} boleto(s)</small></div>
       <div class=${"kpi" + (grupos.outros.filter(b => b.situacao === "rejeitado").length ? " kpi-alerta" : "")}><span>Rejeitados</span><b class="kpi-din">${grupos.outros.filter(b => b.situacao === "rejeitado").length}</b><small>corrija e emita de novo</small></div>
-    </div>
+    </div>`}
     ${erro ? html`<div class="erros">${erro}</div>` : null}
     <section class="card">
-      <${Abas} abas=${[["emitir", "Emitir (" + candidatas.length + ")"], ["abertos", "Em aberto (" + grupos.abertos.length + ")"], ["pagos", "Pagos"], ["outros", "Rejeitados e baixados"], ["arquivos", "Retorno e arquivos"]]} ativa=${aba} onTroca=${setAba} />
-      ${aba === "emitir" ? html`<div>
+      <${Abas} abas=${[["painel", "Painel"], ["emitir", "Emitir (" + candidatas.length + ")"], ["abertos", "Em aberto (" + grupos.abertos.length + ")"], ["pagos", "Pagos"], ["outros", "Rejeitados e baixados"], ["arquivos", "Retorno e arquivos"]]} ativa=${aba} onTroca=${setAba} />
+      ${aba === "painel" ? html`<div>
+        <div class="fin-sel" style=${{ margin: "12px 0" }}><label class="filtro fin-busca"><span>Buscar</span><input class="inp" type="search" placeholder="Cliente, O.S. ou nosso número" value=${q} onInput=${e => setQ(e.target.value)} /></label>
+          <${FiltroVencimento} id="bol-venc" valor=${venc} onMuda=${mudaVenc} /></div>
+        ${!boletos ? html`<div class="esqueleto"></div>` : html`<${PainelBoletos} painel=${painel} hoje=${hoje} tel=${tel} acoes=${acoesPainel} ocupado=${ocupado} vazioMsg="Nenhum boleto aqui." />`}
+      </div>` : aba === "emitir" ? html`<div>
         <p class="sub" style=${{ margin: "12px 0" }}>Parcelas em aberto combinadas como <b>Boleto</b> em Contas a receber. O cliente precisa ter CPF/CNPJ e endereço completo com CEP.</p>
         ${antigas.length ? html`<p class="sub" style=${{ margin: "0 0 12px" }}>${antigas.length} parcela(s) de antes de ${fmtData(cob.desde)} (${reais(antigas.reduce((s, p) => s + Number(p.valor || 0), 0))}) não aparecem aqui: o boleto delas já foi emitido fora (PicPay). Elas continuam em Contas a receber.</p>` : null}
         ${linhasEmitir.length ? html`<div class="lista">${linhasEmitir.map(l => html`<label class=${"linha conta-linha" + (l.problemas.length ? " s-vencida" : "")} key=${l.p.id}>

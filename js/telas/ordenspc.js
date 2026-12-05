@@ -180,8 +180,12 @@ export function OrdensPC({ c }) {
   const visao = temEscolha ? visaoSalva : "cards";
   const gestor = pode(perfil, "orcar");
   // tela cheia (1800 px ou mais): 4 colunas; abaixo disso, 3 (pedido do Danilo em 05/12/2026)
-  const [larga4, setLarga4] = useState(() => matchMedia("(min-width: 1800px)").matches);
-  useEffect(() => { const m = matchMedia("(min-width: 1800px)"), f = () => setLarga4(m.matches); m.addEventListener("change", f); return () => m.removeEventListener("change", f); }, []);
+  // 4 colunas só em tela cheia (1800 px+) E com a proporção da aba em "Largo"/padrão; em Compacto ou Médio ficam 3 (05/12/2026)
+  const calc4 = () => matchMedia("(min-width: 1800px)").matches && !["compacto", "medio"].includes(document.documentElement.dataset.tela || "");
+  const [larga4, setLarga4] = useState(calc4);
+  useEffect(() => { const m = matchMedia("(min-width: 1800px)"), f = () => setLarga4(calc4()); m.addEventListener("change", f);
+    const ob = new MutationObserver(f); ob.observe(document.documentElement, { attributes: true, attributeFilter: ["data-tela"] }); f();
+    return () => { m.removeEventListener("change", f); ob.disconnect(); }; }, []);
   const [orcAba, setOrcAba] = useState(false), [orcs, setOrcs] = useState(null), [orcErro, setOrcErro] = useState(false);
   const [fs, setFs] = useState(""), [fe, setFe] = useState(""), [fo, setFo] = useState("rec");
   const [jan, setJan] = useState(null);

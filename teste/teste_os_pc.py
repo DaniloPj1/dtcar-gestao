@@ -23,7 +23,7 @@ try:
       topo = pg.evaluate("[...document.querySelectorAll('.oc-col')].map(c => Math.round(c.querySelector('.oc-c').getBoundingClientRect().top))")
       chk(t + "primeiros cartões das colunas alinhados " + str(topo), len(set(topo)) == 1, topo)
       ncol = pg.evaluate("document.querySelectorAll('.oc-cols > .oc-col').length")
-      chk(t + "colunas: 4 em tela cheia (1500+), 3 abaixo (%d)" % ncol, ncol == (4 if w >= 1500 else 3), ncol)
+      chk(t + "colunas: 4 em tela cheia (1800+), 3 abaixo (%d)" % ncol, ncol == (4 if w >= 1800 else 3), ncol)
       chk(t + "nada cortado na página", pg.evaluate("document.documentElement.scrollWidth <= innerWidth + 1"))
       chk(t + "nome de cada etapa escrito", all(x in pg.inner_text(".oc-cols") for x in ["O.S. EM ORÇAMENTO", "APROVADO · EM EXECUÇÃO", "AGUARDANDO PAGAMENTO"]) or all(x in pg.inner_text(".oc-cols").upper() for x in ["O.S. EM ORÇAMENTO", "EM EXECUÇÃO", "AGUARDANDO PAGAMENTO"]))
       if w != 1366: ctx.close(); continue

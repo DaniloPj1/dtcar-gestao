@@ -110,8 +110,8 @@ function TabelaItens({ itens, soma, ver, acoesTabela, abrir, rotulo }) {
 
 /* ---------------- janela flutuante com a prévia ---------------- */
 function Janela({ it, c, onFechar }) {
-  const { ir, perfil, dados, avisar, recarregar } = useApp(), ver = c.ver;
-  const [o, setO] = useState(null), [itens, setItens] = useState(null), [okMec, setOkMec] = useState(""), [tecnicos, setTecnicos] = useState(null), [salvandoMec, setSalvandoMec] = useState(false);
+  const { ir, perfil, dados, cfg, avisar, recarregar } = useApp(), ver = c.ver;
+  const [o, setO] = useState(null), [itens, setItens] = useState(null), [okMec, setOkMec] = useState(""), [tecnicos, setTecnicos] = useState(null), [salvandoMec, setSalvandoMec] = useState(false), [kMec, setKMec] = useState(0);
   const fechar = useRef(onFechar); fechar.current = onFechar;
   useEffect(() => { const k = e => e.key === "Escape" && !document.querySelector(".fundo-modal, .mol-lista") && fechar.current(); document.addEventListener("keydown", k); document.body.classList.add("sem-rolagem");
     return () => { document.removeEventListener("keydown", k); document.body.classList.remove("sem-rolagem"); }; }, []);
@@ -139,7 +139,7 @@ function Janela({ it, c, onFechar }) {
     setSalvandoMec(true); setOkMec("");
     try { await api.atualizarOrdem(base.id, patch); api.evento(base.id, "mecanico", "Técnico responsável: " + (t ? t.nome : "nenhum") + ".", perfil.nome).catch(() => {});
       setO(y => ({ ...(y || {}), ...patch })); await recarregar(["ordens"]); setOkMec("✓ Salvo na O.S."); }
-    catch (e) { avisar(e.message || "Não consegui salvar o mecânico.", true); } finally { setSalvandoMec(false); } };
+    catch (e) { setKMec(k => k + 1); avisar(e.message || "Não consegui salvar o mecânico.", true); } finally { setSalvandoMec(false); } };
   const wa = cli.telefone ? () => window.open(linkWhats(cli.telefone, "Olá, " + String(cli.nome || "").split(" ")[0] + "! "), "_blank", "noopener") : null;
   const grade = orc
     ? [["Criado", base.criado_em ? fmtData(base.criado_em) : "—"], ["Validade", it.s === "vencido" ? "vencida" : base.validade ? fmtData(base.validade) : "—"], ["Elaborado por", base.consultor_nome || "—"], ["Tabela de preço", base.tabela_preco === "vista" ? "À vista" : base.tabela_preco || "Padrão"]]
@@ -159,13 +159,13 @@ function Janela({ it, c, onFechar }) {
       </div>
       <footer class="oc-jrod">
         ${!orc ? html`<label class="oc-jmec"><span>Mecânico</span>${podeMec
-          ? html`<select class="inp" disabled=${salvandoMec} value=${valorTec} onChange=${e => salvarMec(e.target.value)} aria-label="Mecânico responsável">
+          ? html`<select key=${kMec} class="inp" disabled=${salvandoMec} value=${valorTec} onChange=${e => salvarMec(e.target.value)} aria-label="Mecânico responsável">
               <option value="">Sem mecânico</option>${tecFora ? html`<option value=${tecFora.v}>${tecFora.nome}</option>` : null}${listaTec.map(m => html`<option key=${m.v} value=${m.v}>${m.nome}</option>`)}</select>`
           : html`<b>${base.mecanico_nome || "Sem mecânico"}</b>`}<span class="oc-okmec" role="status">${okMec}</span></label>` : null}
         <button type="button" class="btn btn-pri" onClick=${() => ir(orc ? "/orcamento/" + it.id : "/os/" + it.id)}>${orc ? "Abrir orçamento completo" : "Abrir O.S. completa"}</button>
         ${c.acoesDe(cur.raw)}
         <span class="oc-esp"></span>
-        ${!orc ? html`<button type="button" class="btn" onClick=${() => ir("/imprimir/os/" + it.id)}>Imprimir</button>` : null}
+        ${!orc ? html`<button type="button" class="btn" onClick=${() => ir(`/imprimir/os/${it.id}?vias=${cfg.impressaoVias || 1}&valores=${ver ? 1 : 0}&formato=a4`)}>Imprimir</button>` : null}
         ${wa ? html`<button type="button" class="btn" onClick=${wa}>WhatsApp</button>` : null}
         ${!orc && c.podeCancelar(cur.raw) ? html`<button type="button" class="btn btn-perigo" onClick=${() => c.pedirCancelar(cur.raw)}>Cancelar O.S.</button>` : null}</footer>
     </div></div>`;

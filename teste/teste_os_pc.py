@@ -22,11 +22,13 @@ try:
       chk(t + "todos os cartões com a mesma altura " + str(alt), len(alt) >= 3 and len(set(alt)) == 1, alt)
       topo = pg.evaluate("[...document.querySelectorAll('.oc-col')].map(c => Math.round(c.querySelector('.oc-c').getBoundingClientRect().top))")
       chk(t + "primeiros cartões das colunas alinhados " + str(topo), len(set(topo)) == 1, topo)
+      ncol = pg.evaluate("document.querySelectorAll('.oc-cols > .oc-col').length")
+      chk(t + "colunas: 4 em tela cheia (1500+), 3 abaixo (%d)" % ncol, ncol == (4 if w >= 1500 else 3), ncol)
       chk(t + "nada cortado na página", pg.evaluate("document.documentElement.scrollWidth <= innerWidth + 1"))
       chk(t + "nome de cada etapa escrito", all(x in pg.inner_text(".oc-cols") for x in ["O.S. EM ORÇAMENTO", "APROVADO · EM EXECUÇÃO", "AGUARDANDO PAGAMENTO"]) or all(x in pg.inner_text(".oc-cols").upper() for x in ["O.S. EM ORÇAMENTO", "EM EXECUÇÃO", "AGUARDANDO PAGAMENTO"]))
       if w != 1366: ctx.close(); continue
       tot = pg.inner_text(".oc-tot"); chk("total em aberto escrito 'só O.S.'", "só O.S." in tot and "4.950" in tot, tot)
-      chk("abas de etapa com contagem", all(x in pg.inner_text(".oc-abas") for x in ["Em aberto", "O.S. em orçamento", "Em execução", "Aguardando pagamento", "Fechadas no mês", "Orçamentos (ORC)"]))
+      chk("abas de etapa com contagem", all(x in pg.inner_text(".oc-kpis") for x in ["Em aberto", "O.S. em orçamento", "Em execução", "Aguardando pagamento", "Fechadas no mês", "Orçamentos (ORC)"]))
       # Lista e Tabela
       pg.click(".oc-visao button[title=Tabela]"); pg.wait_for_timeout(400)
       chk("tabela: colunas da O.S.", "MECÂNICO" in pg.inner_text(".oc-tab").upper() and pg.query_selector(".oc-tab tfoot") is not None)
@@ -34,9 +36,9 @@ try:
       pg.click(".oc-visao button[title=Lista]"); pg.wait_for_timeout(400); chk("lista: linhas", len(pg.query_selector_all(".oc-lin")) == 4)
       pg.click(".oc-visao button[title=Cards]"); pg.wait_for_timeout(400)
       # etapa
-      pg.click(".oc-aba:has-text('Em execução')"); pg.wait_for_timeout(500)
+      pg.click(".oc-kpi:has-text('Em execução')"); pg.wait_for_timeout(500)
       chk("aba Em execução filtra", len(pg.query_selector_all(".oc-c")) == 1 and "01898" in pg.inner_text(".oc-cols"))
-      pg.click(".oc-aba:has-text('Em aberto')"); pg.wait_for_timeout(400)
+      pg.click(".oc-kpi:has-text('Em aberto')"); pg.wait_for_timeout(400)
       # janela flutuante
       pg.click(".oc-c:has-text('01898')"); pg.wait_for_timeout(700)
       chk("janela abre com a prévia", pg.query_selector(".oc-jan") is not None and "01898" in pg.inner_text(".oc-jcab"))
@@ -55,7 +57,7 @@ try:
       pg.select_option("select[aria-label=Filtrar]", "todas"); pg.wait_for_timeout(400); chk("filtro 'Todas as O.S.'", len(pg.query_selector_all(".oc-c")) >= 4)
       # ORC: aba própria, fora do total
       pg.select_option("select[aria-label=Filtrar]", ""); pg.wait_for_timeout(300)
-      pg.click(".oc-aba:has-text('Orçamentos (ORC)')"); pg.wait_for_timeout(800)
+      pg.click(".oc-kpi:has-text('Orçamentos (ORC)')"); pg.wait_for_timeout(800)
       chk("aba ORC tem filtros próprios", pg.query_selector("select[aria-label='Situação do orçamento']") is not None and pg.query_selector("select[aria-label='Quem elaborou']") is not None)
       chk("ORC não altera o total em aberto", "4.950" in pg.inner_text(".oc-tot"))
       pg.screenshot(path=SAIDA + "/os-pc-orc.png")

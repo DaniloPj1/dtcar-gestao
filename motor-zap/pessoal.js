@@ -227,10 +227,11 @@ export function criarMotorPessoal({ config, buscar = globalThis.fetch, criarSock
         for (const m of messages || []) {
           // reação do PRÓPRIO Danilo numa conversa individual: vai ao banco só para o cancelamento da
           // resposta de ligação recusada enxergar que ele se manifestou (v74). Reação de outra pessoa não entra.
-          const rx = conteudo(m) && conteudo(m).reactionMessage;
+          const cm = conteudo(m), rx = cm && cm.reactionMessage;
           if (rx && m.key && m.key.fromMe && conversaIndividual(m.key.remoteJid)) {
             const tel = telefoneDaChave(m.key);
-            if (liberado(tel) && st.aGuardar.length < 500) {
+            // reação REMOVIDA chega com o texto vazio: não é manifestação, não conta para o cancelamento
+            if (String(rx.text || "") && liberado(tel) && st.aGuardar.length < 500) {
               const ts = Number(m.messageTimestamp && (m.messageTimestamp.low ?? m.messageTimestamp)) || 0;
               st.aGuardar.push({ msg_id: m.key.id, telefone: tel, nome: "", de_mim: true,
                 texto: String(rx.text || "👍").slice(0, 20), tipo: "reacao",
@@ -253,18 +254,22 @@ export function criarMotorPessoal({ config, buscar = globalThis.fetch, criarSock
         for (const ev of eventos || []) {
           if (!ev || !ev.id) continue;
           const jid = ev.chatId || ev.from;
-          if (ev.isGroup || !conversaIndividual(jid)) continue;        // ligação de grupo nunca entra
-          const tel = telefoneDaChave({ remoteJid: jid });
+          if (ev.isGroup || String(jid || "").endsWith("@g.us")) continue;   // ligação de grupo nunca entra
+          // contato novo pode chegar como @lid (sem o telefone no jid): o evento traz o número em callerPn
+          const tel = (conversaIndividual(jid) ? telefoneDaChave({ remoteJid: jid }) : "")
+            || String(ev.callerPn || "").split("@")[0].replace(/\D/g, "");
           if (ev.status === "offer" || ev.status === "ringing") {
             // A PORTA vale também para ligação: contato fora da lista branca não sai do tablet
-            if (!liberado(tel)) continue;
-            if (st.ligacoes.size < 50) st.ligacoes.set(ev.id, { telefone: tel, em: Date.now() });
+            if (!tel || !liberado(tel)) continue;
+            if (st.ligacoes.size < 50) st.ligacoes.set(ev.id, { telefone: tel, em: Date.now(), gc: agora() });
             continue;
           }
           const lig = st.ligacoes.get(ev.id);
-          if (!lig) continue;                                          // atendida, antiga ou de contato não liberado
+          if (!lig) continue;                 // atendida, antiga ou de contato não liberado
           if (ev.status === "accept") { st.ligacoes.delete(ev.id); continue; }
-          if (ev.status !== "timeout" && ev.status !== "reject") continue;
+          // quem ligou e DESISTIU antes de atender chega como "terminate" (o jeito mais comum de perdida);
+          // "terminate" depois de "accept" é o fim de uma ligação atendida — não cai aqui, porque o accept já apagou
+          if (ev.status !== "timeout" && ev.status !== "reject" && ev.status !== "terminate") continue;
           st.ligacoes.delete(ev.id);
           const recusada = ev.status === "reject";
           if (recusada) st.ligRecusadas++; else st.ligPerdidas++;
@@ -274,7 +279,7 @@ export function criarMotorPessoal({ config, buscar = globalThis.fetch, criarSock
             tipo: recusada ? "ligacao_recusada" : "ligacao", em: new Date(lig.em).toISOString() });
         }
         // ligação que ficou pendurada (evento final perdido): esquece depois de 10 min
-        for (const [id, l] of st.ligacoes) if (agora() - l.em > 600000) st.ligacoes.delete(id);
+        for (const [id, l] of st.ligacoes) if (agora() - (l.gc ?? l.em) > 600000) st.ligacoes.delete(id);
         if (st.aGuardar.length) guardarMensagens();
       });
     } catch (e) {

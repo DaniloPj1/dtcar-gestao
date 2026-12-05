@@ -415,6 +415,24 @@ const recebida = (id, tel, texto = "oi", extra = {}) => ({
                           { id: "c5", chatId: "123456@g.us", isGroup: true, status: "timeout" }]); await espera();
   confere("ligação de grupo não entra", !b.guardadas.some((x) => x.msg_id === "lig_c5"));
 
+  // quem ligou e DESISTIU antes de atender chega como "terminate": é a perdida mais comum
+  await s.emitir("call", [{ id: "c6", chatId: "5527933334444@s.whatsapp.net", status: "offer" }]);
+  await s.emitir("call", [{ id: "c6", chatId: "5527933334444@s.whatsapp.net", status: "terminate" }]); await espera();
+  const des = b.guardadas.find((x) => x.msg_id === "lig_c6");
+  confere("quem desistiu da ligação conta como perdida", !!des && des.tipo === "ligacao", JSON.stringify(des));
+
+  // "terminate" DEPOIS de atendida é só o fim da conversa: nada é registrado
+  await s.emitir("call", [{ id: "c7", chatId: "5527933334444@s.whatsapp.net", status: "offer" },
+                          { id: "c7", chatId: "5527933334444@s.whatsapp.net", status: "accept" },
+                          { id: "c7", chatId: "5527933334444@s.whatsapp.net", status: "terminate" }]); await espera();
+  confere("terminate depois de atendida não registra nada", !b.guardadas.some((x) => x.msg_id === "lig_c7"));
+
+  // contato que chega como @lid (sem o telefone no jid): vale o callerPn do evento
+  await s.emitir("call", [{ id: "c8", chatId: "98765@lid", callerPn: "5527933334444@s.whatsapp.net", status: "offer" },
+                          { id: "c8", chatId: "98765@lid", callerPn: "5527933334444@s.whatsapp.net", status: "timeout" }]); await espera();
+  const lid = b.guardadas.find((x) => x.msg_id === "lig_c8");
+  confere("ligação de contato @lid usa o telefone do callerPn", !!lid && lid.telefone === "5527933334444", JSON.stringify(lid));
+
   // a REAÇÃO do próprio Danilo vai ao banco (é o que cancela a resposta da recusada); a de outra pessoa não
   await s.emitir("messages.upsert", { type: "notify", messages: [{
     key: { id: "RX1", remoteJid: "5527933334444@s.whatsapp.net", fromMe: true },
@@ -428,6 +446,12 @@ const recebida = (id, tel, texto = "oi", extra = {}) => ({
     messageTimestamp: Math.floor(Date.now() / 1000), message: { reactionMessage: { text: "👍", key: { id: "A1" } } } }] });
   await espera();
   confere("a reação de OUTRA pessoa não vira registro", !b.guardadas.some((x) => x.msg_id === "RX2"));
+  // tirar a reação chega com o texto vazio: não é manifestação, não pode cancelar a resposta
+  await s.emitir("messages.upsert", { type: "notify", messages: [{
+    key: { id: "RX3", remoteJid: "5527933334444@s.whatsapp.net", fromMe: true },
+    messageTimestamp: Math.floor(Date.now() / 1000), message: { reactionMessage: { text: "", key: { id: "A1" } } } }] });
+  await espera();
+  confere("reação removida (texto vazio) não vira registro", !b.guardadas.some((x) => x.msg_id === "RX3"));
   await m.parar();
 }
 

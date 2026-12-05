@@ -89,7 +89,9 @@ begin
   end if;
   return jsonb_build_object('responder', true, 'motivo', '', 'grupo', coalesce(g ->> 'nome', ''),
     'texto', left(v_texto, 1200),
-    'espera_min', case when p_recusada then greatest(1, least(30, coalesce((l ->> 'recusada_min')::int, 2))) else 0 end);
+    'espera_min', case when p_recusada then
+      (case when coalesce((l ->> 'recusada_min')::int, 2) between 1 and 30 then (l ->> 'recusada_min')::int else 2 end)
+    else 0 end);
 end $$;
 comment on function public.whatsapp_pessoal_decidir_ligacao(text, timestamptz, boolean, jsonb) is
   'O robô responde esta ligação não atendida da linha pessoal? (v74; cópia em JS: decidirLigacao de js/zappessoal.js)';
@@ -202,9 +204,10 @@ begin
                         else 'grupo ' || coalesce(v_dec ->> 'grupo', '') || ' · fora do expediente' end, 200),
               m ->> 'msg_id', case when v_lig then 'ligacao' else 'auto' end,
               case when v_tipo = 'ligacao_recusada'
-                   -- a recusada espera os minutos combinados A PARTIR DA LIGAÇÃO; na hora do envio o banco
-                   -- cancela se o Danilo tiver falado com a pessoa nesse meio tempo (whatsapp_pessoal_motor_proxima)
-                   then v_em + make_interval(mins => coalesce((v_dec ->> 'espera_min')::int, 2)) + make_interval(secs => floor(random() * 10)::int)
+                   -- a recusada espera os minutos combinados pelo RELÓGIO DO BANCO (o do tablet pode estar errado:
+                   -- atrasado encurtaria a janela a zero, adiantado a esticaria); na hora do envio o banco cancela
+                   -- se o Danilo tiver falado com a pessoa nesse meio tempo (whatsapp_pessoal_motor_proxima)
+                   then now() + make_interval(mins => coalesce((v_dec ->> 'espera_min')::int, 2)) + make_interval(secs => floor(random() * 10)::int)
                    else now() + make_interval(secs => 15 + floor(random() * 25)::int) end)
       returning id into v_fila;
       update public.whatsapp_pessoal_mensagens set resposta_fila_id = v_fila where id = v_id;
@@ -273,10 +276,16 @@ begin
   -- resposta de ligação: se o Danilo falou com a pessoa DEPOIS da chamada (mensagem ou reação dele), o robô não se mete
   if v.origem = 'ligacao' then
     select m.em into v_lig_em from public.whatsapp_pessoal_mensagens m where m.msg_id = v.msg_recebida;
+    -- o `em` da chamada vem do relógio do TABLET; o criado_em é do banco. Vale o MENOR dos dois: com o relógio do
+    -- tablet adiantado, a mensagem que o Danilo mandou depois da chamada ainda conta (errar para o lado de calar).
     if exists (select 1 from public.whatsapp_pessoal_mensagens m
                 where m.chave_tel = public.whatsapp_chave_tel(v.telefone) and m.de_mim
-                  and m.em >= coalesce(v_lig_em, v.criado_em)) then
+                  and m.em >= least(coalesce(v_lig_em, v.criado_em), v.criado_em)) then
       update public.whatsapp_pessoal_fila set situacao = 'cancelada', erro = 'o Danilo falou com a pessoa' where id = v.id;
+      -- a resposta não saiu: devolve a vaga no teto do dia (senão a recusada cancelada contaria como enviada)
+      update public.whatsapp_pessoal_conexao
+         set respostas_dia = greatest(0, respostas_dia - 1), atualizado_em = now()
+       where id = 1 and respostas_data = (now() at time zone 'America/Sao_Paulo')::date;
       return jsonb_build_object('tem', false, 'motivo', 'cancelada: o Danilo falou com a pessoa');
     end if;
   end if;

@@ -2,7 +2,7 @@
 \set ON_ERROR_STOP on
 do $$
 declare CH constant text := 'chave-de-teste-do-motor-pessoal-v72-com-mais-de-40-caracteres';
-        r jsonb; f record; v_em timestamptz;
+        r jsonb; f record; v_em timestamptz; v_hoje_antes int; v_hoje_depois int;
 begin
   if not public.whatsapp_pessoal_tem_ligacao() then raise exception 'FALHOU 0: marca do v74 ausente'; end if;
 
@@ -39,14 +39,14 @@ begin
 
   -- 3. ligação RECUSADA de outro contato: a resposta espera os minutos combinados a partir da chamada
   update public.config set dados = jsonb_set(dados, '{zapPessoal,grupos,0,numeros}', jsonb_build_array('27933334444', '27955556666')) where id = 1;
-  v_em := now() - interval '10 seconds';
+  v_em := now() - interval '3 minutes';   -- relógio do tablet ATRASADO de propósito: a janela não pode encolher
   r := public.whatsapp_pessoal_motor_guardar(CH, 'motor-p1', jsonb_build_array(jsonb_build_object(
          'msg_id', 'LIG2', 'telefone', '5527955556666', 'de_mim', false, 'texto', '[ligação recusada]',
          'tipo', 'ligacao_recusada', 'em', v_em::text)));
   if coalesce((r ->> 'respostas')::int, 0) <> 1 then raise exception 'FALHOU 3: recusada não gerou resposta: %', r; end if;
   select * into f from public.whatsapp_pessoal_fila order by id desc limit 1;
-  if f.liberar_em < v_em + interval '2 minutes' or f.liberar_em > v_em + interval '3 minutes' then
-    raise exception 'FALHOU 3b: a recusada não esperou ~2 min (%)', f.liberar_em;
+  if f.liberar_em < now() + interval '110 seconds' or f.liberar_em > now() + interval '3 minutes' then
+    raise exception 'FALHOU 3b: a recusada não esperou ~2 min PELO RELÓGIO DO BANCO (%)', f.liberar_em;
   end if;
   if not exists (select 1 from public.whatsapp_fila w where w.texto like '%responde em 2 min se você não falar%') then
     raise exception 'FALHOU 3c: o aviso da recusada não explicou a espera';
@@ -85,6 +85,26 @@ begin
   update public.whatsapp_pessoal_fila set liberar_em = now() - interval '1 second' where msg_recebida = 'LIG4';
   r := public.whatsapp_pessoal_motor_proxima(CH, 'motor-p1');
   if coalesce((r ->> 'tem')::boolean, true) then raise exception 'FALHOU 5b: a reação do Danilo não cancelou: %', r; end if;
+
+  -- 5b. relógio do tablet ADIANTADO: a chamada chega com `em` no futuro e o Danilo responde em seguida —
+  -- a resposta TEM de ser cancelada (vale o menor entre o em da chamada e o criado_em do banco)
+  delete from public.whatsapp_pessoal_fila where public.whatsapp_chave_tel(telefone) = public.whatsapp_chave_tel('27977778888');
+  delete from public.whatsapp_pessoal_mensagens where chave_tel = public.whatsapp_chave_tel('27977778888');
+  perform public.whatsapp_pessoal_motor_guardar(CH, 'motor-p1', jsonb_build_array(jsonb_build_object(
+    'msg_id', 'LIG6', 'telefone', '5527977778888', 'de_mim', false, 'texto', '[ligação recusada]',
+    'tipo', 'ligacao_recusada', 'em', (now() + interval '5 minutes')::text)));
+  perform public.whatsapp_pessoal_motor_guardar(CH, 'motor-p1', jsonb_build_array(jsonb_build_object(
+    'msg_id', 'DM2', 'telefone', '5527977778888', 'de_mim', true, 'texto', 'Já vi, te ligo!', 'tipo', 'texto', 'em', now()::text)));
+  update public.whatsapp_pessoal_fila set liberar_em = now() - interval '1 second' where msg_recebida = 'LIG6';
+  select respostas_dia into v_hoje_antes from public.whatsapp_pessoal_conexao where id = 1;
+  r := public.whatsapp_pessoal_motor_proxima(CH, 'motor-p1');
+  if coalesce((r ->> 'tem')::boolean, true) then
+    raise exception 'FALHOU 5c: com o relógio do tablet adiantado, a resposta saiu mesmo com o Danilo falando: %', r;
+  end if;
+  select respostas_dia into v_hoje_depois from public.whatsapp_pessoal_conexao where id = 1;
+  if v_hoje_depois <> v_hoje_antes - 1 then
+    raise exception 'FALHOU 5d: o cancelamento não devolveu a vaga no teto do dia (% -> %)', v_hoje_antes, v_hoje_depois;
+  end if;
 
   -- 6. ligação de quem NÃO está em grupo nenhum: nada é guardado, nada sai
   r := public.whatsapp_pessoal_motor_guardar(CH, 'motor-p1', jsonb_build_array(jsonb_build_object(

@@ -211,7 +211,7 @@ export function WhatsAppPessoal() {
         <input class="inp inp-num" type="number" min="1" max="30" value=${c.ligacao.recusada_min}
           disabled=${!!fazendo || !c.ligacao.responder || !c.ligacao.recusada}
           onClick=${e => e.preventDefault()}
-          onChange=${e => gravar({ ligacao: { ...c.ligacao, recusada_min: Number(e.target.value) } }, "", "ligmin")} />
+          onChange=${e => gravar({ ligacao: { ...c.ligacao, recusada_min: Math.max(1, Math.min(30, Number(e.target.value) || 2)) } }, "", "ligmin")} />
         minutos (mensagem ou reação sua cancela a resposta)</span></label>
       <label class="zp-campo zp-ligtexto">Texto da resposta à ligação
         <textarea class="inp" rows="4" maxlength="1200" placeholder=${RESPOSTA_LIGACAO} disabled=${!!fazendo}
@@ -279,7 +279,7 @@ export function WhatsAppPessoal() {
         <div class="acoes"><button type="button" class="btn btn-pri" disabled=${!!fazendo || !roboVivo}
           onClick=${() => acao(() => api.zapPessoal.pedir("parear"), "Pedido enviado: o QR Code aparece aqui em alguns segundos.", "parear")}>
           ${fazendo === "parear" ? "Pedindo…" : "Vincular o meu número"}</button></div>
-        ${!roboVivo ? html`<p class="sub">O robô do tablet está sem sinal. Instale ou ligue o robô (quadro 5) antes de vincular.</p>` : null}`}
+        ${!roboVivo ? html`<p class="sub">O robô do tablet está sem sinal. Instale ou ligue o robô (quadro 6) antes de vincular.</p>` : null}`}
     </div>
 
     <div class="card">

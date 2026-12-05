@@ -17,7 +17,7 @@ const TIPOS = { conversation: "texto", extendedTextMessage: "texto", imageMessag
   contactMessage: "contato", contactsArrayMessage: "contato", pollCreationMessage: "enquete", pollCreationMessageV3: "enquete" };
 
 /** Desembrulha mensagens temporárias, de visualização única e documento com legenda. */
-function conteudo(m) {
+export function conteudo(m) {
   let c = m && m.message;
   for (let i = 0; i < 4 && c; i++) {
     const dentro = (c.ephemeralMessage || c.viewOnceMessage || c.viewOnceMessageV2 || c.viewOnceMessageV2Extension || c.documentWithCaptionMessage || {}).message;

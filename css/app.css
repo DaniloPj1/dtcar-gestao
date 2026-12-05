@@ -3208,3 +3208,13 @@ button.kpi{text-align:left;font:inherit;color:inherit;cursor:pointer}
 .oc-okmec{color:var(--ok);font-size:12px;font-weight:700;text-transform:none;letter-spacing:0}
 
 .oc-jit .oc-conta{display:block;font-size:12px;font-weight:500;color:var(--muted)}
+
+/* topo da lista de O.S. em cartões (pedido do Danilo em 05/12/2026): nome da etapa escrito, quantidade e valor */
+.oc-kpis{display:grid;grid-template-columns:repeat(5,minmax(0,1fr)) 14px minmax(0,1fr);gap:10px;margin-bottom:12px}
+.oc-kpi{text-align:left;background:var(--surface-2);border:1px solid var(--line);border-top:4px solid var(--steel);border-radius:var(--r);padding:8px 12px 9px;display:flex;flex-direction:column;gap:1px;color:var(--ink);cursor:pointer}
+.oc-kpi.t-orc{border-top-color:var(--warn)}.oc-kpi.t-exe{border-top-color:var(--brand)}.oc-kpi.t-pag{border-top-color:var(--ok)}
+.oc-kpi .kn{font-size:13px;font-weight:600;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.oc-kpi b{font-family:var(--f-display);font-size:30px;line-height:1.05;font-variant-numeric:tabular-nums}
+.oc-kpi small{font-size:13px;color:var(--muted);font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.oc-kpi:hover{background:var(--surface)}.oc-kpi.on{background:var(--surface);box-shadow:inset 0 0 0 2px var(--ink)}
+.oc-cols.c4{grid-template-columns:repeat(4,minmax(0,1fr))}

@@ -173,12 +173,15 @@ function Janela({ it, c, onFechar }) {
 
 /* ---------------- a aba ---------------- */
 export function OrdensPC({ c }) {
-  const { perfil, ir } = useApp();
+  const { perfil, ir, dados } = useApp();
   const { ver, lista, q, setQ, filtro, setFiltro, ordem, setOrdem, visao: visaoSalva, setVisao, totalAberto, resumo, nAbertas, atrasadas, nRecVenc, soma, acoesDe, acoesTabela, grade, limite, linhas, setLinhas, lim, setLim, ORDENS } = c;
   // o Danilo escolheu "Cards por etapa" como visão principal: vale enquanto ele não escolher outra neste aparelho
   let temEscolha = false; try { temEscolha = !!localStorage.getItem("dtcar-visao-os"); } catch (e) {}
   const visao = temEscolha ? visaoSalva : "cards";
   const gestor = pode(perfil, "orcar");
+  // tela cheia (1500 px ou mais): 4 colunas; abaixo disso, 3 (pedido do Danilo em 05/12/2026)
+  const [larga4, setLarga4] = useState(() => matchMedia("(min-width: 1500px)").matches);
+  useEffect(() => { const m = matchMedia("(min-width: 1500px)"), f = () => setLarga4(m.matches); m.addEventListener("change", f); return () => m.removeEventListener("change", f); }, []);
   const [orcAba, setOrcAba] = useState(false), [orcs, setOrcs] = useState(null), [orcErro, setOrcErro] = useState(false);
   const [fs, setFs] = useState(""), [fe, setFe] = useState(""), [fo, setFo] = useState("rec");
   const [jan, setJan] = useState(null);
@@ -212,7 +215,7 @@ export function OrdensPC({ c }) {
   // abas
   const aba = orcAba ? "orc" : ETAPAS_UNICAS.includes(filtro) || filtro === "fechada" ? filtro : "abertas";
   const conta = k => (resumo.find(r => r.k === k) || { n: 0 }).n;
-  const TABS = [["abertas", "Em aberto", "t-all", nAbertas], ["orcamento", "O.S. em orçamento", "t-orc", conta("orcamento")], ["execucao", "Em execução", "t-exe", conta("execucao")], ["pagamento", "Aguardando pagamento", "t-pag", conta("pagamento")], ["fechada", "Fechadas no mês", "t-all", conta("fechada")]];
+  const TABS = [["abertas", "Em aberto", "t-all", nAbertas, reais(totalAberto)], ["orcamento", "O.S. em orçamento", "t-orc", conta("orcamento"), reais(n((resumo.find(r => r.k === "orcamento") || {}).v))], ["execucao", "Em execução", "t-exe", conta("execucao"), reais(n((resumo.find(r => r.k === "execucao") || {}).v))], ["pagamento", "Aguardando pagamento", "t-pag", conta("pagamento"), "a receber " + reais(n((resumo.find(r => r.k === "pagamento") || {}).v))], ["fechada", "Fechadas no mês", "t-all", conta("fechada"), reais(n((resumo.find(r => r.k === "fechada") || {}).v))]];
   const total = (resumo.find(r => r.k === aba) || {}).v;
   const especial = ESPECIAIS.includes(filtro) ? filtro : "";
   const nAtraso = atrasadas + nRecVenc;
@@ -234,12 +237,13 @@ export function OrdensPC({ c }) {
     corpo = so ? html`<div class="oc-grade4">${itensMostrados.map(it => html`<${Cartao} key=${it.id} it=${it} acoes=${acoes} abrir=${abrir} />`)}</div>`
       : html`<div class="oc-cols">${[["elaboracao", "Em elaboração", "el"], ["enviado", "Enviado · aguardando cliente", "en"], ["vencido", "Vencido", "vc"]].map(([s, t, k]) => col("e-" + k, t, itens.filter(i => i.s === s), "Nenhum orçamento"))}</div>`;
   } else if (grade) corpo = html`<div class="oc-grade4">${itensMostrados.map(it => html`<${Cartao} key=${it.id} it=${it} acoes=${acoes} abrir=${abrir} />`)}</div>`;
-  else if (ETAPAS_UNICAS.includes(filtro)) corpo = html`<div class="oc-cols">${[0, 1, 2].map(i => html`<div key=${i} class="oc-col-solta">${itensMostrados.filter((_, k) => k % 3 === i).map(it => html`<${Cartao} key=${it.id} it=${it} acoes=${acoes} abrir=${abrir} />`)}</div>`)}</div>`;
+  else if (ETAPAS_UNICAS.includes(filtro)) corpo = html`<div class=${"oc-cols" + (larga4 ? " c4" : "")}>${(larga4 ? [0, 1, 2, 3] : [0, 1, 2]).map(i => html`<div key=${i} class="oc-col-solta">${itensMostrados.filter((_, k) => k % (larga4 ? 4 : 3) === i).map(it => html`<${Cartao} key=${it.id} it=${it} acoes=${acoes} abrir=${abrir} />`)}</div>`)}</div>`;
   else {
     const por = { orcamento: [], execucao: [], pagamento: [] }, resto = [];
     for (const it of itensMostrados) (por[etapaOS(it.raw)] || resto).push(it);
-    corpo = html`<div class=${"oc-cols" + (resto.length ? " c4" : "")}>${col("e-orc", "O.S. em orçamento", por.orcamento, "Nenhuma O.S. nesta etapa.")}${col("e-exe", "Aprovado · em execução", por.execucao, "Nenhuma O.S. nesta etapa.")}${col("e-pag", "Aguardando pagamento", por.pagamento, "Nenhuma O.S. nesta etapa.")}
-      ${resto.length ? col("e-fec", "Fechadas, recusadas e canceladas", resto, "") : null}</div>`;
+    const recentes = !resto.length && !especial && aba === "abertas" && larga4 ? dados.ordens.filter(o => etapaOS(o) === "fechada" && !o._pendente).sort((a, b) => String(b.finalizada_em || b.atualizado_em || "").localeCompare(String(a.finalizada_em || a.atualizado_em || ""))).slice(0, 3).map(o => itemDeOS(o, c)) : null;
+    corpo = html`<div class=${"oc-cols" + (resto.length || recentes ? " c4" : "")}>${col("e-orc", "O.S. em orçamento", por.orcamento, "Nenhuma O.S. nesta etapa.")}${col("e-exe", "Aprovado · em execução", por.execucao, "Nenhuma O.S. nesta etapa.")}${col("e-pag", "Aguardando pagamento", por.pagamento, "Nenhuma O.S. nesta etapa.")}
+      ${resto.length ? col("e-fec", "Fechadas, recusadas e canceladas", resto, "") : null}${recentes ? col("e-fec", "Fechadas recentes", recentes, "Nenhuma fechada ainda.") : null}</div>`;
   }
   const maisLinhas = !orcAba && grade && lista.length > limite ? html`<div class="oc-mais"><button type="button" class="btn" id="os-ver-mais" onClick=${() => setLinhas(linhas + 6)}>Ver mais 6 linhas (${lista.length - limite} ${lista.length - limite === 1 ? "O.S. restante" : "O.S. restantes"})</button></div>`
     : (orcAba ? orcFiltrados.length : lista.length) > lim && !grade ? html`<div class="oc-mais"><button type="button" class="btn" onClick=${() => setLim(lim + 100)}>Mostrar mais (${(orcAba ? orcFiltrados.length : lista.length) - lim} restantes)</button></div>` : null;
@@ -248,8 +252,8 @@ export function OrdensPC({ c }) {
     <div class="oc-topo">
       <div class="oc-th"><div class="oc-tt"><h1>Ordens de serviço</h1>${ver ? html`<span class="oc-tot"><b>${reais(totalAberto)}</b> em aberto <small>(só O.S.)</small></span>` : null}</div>
         <div class="oc-tb">${gestor ? html`<button type="button" class="btn" onClick=${novoOrc}>+ Novo orçamento</button>` : null}${c.podeNova ? html`<button type="button" class="btn btn-pri" onClick=${() => ir("/entrada")}>+ Nova O.S.</button>` : null}</div></div>
-      <div class="oc-abas" role="tablist">${TABS.map(([k, t, cls, num]) => html`<button type="button" role="tab" aria-selected=${aba === k ? "true" : "false"} key=${k} class=${"oc-aba " + cls + (aba === k ? " on" : "")} onClick=${() => { setOrcAba(false); setFiltro(k); }}>${t}<b>${num}</b></button>`)}
-        ${gestor ? html`<button type="button" role="tab" aria-selected=${orcAba ? "true" : "false"} class=${"oc-aba t-orc sep" + (orcAba ? " on" : "")} title="Orçamentos separados da O.S.: não entram no total em aberto" onClick=${() => setOrcAba(true)}>Orçamentos (ORC)<b>${orcs === null ? "…" : orcAtivos.length}</b></button>` : null}</div>
+      <div class="oc-kpis" role="tablist">${TABS.map(([k, t, cls, num, sub]) => html`<button type="button" role="tab" aria-selected=${aba === k ? "true" : "false"} key=${k} class=${"oc-kpi " + cls + (aba === k ? " on" : "")} onClick=${() => { setOrcAba(false); setFiltro(k); }}><span class="kn">${t}</span><b>${num}</b>${ver && sub !== null ? html`<small>${sub}</small>` : null}</button>`)}
+        ${gestor ? html`<span class="oc-kpi-sep"></span><button type="button" role="tab" aria-selected=${orcAba ? "true" : "false"} class=${"oc-kpi t-orc" + (orcAba ? " on" : "")} title="Orçamentos separados da O.S.: não entram no total em aberto" onClick=${() => setOrcAba(true)}><span class="kn">Orçamentos (ORC)</span><b>${orcs === null ? "…" : orcAtivos.length}</b>${ver && orcs ? html`<small>${reais(orcAtivos.reduce((t, o) => t + n(o.total), 0))}</small>` : null}</button>` : null}</div>
       <div class="oc-ferr">
         <input id="busca-os" class="inp oc-busca" type="search" aria-label=${orcAba ? "Buscar orçamento" : "Buscar O.S."} placeholder="Buscar placa, cliente, modelo, nº, mecânico ou reclamação" value=${q} onInput=${e => setQ(e.target.value)} />
         ${orcAba ? html`<select class="inp" aria-label="Ordenar" value=${fo} onChange=${e => setFo(e.target.value)}><option value="rec">Mais recentes</option><option value="ven">Validade mais próxima</option><option value="val">Maior valor</option></select>

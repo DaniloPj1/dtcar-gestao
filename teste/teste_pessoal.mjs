@@ -4,7 +4,7 @@
 // O que mais importa aqui: o que NÃO passa pelo filtro não sai do tablet. Conversa de família não pode virar linha no
 // banco por descuido, e o robô não pode responder os avisos do próprio sistema (laço de robô com robô).
 import {
-  pausaValida, cfgPessoal, chaveTel, chavesLiberadas, decidirResposta, grupoDoTelefone, noExpediente, noSilencio,
+  pausaValida, decidirLigacao, textoLigacao, cfgPessoal, chaveTel, chavesLiberadas, decidirResposta, grupoDoTelefone, noExpediente, noSilencio,
          podeLer, resumoPessoal, textoResposta, RESPOSTA_PADRAO, PADRAO, grupoNovo } from "../js/zappessoal.js";
 import { criarMotorPessoal, qrSvg, vinculado, VERSAO } from "../motor-zap/pessoal.js";
 import { qrMatriz } from "../js/qr.js";
@@ -376,6 +376,118 @@ const recebida = (id, tel, texto = "oi", extra = {}) => ({
   confere("vinculado() reconhece a sessão feita por QR Code",
     vinculado({ me: { id: "x" } }) && !vinculado({}) && !vinculado(null));
   await m.parar();
+}
+
+// ---- ligação não atendida (v74): o motor registra; quem decide é o banco ----
+{
+  const b = banco(), f = fabrica(); sessaoVinculada(b); const m = novo(b, f);
+  await m.volta(); await espera();
+  const s = f.sockets[0];
+  await s.emitir("connection.update", { connection: "open" }); await espera();
+
+  // perdida de contato liberado: vira registro tipo "ligacao" com o id da chamada
+  await s.emitir("call", [{ id: "c1", chatId: "5527933334444@s.whatsapp.net", status: "offer" }]); await espera();
+  confere("ligação tocando ainda não sai do tablet", !b.guardadas.some((x) => x.msg_id === "lig_c1"));
+  await s.emitir("call", [{ id: "c1", chatId: "5527933334444@s.whatsapp.net", status: "timeout" }]); await espera();
+  const lig = b.guardadas.find((x) => x.msg_id === "lig_c1");
+  confere("perdida registrada no banco", !!lig && lig.tipo === "ligacao" && lig.texto === "[ligação perdida]",
+    JSON.stringify(lig));
+  confere("a perdida leva o telefone certo", lig && lig.telefone === "5527933334444");
+
+  // atendida: nada
+  await s.emitir("call", [{ id: "c2", chatId: "5527933334444@s.whatsapp.net", status: "offer" },
+                          { id: "c2", chatId: "5527933334444@s.whatsapp.net", status: "accept" }]); await espera();
+  confere("ligação atendida não registra nada", !b.guardadas.some((x) => x.msg_id === "lig_c2"));
+
+  // recusada: tipo próprio
+  await s.emitir("call", [{ id: "c3", chatId: "5527933334444@s.whatsapp.net", status: "offer" }]);
+  await s.emitir("call", [{ id: "c3", chatId: "5527933334444@s.whatsapp.net", status: "reject" }]); await espera();
+  const rec = b.guardadas.find((x) => x.msg_id === "lig_c3");
+  confere("recusada registrada com o tipo próprio", !!rec && rec.tipo === "ligacao_recusada", JSON.stringify(rec));
+
+  // A PORTA vale para ligação: contato fora da lista branca NÃO sai do tablet
+  await s.emitir("call", [{ id: "c4", chatId: "5527911112222@s.whatsapp.net", status: "offer" },
+                          { id: "c4", chatId: "5527911112222@s.whatsapp.net", status: "timeout" }]); await espera();
+  confere("ligação de contato fora da lista não sai do tablet", !b.guardadas.some((x) => x.msg_id === "lig_c4"));
+
+  // ligação de grupo nunca entra
+  await s.emitir("call", [{ id: "c5", chatId: "123456@g.us", isGroup: true, status: "offer" },
+                          { id: "c5", chatId: "123456@g.us", isGroup: true, status: "timeout" }]); await espera();
+  confere("ligação de grupo não entra", !b.guardadas.some((x) => x.msg_id === "lig_c5"));
+
+  // quem ligou e DESISTIU antes de atender chega como "terminate": é a perdida mais comum
+  await s.emitir("call", [{ id: "c6", chatId: "5527933334444@s.whatsapp.net", status: "offer" }]);
+  await s.emitir("call", [{ id: "c6", chatId: "5527933334444@s.whatsapp.net", status: "terminate" }]); await espera();
+  const des = b.guardadas.find((x) => x.msg_id === "lig_c6");
+  confere("quem desistiu da ligação conta como perdida", !!des && des.tipo === "ligacao", JSON.stringify(des));
+
+  // "terminate" DEPOIS de atendida é só o fim da conversa: nada é registrado
+  await s.emitir("call", [{ id: "c7", chatId: "5527933334444@s.whatsapp.net", status: "offer" },
+                          { id: "c7", chatId: "5527933334444@s.whatsapp.net", status: "accept" },
+                          { id: "c7", chatId: "5527933334444@s.whatsapp.net", status: "terminate" }]); await espera();
+  confere("terminate depois de atendida não registra nada", !b.guardadas.some((x) => x.msg_id === "lig_c7"));
+
+  // contato que chega como @lid (sem o telefone no jid): vale o callerPn do evento
+  await s.emitir("call", [{ id: "c8", chatId: "98765@lid", callerPn: "5527933334444@s.whatsapp.net", status: "offer" },
+                          { id: "c8", chatId: "98765@lid", callerPn: "5527933334444@s.whatsapp.net", status: "timeout" }]); await espera();
+  const lid = b.guardadas.find((x) => x.msg_id === "lig_c8");
+  confere("ligação de contato @lid usa o telefone do callerPn", !!lid && lid.telefone === "5527933334444", JSON.stringify(lid));
+
+  // a REAÇÃO do próprio Danilo vai ao banco (é o que cancela a resposta da recusada); a de outra pessoa não
+  await s.emitir("messages.upsert", { type: "notify", messages: [{
+    key: { id: "RX1", remoteJid: "5527933334444@s.whatsapp.net", fromMe: true },
+    messageTimestamp: Math.floor(Date.now() / 1000), message: { reactionMessage: { text: "👍", key: { id: "A1" } } } }] });
+  await espera();
+  const rx = b.guardadas.find((x) => x.msg_id === "RX1");
+  confere("a reação do Danilo vai ao banco como tipo reacao", !!rx && rx.tipo === "reacao" && rx.de_mim === true,
+    JSON.stringify(rx));
+  await s.emitir("messages.upsert", { type: "notify", messages: [{
+    key: { id: "RX2", remoteJid: "5527933334444@s.whatsapp.net", fromMe: false },
+    messageTimestamp: Math.floor(Date.now() / 1000), message: { reactionMessage: { text: "👍", key: { id: "A1" } } } }] });
+  await espera();
+  confere("a reação de OUTRA pessoa não vira registro", !b.guardadas.some((x) => x.msg_id === "RX2"));
+  // tirar a reação chega com o texto vazio: não é manifestação, não pode cancelar a resposta
+  await s.emitir("messages.upsert", { type: "notify", messages: [{
+    key: { id: "RX3", remoteJid: "5527933334444@s.whatsapp.net", fromMe: true },
+    messageTimestamp: Math.floor(Date.now() / 1000), message: { reactionMessage: { text: "", key: { id: "A1" } } } }] });
+  await espera();
+  confere("reação removida (texto vazio) não vira registro", !b.guardadas.some((x) => x.msg_id === "RX3"));
+  await m.parar();
+}
+
+// ---- decidirLigacao: as regras puras (cópia da SQL whatsapp_pessoal_decidir_ligacao) ----
+{
+  const cfg = { zapPessoal: { ligado: true, responder: true, so_fora_horario: true,
+    horario: { dias: [1, 2, 3, 4, 5, 6, 7], inicio: "00:00", fim: "23:59", sabado_fim: "23:59" },
+    silencio: { de: "03:00", ate: "03:01" },
+    grupos: [{ id: "g1", nome: "Clientes", ler: true, responder: true, numeros: ["27933334444"] }] } };
+  const agora = new Date("2026-12-03T17:00:00Z");   // quinta 14h de Brasília, DENTRO do expediente
+  const d1 = decidirLigacao(cfg, "5527933334444", { em: agora.toISOString() }, agora);
+  confere("a perdida responde mesmo dentro do expediente", d1.responder === true && d1.espera_min === 0, d1.motivo);
+  confere("a mensagem no mesmo horário NÃO responde (continua só fora do expediente)",
+    decidirResposta(cfg, "27933334444", { em: agora.toISOString() }, agora).motivo === "dentro do expediente");
+  const d2 = decidirLigacao(cfg, "5527933334444", { em: agora.toISOString(), recusada: true }, agora);
+  confere("a recusada espera 2 minutos por padrão", d2.responder === true && d2.espera_min === 2);
+  const cfgLig = (lig) => ({ zapPessoal: { ...cfg.zapPessoal, ligacao: lig } });
+  confere("recusada desligada na tela", decidirLigacao(cfgLig({ recusada: false }), "5527933334444",
+    { em: agora.toISOString(), recusada: true }, agora).motivo === "ligação recusada não é respondida");
+  confere("chave da ligação desligada", decidirLigacao(cfgLig({ responder: false }), "5527933334444",
+    { em: agora.toISOString() }, agora).motivo === "resposta a ligação desligada");
+  confere("'só fora do expediente' da ligação segura dentro do horário",
+    decidirLigacao(cfgLig({ so_fora_horario: true }), "5527933334444", { em: agora.toISOString() }, agora).motivo === "dentro do expediente");
+  confere("minutos da recusada valem o que a tela gravar", decidirLigacao(cfgLig({ recusada_min: 7 }), "5527933334444",
+    { em: agora.toISOString(), recusada: true }, agora).espera_min === 7);
+  confere("minutos fora da faixa voltam ao padrão", cfgPessoal(cfgLig({ recusada_min: 999 })).ligacao.recusada_min === 2);
+  const noite = new Date("2026-12-04T02:30:00Z");   // 23h30 de Brasília
+  const cfgSil = { zapPessoal: { ...cfg.zapPessoal, silencio: { de: "22:00", ate: "07:00" } } };
+  confere("a madrugada segura até a ligação",
+    decidirLigacao(cfgSil, "5527933334444", { em: noite.toISOString() }, noite).motivo === "silêncio da madrugada");
+  confere("ligação antiga não é respondida",
+    decidirLigacao(cfg, "5527933334444", { em: new Date(agora - 7200000).toISOString() }, agora).motivo === "ligação antiga");
+  confere("fora dos grupos fica mudo", decidirLigacao(cfg, "5527900001111", { em: agora.toISOString() }, agora).motivo === "contato fora dos grupos");
+  confere("texto padrão da ligação", textoLigacao(cfg).includes("não conseguiu atender a sua ligação"));
+  confere("texto da tela vence o padrão", textoLigacao(cfgLig({ texto: "Oi! Vi sua ligação." })) === "Oi! Vi sua ligação.");
+  confere("o resumo da tela cita a ligação", resumoPessoal(cfg).includes("ligação não atendida"));
 }
 
 // ---- pausa do almoço (v73): no almoço a oficina está fechada, então conta como FORA do expediente ----

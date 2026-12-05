@@ -275,6 +275,20 @@ Tudo o que aparece na tela, nos textos e nos comentários do código fica em **p
   DE PROPÓSITO — devolve só `true`, não lê nada — e no `api.js` só "função inexistente" vira o aviso de SQL faltando (erro
   de rede não pode acusar o v73 à toa). O motor não usa a regra de expediente, então a pausa NÃO pede etiqueta `motor-v*`.
   Teste: `bash teste/teste_v73.sh`.
+  **Ligação não atendida (v74, 03/12/2026, motor 1.1):** pedido do Danilo no mesmo dia ("...ou uma ligação pelo zap
+  que eu não atendi"), TODO configurável na tela em `cfg.zapPessoal.ligacao` (responder, so_fora_horario, recusada,
+  recusada_min, texto; sem SQL para mudar). PERDIDA responde NA HORA em qualquer horário (só o silêncio da madrugada
+  segura; `so_fora_horario` da ligação começa DESLIGADO, ao contrário das mensagens — escolha dele). RECUSADA espera
+  `recusada_min` (2) minutos A PARTIR DA CHAMADA e o banco CANCELA no envio se ele tiver falado com a pessoa
+  (`whatsapp_pessoal_motor_proxima`: qualquer registro `de_mim` depois da chamada — mensagem ou reação). O motor
+  manda a ligação como registro em `whatsapp_pessoal_mensagens` (tipo `ligacao`/`ligacao_recusada`, msg_id
+  `lig_<id>`) e a REAÇÃO do próprio Danilo como tipo `reacao` (só para o cancelamento enxergar; reação de outra
+  pessoa não entra). A PORTA do tablet vale para ligação também: contato fora da lista branca não sai do aparelho, e
+  ligação de grupo nunca entra. A fila ganhou a origem `ligacao`; a espera de 12 h entre respostas passou a contar
+  mensagens E ligações (o `whatsapp_pessoal_decidir` foi recriado no v74 por isso). Regra com cópia dupla:
+  `decidirLigacao` em `js/zappessoal.js` ≡ `whatsapp_pessoal_decidir_ligacao` em SQL — mudou uma, mude a outra.
+  `whatsapp_pessoal_tem_ligacao()` é a marca do v74 para a tela. O código do motor só chega ao tablet com a etiqueta
+  **`motor-v3.12`**. Teste: `bash teste/teste_v74.sh`.
   **Duas travas que a revisão independente do PR #257 pegou, e que não podem voltar:** (1) as funções internas
   (`_cfg`, `_grupo`, `_pode_ler`, `_decidir`, `_excluido`, `_conferir`…) são `security definer` e leem a `config` e o
   cadastro de clientes por dentro — **sem `revoke … from public, anon, authenticated` elas ficam abertas pelo padrão do
@@ -283,7 +297,7 @@ Tudo o que aparece na tela, nos textos e nos comentários do código fica em **p
   (2) O conector: `whatsapp_pessoal_sessao` entrou em `BLOQUEADAS` e o `qr_svg`/`motor_hash` da linha pessoal em
   `ESCONDIDAS` (`agente/ferramentas.ts`) — quem lê esse QR entra como aparelho conectado no WhatsApp PESSOAL dele.
   Tabela nova desta linha precisa entrar nessas duas listas.
-  **Motor:** `motor-zap/pessoal.js` (VERSAO 1.0), processo separado no MESMO tablet, com `iniciar_pessoal.sh`,
+  **Motor:** `motor-zap/pessoal.js` (VERSAO 1.1 desde o v74), processo separado no MESMO tablet, com `iniciar_pessoal.sh`,
   `configurar_pessoal.sh`, `instalar_pessoal.sh` e `parar_pessoal.sh`. Quem busca a versão nova do código e instala a
   biblioteca continua sendo o `iniciar.sh` da oficina (os dois usam a mesma pasta do repositório; dois `git checkout` ao mesmo
   tempo se atrapalhariam). **O pareamento é no tablet**, não na função zap: o motor desenha o QR Code em SVG com o

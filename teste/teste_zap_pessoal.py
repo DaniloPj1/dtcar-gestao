@@ -108,6 +108,28 @@ try:
       pg.locator(".zp-pausa .inp-hora >> nth=1").fill("13:00"); pg.wait_for_timeout(600)
       chk(T("pausa corrigida tira o aviso"), "não vale" not in pg.inner_text(".card:has(.zp-pausa)"))
 
+      # 4c. ligações não atendidas (v74): tudo configurável no quadro 3
+      chk(T("o quadro de ligações existe"), pg.locator(".zp-ligacoes h3").inner_text().startswith("3. Ligações"))
+      chk(T("a chave de ligação começa ligada"), pg.locator(".zp-ligacoes .zp-chave input >> nth=0").is_checked())
+      pg.select_option(".zp-ligacoes select", "fora"); pg.wait_for_timeout(600)
+      chk(T("'só fora do expediente' da ligação grava"),
+          pg.evaluate("window.__DB.config.zapPessoal.ligacao.so_fora_horario") is True)
+      pg.select_option(".zp-ligacoes select", "sempre"); pg.wait_for_timeout(600)
+      pg.fill(".zp-ligacoes .inp-num", "5"); pg.locator(".zp-ligacoes .inp-num").blur(); pg.wait_for_timeout(600)
+      chk(T("os minutos da recusada gravam"),
+          pg.evaluate("window.__DB.config.zapPessoal.ligacao.recusada_min") == 5)
+      chk(T("o texto padrão aparece acinzentado"),
+          "não conseguiu atender" in (pg.locator(".zp-ligtexto textarea").get_attribute("placeholder") or ""))
+      pg.fill(".zp-ligtexto textarea", "Oi! Vi sua ligação, me diga o assunto.")
+      pg.locator(".zp-ligtexto textarea").blur(); pg.wait_for_timeout(600)
+      chk(T("o texto da ligação grava"),
+          pg.evaluate("window.__DB.config.zapPessoal.ligacao.texto") == "Oi! Vi sua ligação, me diga o assunto.")
+      pg.click(".zp-ligacoes .zp-chave input >> nth=0"); pg.wait_for_timeout(600)
+      chk(T("desligar a ligação grava e trava os campos"),
+          pg.evaluate("window.__DB.config.zapPessoal.ligacao.responder") is False
+          and pg.locator(".zp-ligacoes select").is_disabled())
+      pg.click(".zp-ligacoes .zp-chave input >> nth=0"); pg.wait_for_timeout(600)
+
       # 5. chave do robô e comando de instalação
       pg.click("button:has-text('Gerar chave do robô')"); pg.wait_for_timeout(700)
       chk(T("a chave do robô aparece uma vez, para copiar"), "aparece só agora" in texto())

@@ -53,7 +53,7 @@ export function Mais() {
 
 /* ---------------- Equipe ---------------- */
 /** App do celular por pessoa (cfg.appAcessos): entra ou não e quais telas vê. Grava na hora na tabela config. */
-function AcessoApp({ p, cfg, salvar }) {
+export function AcessoApp({ p, cfg, salvar }) {
   const { avisar } = useApp();
   const a = acessoApp(cfg, p), ligado = a.entra;
   const atual = ((cfg.appAcessos || {})[p.id]) || {};
@@ -170,16 +170,15 @@ function TrocarSenhaModal({ p, onFechar }) {
 }
 
 export function Equipe() {
-  const { dados, perfil, cfg, avisar, recarregar } = useApp();
+  const { dados, perfil, avisar, recarregar } = useApp();
   const [novo, setNovo] = useState(false), [senhaDe, setSenhaDe] = useState(null), [criado, setCriado] = useState(null);
-  const salvarAcesso = async c => { try { await api.salvarConfig(c); await recarregar(["config"]); avisar("Acesso ao app atualizado. Vale na próxima vez que a pessoa abrir o app."); } catch (e) { avisar(e.message, true); } };
   const pendentes = dados.perfis.filter(p => p.papel === "pendente");
   const mudar = async (p, patch) => { try { await api.salvarPerfil(p.id, patch); avisar("Acesso atualizado."); recarregar(["perfis"]); } catch (e) { avisar(e.message, true); } };
   const linha = p => html`<div class="linha" key=${p.id}><span class="meio"><strong>${p.nome}${p.id === perfil.id ? " (você)" : ""}</strong><span>${loginParaMostrar(p.email)}${p.ativo === false ? " · desativado" : ""}</span></span>
     <select class="inp inp-curto" aria-label=${"Papel de " + p.nome} value=${p.papel} disabled=${p.id === perfil.id} onChange=${e => mudar(p, { papel: e.target.value })}>
       ${Object.entries(PAPEIS).map(([k, t]) => html`<option value=${k}>${t}</option>`)}</select>
     ${p.id !== perfil.id ? html`<button type="button" class="btn btn-sm" onClick=${() => setSenhaDe(p)}>Trocar senha</button><button type="button" class="btn btn-sm" onClick=${() => mudar(p, { ativo: p.ativo === false })}>${p.ativo === false ? "Reativar" : "Desativar"}</button>` : null}
-    ${p.papel !== "pendente" && p.ativo !== false ? html`<${AcessoApp} p=${p} cfg=${cfg} salvar=${salvarAcesso} />` : null}</div>`;
+  </div>`;
   return html`<div class="pagina">
     <section class="card"><h3>Novo colaborador</h3>
       <p class="sub">Crie o login e a senha aqui mesmo e passe para a pessoa. Ela também pode criar o próprio acesso pelo site (“Criar acesso”): aí aparece como “Aguardando liberação” e você escolhe o papel.</p>
@@ -189,7 +188,7 @@ export function Equipe() {
     ${criado ? html`<${Modal} titulo="Acesso criado" onFechar=${() => setCriado(null)}>
       <p>Passe estes dados para <b>${criado.nome}</b>. A pessoa já pode entrar no sistema e no app do celular.</p>
       <div class="lista"><div class="linha"><span class="meio"><strong>${usuarioDoEmail(criado.email) ? "Usuário (login)" : "E-mail (login)"}</strong><span id="cr-email">${usuarioDoEmail(criado.email) || criado.email}</span></span></div><div class="linha"><span class="meio"><strong>Senha</strong><span id="cr-senha">${criado.senha}</span></span></div></div>
-      <p class="dica">Esta senha não fica guardada em lugar nenhum: se perder, use “Trocar senha” na pessoa. No bloco “App do celular” você escolhe o que ela vê no app.</p>
+      <p class="dica">Esta senha não fica guardada em lugar nenhum: se perder, use “Trocar senha” na pessoa. Na tela “App do celular (APK)” você escolhe o que ela vê no app.</p>
       <div class="acoes"><span class="espaco"></span><button type="button" class="btn btn-pri" onClick=${() => setCriado(null)}>Entendi</button></div></${Modal}>` : null}
     ${pendentes.length ? html`<section class="card alerta"><h3>Aguardando liberação (${pendentes.length})</h3><div class="lista">${pendentes.map(linha)}</div></section>` : null}
     <section class="card"><h3>Equipe</h3><div class="lista">${dados.perfis.filter(p => p.papel !== "pendente").map(linha)}</div></section>
@@ -197,7 +196,7 @@ export function Equipe() {
       <li><b>Administrador</b>: tudo, inclusive ajustes, catálogo, equipe e exclusões.</li>
       <li><b>Consultor</b>: entrada, orçamento, aprovação, entrega, cadastros e valores.</li>
       <li><b>Mecânico</b>: entrada e execução (marca serviços feitos, fotos e observações). Não vê valores na tela.</li></ul>
-      <p class="dica"><b>App do celular:</b> em cada pessoa, ligue “App do celular” e marque as telas que ela vê. Sem mexer, administrador e consultor entram com todas as telas e o mecânico não entra. Mecânico liberado consulta sem ver valores e não faz orçamento. No app, O.S. que já existe só é alterada no login do administrador. Apagar falha no OBD é do administrador: para liberar alguém, marque a tela do OBD e ligue “Pode apagar falha no OBD”.</p></section>
+      <p class="dica"><b>App do celular:</b> quem entra no app, as telas, o horário e as permissões do OBD de cada pessoa ficam na tela “App do celular (APK)”, no bloco “Quem usa o app”.</p></section>
   </div>`;
 }
 

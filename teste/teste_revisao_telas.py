@@ -180,9 +180,11 @@ def rodar(b, nome, w, h):
       pg.evaluate("document.documentElement.dataset.tema") == pg.evaluate("new Date().getHours() >= 6 && new Date().getHours() < 18 ? 'claro' : 'escuro'"),
       pg.evaluate("document.documentElement.dataset.tema"))
   if w > 900:
-    bt = pg.locator(".bt-dir button[aria-label^='Tema']")
-    chk(T("tema pelo horário: o botão da barra diz o que está valendo"), bt.count() == 1 and "horário" in (bt.get_attribute("aria-label") or "").lower(),
+    pg.click(".usr-btn"); pg.wait_for_timeout(200)
+    bt = pg.locator(".usr-pop button[aria-label^='Tema']")
+    chk(T("tema pelo horário: o botão do menu do usuário diz o que está valendo"), bt.count() == 1 and "horário" in (bt.get_attribute("aria-label") or "").lower(),
         bt.get_attribute("aria-label") if bt.count() else "sem botão de tema")
+    pg.keyboard.press("Escape")
   pg.evaluate("""(async () => { const m = await import('/js/tema.js'); m.aplicarTema('auto'); })()"""); pg.wait_for_timeout(200)
   chk(T("sem rolagem lateral em nenhuma das telas mexidas"), pg.evaluate("document.documentElement.scrollWidth <= window.innerWidth + 1"))
   pg.close()

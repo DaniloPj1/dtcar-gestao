@@ -27,10 +27,31 @@ export function BotaoTema({ classe, comTexto }) {
     ${ef === "escuro" ? ICON_LUA : ICON_SOL}${comTexto ? html`<span>${rot}</span>` : null}</button>`;
 }
 
-/** Busca rápida: número da O.S., placa, nome/telefone do cliente */
-function BuscaRapida() {
-  const { dados, ir } = useApp();
-  const [q, setQ] = useState(""), [aberta, setAberta] = useState(false), [sel, setSel] = useState(0);
+/* ---------- Busca geral (pedido do Danilo em 05/12/2026) ----------
+ * Fica na barra preta e acha em todo o sistema: O.S., orçamentos, clientes (nome, fantasia, telefone, documento), veículos,
+ * produtos, fornecedores e as telas (atalhos como Nova O.S., Novo orçamento, Óleo e filtros, Notas da SEFAZ).
+ * Número de telefone: digitou parte dele e o cliente (ou fornecedor) cadastrado com aquele número aparece, com o trecho marcado. */
+const sem = t => String(t || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
+/** texto com o trecho achado marcado */
+function destaca(txt, q) {
+  const t = String(txt || ""), i = q ? sem(t).indexOf(sem(q)) : -1;
+  if (i < 0 || sem(t).length !== t.length) return t;
+  return [t.slice(0, i), html`<mark>${t.slice(i, i + q.length)}</mark>`, t.slice(i + q.length)];
+}
+/** telefone com os dígitos digitados marcados (aceita parênteses e traço no texto) */
+function destacaFone(txt, q) {
+  const t = String(txt || ""), d = soDig(q);
+  if (d.length < 3) return t;
+  const pos = []; for (let i = 0; i < t.length; i++) if (/\d/.test(t[i])) pos.push(i);
+  const ix = soDig(t).indexOf(d); if (ix < 0) return t;
+  const ini = pos[ix], fim = pos[ix + d.length - 1];
+  return [t.slice(0, ini), html`<mark>${t.slice(ini, fim + 1)}</mark>`, t.slice(fim + 1)];
+}
+const TIPOS_BUSCA = [["os", "O.S.", "O.S."], ["orc", "Orçamentos", "Orçamento"], ["cli", "Clientes", "Cliente"], ["vei", "Veículos", "Veículo"], ["pro", "Produtos", "Produto"], ["for", "Fornecedores", "Fornecedor"], ["tela", "Telas", "Tela"]];
+const TELAS_BUSCA = [["Nova O.S.", "/entrada", "entrada", "nova os abrir ordem de servico"], ["Novo orçamento", "/orcamento/novo", "orcar", "novo orcamento"], ["Óleo e filtros", "/oleo-filtros", null, "oleo filtros gota"], ["Notas da SEFAZ", "/sefaz", "cadastrar", "sefaz notas fiscais nota"], ["Entrada de nota fiscal", "/nfe", "cadastrar", "entrada nfe xml compra"], ["Orçamentos", "/orcamentos", "orcar", "orcamentos"], ["Backup", "/backup", "ajustes", "backup copia"], ["Peças por catálogo", "/pecas", "verValores", "pecas catalogo"], ["Painel Financeiro", "/painel-financeiro", "financeiro", "painel financeiro entradas saidas"], ["DRE gerencial", "/dre", "financeiro", "dre resultado"], ["Fluxo de Caixa Diário", "/fluxo-diario", "financeiro", "fluxo caixa"], ["Previsão de caixa", "/caixa", "financeiro", "previsao caixa"], ["Relatórios", "/relatorios", "verValores", "relatorios"], ["Venda de balcão", "/balcao", "verValores", "balcao venda"], ["Agenda", "/agenda", null, "agenda agendamentos"], ["Compras", "/compras", "verValores", "compras fornecedores pedidos"]];
+function BuscaGeral() {
+  const { dados, ir, perfil } = useApp();
+  const [q, setQ] = useState(""), [aberta, setAberta] = useState(false), [sel, setSel] = useState(0), [orcs, setOrcs] = useState(null);
   const ref = useRef(null), inp = useRef(null);
   useEffect(() => {
     const tecla = e => { if (e.key === "F3" || (e.key === "k" && (e.ctrlKey || e.metaKey))) { e.preventDefault(); inp.current && inp.current.focus(); inp.current && inp.current.select(); } };
@@ -38,34 +59,94 @@ function BuscaRapida() {
     document.addEventListener("keydown", tecla); document.addEventListener("pointerdown", fora);
     return () => { document.removeEventListener("keydown", tecla); document.removeEventListener("pointerdown", fora); };
   }, []);
-  const res = useMemo(() => {
+  // os orçamentos não vêm na carga geral: lê uma vez, na primeira vez que a busca é usada (só quem orça)
+  const carregouOrc = useRef(false);
+  const lerOrcamentos = () => { if (carregouOrc.current || !pode(perfil, "orcar")) return; carregouOrc.current = true; Promise.resolve().then(() => api.orcamentos.listar()).then(l => setOrcs(l || [])).catch(() => { carregouOrc.current = false; }); };
+  const grupos = useMemo(() => {
     const t = q.trim(); if (t.length < 2) return [];
-    const n = norm(t), d = soDig(t), p = normPlaca(t), out = [];
-    // O.S. pelo número, pela placa ou pelo nome do cliente (pedido do Danilo em 22/11/2026: a busca promete "placa, O.S., cliente" e tem de achar pelos três)
-    dados.ordens.filter(o => (d && d === t && d.length <= 6 && String(o.numero) === String(+d)) || (p.length >= 3 && ((o.veiculo && o.veiculo.placa) || "").includes(p)) || (n.length >= 3 && norm((o.cliente && o.cliente.nome) || "").includes(n)))
-      .sort((x, y) => (ABERTOS.includes(y.status) ? 1 : 0) - (ABERTOS.includes(x.status) ? 1 : 0) || y.numero - x.numero).slice(0, 6)
-      .forEach(o => out.push({ k: "os" + o.id, ic: I.lista, t: numOS(o.numero) + " · " + exPlaca(o.veiculo.placa), s: o.cliente.nome + " · " + (situacaoOS(o) || { t: o.status }).t, r: "/os/" + o.id }));
-    dados.veiculos.filter(v => (p.length >= 3 && v.placa && v.placa.includes(p)) || (n.length >= 3 && norm([v.marca, v.modelo].filter(Boolean).join(" ")).includes(n))).slice(0, 6).forEach(v => out.push({ k: "v" + v.id, ic: I.carro, t: exPlaca(v.placa) + " · " + [v.marca, v.modelo].filter(Boolean).join(" "), s: ((dados.clientes.find(c => c.id === v.cliente_id) || {}).nome) || "sem proprietário", r: "/veiculo/" + v.id }));
-    if (n.length >= 2) dados.clientes.filter(c => norm(c.nome).includes(n) || norm(c.fantasia).includes(n) || (d.length >= 4 && soDig(c.telefone).includes(d))).slice(0, 6)
-      .forEach(c => out.push({ k: "c" + c.id, ic: I.pessoas, t: c.nome, s: [c.codigo ? "cód. " + c.codigo : "", c.telefone ? fmtTel(c.telefone) : ""].filter(Boolean).join(" · "), r: "/cliente/" + c.id }));
-    return out.slice(0, 10);
-  }, [q, dados]);
+    const n = norm(t), d = soDig(t), p = normPlaca(t), soNum = /^[\d\s()+.\-]+$/.test(t), fone = soNum && d.length >= 4;
+    const g = { os: [], orc: [], cli: [], vei: [], pro: [], for: [], tela: [] };
+    const telOk = x => fone && soDig(x).includes(d);
+    dados.ordens.filter(o => (d && d === t && d.length <= 6 && String(o.numero) === String(+d)) || (p.length >= 3 && ((o.veiculo && o.veiculo.placa) || "").includes(p)) || (n.length >= 3 && norm((o.cliente && o.cliente.nome) || "").includes(n)) || (o.cliente && telOk(o.cliente.telefone)))
+      .sort((x, y) => (ABERTOS.includes(y.status) ? 1 : 0) - (ABERTOS.includes(x.status) ? 1 : 0) || y.numero - x.numero).slice(0, 5)
+      .forEach(o => g.os.push({ k: "os" + o.id, t: numOS(o.numero) + " · " + exPlaca(o.veiculo.placa), s: o.cliente.nome + " · " + (situacaoOS(o) || { t: o.status }).t, r: "/os/" + o.id }));
+    (orcs || []).filter(o => (d && d === t && d.length <= 6 && String(o.numero) === String(+d)) || (p.length >= 3 && normPlaca((o.veiculo && o.veiculo.placa) || "").includes(p)) || (n.length >= 3 && norm((o.cliente && o.cliente.nome) || "").includes(n)) || (o.cliente && telOk(o.cliente.telefone)))
+      .slice(0, 5).forEach(o => g.orc.push({ k: "orc" + o.id, t: numORC(o.numero) + (o.veiculo && o.veiculo.placa ? " · " + exPlaca(o.veiculo.placa) : ""), s: ((o.cliente && o.cliente.nome) || "sem nome") + " · " + ({ elaboracao: "Em elaboração", enviado: "Enviado", aprovado: "Aprovado", recusado: "Recusado" }[o.situacao] || o.situacao), r: "/orcamento/" + o.id }));
+    dados.clientes.filter(c => norm(c.nome).includes(n) || norm(c.fantasia).includes(n) || norm(c.email).includes(n) || (soNum && d.length >= 4 && (telOk(c.telefone) || telOk(c.telefone2) || telOk(c.telefone3) || soDig(c.doc).includes(d))))
+      .slice(0, 6).forEach(c => { const tels = [c.telefone, c.telefone2, c.telefone3].filter(Boolean); const ach = fone ? tels.find(x => soDig(x).includes(d)) : null;
+        g.cli.push({ k: "c" + c.id, t: c.nome, fone: ach ? fmtTel(ach) : null, s: ach ? "" : [c.codigo ? "cód. " + c.codigo : "", tels[0] ? fmtTel(tels[0]) : ""].filter(Boolean).join(" · "), r: "/cliente/" + c.id }); });
+    dados.veiculos.filter(v => (p.length >= 3 && v.placa && v.placa.includes(p)) || (n.length >= 3 && norm([v.marca, v.modelo].filter(Boolean).join(" ")).includes(n))).slice(0, 5)
+      .forEach(v => g.vei.push({ k: "v" + v.id, t: exPlaca(v.placa) + " · " + [v.marca, v.modelo].filter(Boolean).join(" "), s: ((dados.clientes.find(c => c.id === v.cliente_id) || {}).nome) || "sem proprietário", r: "/veiculo/" + v.id }));
+    if (n.length >= 3 && !soNum) dados.produtos.filter(x => x.ativo !== false && (norm(x.descricao).includes(n) || norm(x.referencia).includes(n) || norm(x.codigo_barras).includes(n))).slice(0, 5)
+      .forEach(x => g.pro.push({ k: "p" + x.id, t: x.descricao, s: [x.referencia, "estoque " + (+x.estoque_atual || 0)].filter(Boolean).join(" · "), r: "/cadastros?aba=produtos&q=" + encodeURIComponent(x.referencia || x.descricao) }));
+    (dados.fornecedores || []).filter(f => norm(f.nome).includes(n) || norm(f.fantasia).includes(n) || (soNum && telOk(f.telefone))).slice(0, 4)
+      .forEach(f => { const ach = fone && telOk(f.telefone); g.for.push({ k: "f" + f.id, t: f.nome || f.fantasia, fone: ach ? fmtTel(f.telefone) : null, s: ach ? "" : (f.telefone ? fmtTel(f.telefone) : ""), r: "/cadastros?aba=fornecedores" }); });
+    if (!soNum) TELAS_BUSCA.filter(([nome, , perm, kw]) => (!perm || pode(perfil, perm)) && (sem(nome).includes(n) || kw.includes(n))).slice(0, 4).forEach(([nome, r]) => g.tela.push({ k: "t" + r, t: nome, s: "abrir a tela", r }));
+    return TIPOS_BUSCA.filter(([k]) => g[k].length).map(([k, nome, um]) => [k, nome, g[k], um]);
+  }, [q, dados, orcs]);
+  const plano = useMemo(() => grupos.flatMap(([, , l]) => l), [grupos]);
   useEffect(() => setSel(0), [q]);
   const abrir = r => { setQ(""); setAberta(false); inp.current && inp.current.blur(); ir(r.r); };
   const tecla = e => {
-    if (e.key === "ArrowDown") { e.preventDefault(); setSel(s => Math.min(res.length - 1, s + 1)); }
+    if (e.key === "ArrowDown") { e.preventDefault(); setSel(s => Math.min(plano.length - 1, s + 1)); }
     else if (e.key === "ArrowUp") { e.preventDefault(); setSel(s => Math.max(0, s - 1)); }
-    else if (e.key === "Enter" && res[sel]) { e.preventDefault(); abrir(res[sel]); }
+    else if (e.key === "Enter" && plano[sel]) { e.preventDefault(); abrir(plano[sel]); }
     else if (e.key === "Escape") { setQ(""); setAberta(false); e.target.blur(); }
   };
+  const tt = q.trim(), soNum = /^[\d\s()+.\-]+$/.test(tt);
+  let i = -1;
   return html`<div class="busca-rapida-topo" ref=${ref}>
     <span class="br-ic">${ICON_BUSCA}</span>
-    <input ref=${inp} type="search" class="inp" aria-label="Busca rápida" placeholder="Buscar O.S., placa ou cliente" value=${q}
-      onInput=${e => { setQ(e.target.value); setAberta(true); }} onFocus=${() => setAberta(true)} onKeyDown=${tecla} />
+    <input ref=${inp} type="search" class="inp" id="busca-rapida" aria-label="Busca geral" placeholder="Buscar em todo o sistema: O.S., placa, cliente, telefone, peça…" value=${q}
+      onInput=${e => { setQ(e.target.value); setAberta(true); }} onFocus=${() => { setAberta(true); lerOrcamentos(); }} onKeyDown=${tecla} />
     <kbd>F3</kbd>
-    ${aberta && q.trim().length >= 2 ? html`<div class="br-lista" role="listbox">${res.length ? res.map((r, i) => html`<button type="button" key=${r.k} role="option" aria-selected=${i === sel ? "true" : "false"} class=${i === sel ? "sel" : ""} onMouseEnter=${() => setSel(i)} onClick=${() => abrir(r)}>
-        <span class="br-i">${r.ic}</span><span class="br-t"><b>${r.t}</b><small>${r.s}</small></span></button>`) : html`<div class="br-vazio">Nada encontrado para “${q}”.</div>`}</div>` : null}
+    ${aberta ? html`<div class="br-lista" role="listbox">${tt.length < 2
+      ? html`<div class="br-vazio">Digite um nome, placa, nº de O.S., telefone ou peça.</div><div class="br-dica">Busca em: O.S. · orçamentos · clientes · veículos · produtos · fornecedores · telas</div>`
+      : plano.length ? html`${grupos.map(([k, nome, l, um]) => html`<div class="br-cab" key=${k}><span>${nome}</span><span>${l.length}</span></div>
+          ${l.map(r => { i++; const ix = i; return html`<button type="button" key=${r.k} role="option" aria-selected=${ix === sel ? "true" : "false"} class=${ix === sel ? "sel" : ""} onMouseEnter=${() => setSel(ix)} onClick=${() => abrir(r)}>
+            <span class="br-tp">${um}</span><span class="br-nm">${soNum && k === "os" ? r.t : destaca(r.t, tt)}</span>
+            <small>${r.fone ? html`${destacaFone(r.fone, tt)}` : destaca(r.s, tt)}</small></button>`; })}`)}
+          <div class="br-dica">Enter abre o primeiro · Esc fecha</div>`
+      : html`<div class="br-vazio">Nada encontrado para “${q}”.</div>`}</div>` : null}
   </div>`;
+}
+
+/** Relógio digital da barra preta (hora, segundos e data) */
+function Relogio() {
+  const [t, setT] = useState(() => new Date());
+  useEffect(() => { const i = setInterval(() => setT(new Date()), 1000); return () => clearInterval(i); }, []);
+  const p = n => String(n).padStart(2, "0");
+  const dt = t.toLocaleDateString("pt-BR", { weekday: "short", day: "numeric", month: "short" }).replace(/\./g, "");
+  return html`<div class="rel" role="timer" title=${t.toLocaleDateString("pt-BR", { weekday: "long", day: "numeric", month: "long", year: "numeric" })}><span class="hh">${p(t.getHours())}:${p(t.getMinutes())}</span><span class="ss">:${p(t.getSeconds())}</span><small class="dt">${dt}</small></div>`;
+}
+
+/** Usuário da barra preta: nome, papel e uma lista com tema, instalar no computador e sair */
+function MenuUsuario() {
+  const { perfil, sair } = useApp();
+  const [aberto, setAberto] = useState(false), ref = useRef(null);
+  useEffect(() => {
+    if (!aberto) return;
+    const fora = e => { if (ref.current && !ref.current.contains(e.target)) setAberto(false); };
+    const esc = e => { if (e.key === "Escape") setAberto(false); };
+    document.addEventListener("pointerdown", fora); document.addEventListener("keydown", esc);
+    return () => { document.removeEventListener("pointerdown", fora); document.removeEventListener("keydown", esc); };
+  }, [aberto]);
+  const iniciais = String(perfil.nome || "?").trim().split(/\s+/).map(x => x[0]).slice(0, 2).join("").toUpperCase();
+  const papel = { admin: "Administrador", consultor: "Consultor", mecanico: "Mecânico" }[perfil.papel] || "";
+  return html`<div class="usr" ref=${ref}>
+    <button type="button" class="usr-btn" aria-haspopup="true" aria-expanded=${aberto ? "true" : "false"} onClick=${() => setAberto(!aberto)}><span class="usr-av">${iniciais}</span><span class="usr-t"><b>${perfil.nome}</b><small>${papel}</small></span></button>
+    ${aberto ? html`<div class="usr-pop" role="menu">
+      <${BotaoTema} classe="usr-it" comTexto=${true} />
+      <${BotaoInstalar} classe="usr-it" texto="Instalar no computador" />
+      <div class="usr-sep"></div>
+      <button type="button" class="usr-it usr-sair" onClick=${sair}>${I.sair}<span>Sair</span></button>
+    </div>` : null}
+  </div>`;
+}
+/** Barra preta de cima (só PC): logo, busca geral, relógio, situação, avisos e usuário */
+export function BarraPreta({ offline, pend, enviarFila, onLogo }) {
+  return html`<${BuscaGeral} /><${Relogio} />
+    <${Situacao} offline=${offline} pend=${pend} enviarFila=${enviarFila} /><${Sino} /><${MenuUsuario} />`;
 }
 
 /** Situação da conexão, da fila e da pasta de dados */
@@ -175,7 +256,7 @@ export function Proporcao() {
   </div>`;
 }
 
-export function BarraTopo({ titulo, offline, pend, enviarFila }) {
+export function BarraTopo({ titulo }) {
   const { perfil, ir } = useApp();
   useEffect(() => {
     const tecla = e => {
@@ -187,18 +268,7 @@ export function BarraTopo({ titulo, offline, pend, enviarFila }) {
   }, []);
   return html`<header class="barra-topo">
     <h1 class="bt-titulo">${titulo}</h1>
-    <${BuscaRapida} />
-    <div class="bt-dir">
-      <${BotaoInstalar} />
-      <${Situacao} offline=${offline} pend=${pend} enviarFila=${enviarFila} />
-      <${Sino} />
-      <${Proporcao} />
-      <${BotaoTema} classe="btn-icone" />
-      <button type="button" class="btn btn-sm bt-oleo" title="Óleo e filtros pelo modelo do carro" aria-label="Óleo e filtros" onClick=${() => ir("/oleo-filtros")}>${I.gota}<span>Óleo e filtros</span></button>
-      ${pode(perfil, "financeiro") ? html`<button type="button" class="btn btn-sm bt-oleo bt-fin" title="Painel Financeiro: entradas, saídas, faturamento e meta do mês" aria-label="Painel Financeiro" onClick=${() => ir("/painel-financeiro")}>${I.grafico}<span>Painel Financeiro</span></button>` : null}
-      ${pode(perfil, "orcar") ? html`<button type="button" class="btn btn-sm bt-novo-orc" title="Novo orçamento, sem abrir O.S." onClick=${() => ir("/orcamento/novo")}>${I.mais}<span>Novo orçamento</span></button>` : null}
-      ${pode(perfil, "entrada") ? html`<button type="button" class="btn btn-pri btn-sm" title="Nova O.S. (F2)" onClick=${() => ir("/entrada")}>${I.mais}<span>Nova O.S.</span></button>` : null}
-    </div>
+    <div class="bt-dir"><${Proporcao} /></div>
   </header>`;
 }
 

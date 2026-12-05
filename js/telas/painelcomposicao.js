@@ -17,7 +17,7 @@ const num = v => Number(v) || 0;
 const pct = (a, b) => (b ? Math.round((a / b) * 100) : 0);
 const curto = v => (v >= 1000 ? (v / 1000).toLocaleString("pt-BR", { maximumFractionDigits: 1 }) + " mil" : String(Math.round(v)));
 
-function useLargura(ref) {
+export function useLargura(ref) {
   const [w, setW] = useState(900);
   useEffect(() => {
     const el = ref.current; if (!el) return;

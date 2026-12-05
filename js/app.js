@@ -9,7 +9,7 @@ import { sessaoDoPC, sairDoPC, temAcessoGuardado } from "./acesso.js";
 import { iniciarPasta, gravarDadosNaPasta, lerDaPasta, ouvirPasta, pastaSuportada, gravarBackupNaPasta, backupDaPasta } from "./pasta.js";
 import { AssistentePasta } from "./telas/dadoslocais.js";
 import { OSPendente } from "./telas/pendente.js";
-import { Ctx, Modal, I } from "./ui.js";
+import { Ctx, Modal, I, useApp } from "./ui.js";
 import { cfgCompleta, pode, etapaOS } from "./regras.js";
 import { Conexao, Login, Pendente, GuardarAcessoModal } from "./telas/login.js";
 import { Painel, Ordens } from "./telas/painel.js";
@@ -44,7 +44,8 @@ import { Robo } from "./telas/robo.js";
 import { Funcionarios, FuncionarioTela } from "./telas/funcionarios.js";
 import { DocumentosRH } from "./telas/rh.js";
 import { Comissao } from "./telas/comissao.js";
-import { BarraTopo, Sino } from "./telas/topo.js";
+import { BarraTopo, Sino, BarraPreta } from "./telas/topo.js";
+import { Fita } from "./telas/fita.js";
 import { DadosLocais } from "./telas/dadoslocais.js";
 import { OleoFiltros } from "./telas/oleofiltros.js";
 import { Compras } from "./telas/compraspecas.js";
@@ -58,7 +59,7 @@ try { localStorage.removeItem("dtcar-modo"); } catch (e) {} // o visual "modo ba
 // Pedido do Danilo em 12/11/2026: a virada foi em 02/11 e a faixa ainda piscava a cada abertura (antes de os Ajustes carregarem)
 // e ficava na tela quando os Ajustes não podiam ser lidos. Sem a informação, não mostra.
 const lerRota = () => { const h = (location.hash || "").replace(/^#/, "") || "/painel"; return h.startsWith("/") ? h : "/" + h; };
-const TITULOS = { compras: "Compras", pecas: "Peças por catálogo", historico: "Histórico de serviços", "app-mecanico": "App do celular (APK)", "oleo-filtros": "Óleo e filtros", agenda: "Agenda", orcamentos: "Orçamentos", orcamento: "Orçamento", painel: "Painel", entrada: "Nova O.S.", ordens: "Ordens de serviço", os: "Ordem de serviço", cadastros: "Cadastros", cliente: "Cliente", veiculo: "Veículo", mais: "Mais", equipe: "Equipe", ajustes: "Ajustes", recibos: "Recibos", importar: "Importar do OS Oficina", balcao: "Venda de balcão", nfe: "Entrada de nota fiscal", relatorios: "Relatórios", financeiro: "Contas a pagar", pedidos: "Pedidos de compra", receber: "Contas a receber", boletos: "Boletos Sicredi", caixa: "Previsão de caixa", "painel-financeiro": "Painel Financeiro", dre: "DRE gerencial", "fluxo-diario": "Fluxo de Caixa Diário", inteligencia: "Inteligência do Negócio", backup: "Backup", sefaz: "Notas da SEFAZ", funcionarios: "Funcionários", funcionario: "Funcionário", comissao: "Comissão", rh: "Documentos do RH", "dados-locais": "Dados neste computador", whatsapp: "WhatsApp", "meu-numero": "Meu número no WhatsApp", email: "E-mail da oficina", robo: "Robô do e-mail" };
+const TITULOS = { compras: "Compras", pecas: "Peças por catálogo", historico: "Histórico de serviços", "app-mecanico": "Equipe e app", "oleo-filtros": "Óleo e filtros", agenda: "Agenda", orcamentos: "Orçamentos", orcamento: "Orçamento", painel: "Painel", entrada: "Nova O.S.", ordens: "Ordens de serviço", os: "Ordem de serviço", cadastros: "Cadastros", cliente: "Cliente", veiculo: "Veículo", mais: "Mais", equipe: "Equipe e app", ajustes: "Ajustes", recibos: "Recibos", importar: "Importar do OS Oficina", balcao: "Venda de balcão", nfe: "Entrada de nota fiscal", relatorios: "Relatórios", financeiro: "Contas a pagar", pedidos: "Pedidos de compra", receber: "Contas a receber", boletos: "Boletos Sicredi", caixa: "Previsão de caixa", "painel-financeiro": "Painel Financeiro", dre: "DRE gerencial", "fluxo-diario": "Fluxo de Caixa Diário", inteligencia: "Inteligência do Negócio", backup: "Backup", sefaz: "Notas da SEFAZ", funcionarios: "Funcionários", funcionario: "Funcionário", comissao: "Comissão", rh: "Documentos do RH", "dados-locais": "Dados neste computador", whatsapp: "WhatsApp", "meu-numero": "Meu número no WhatsApp", email: "E-mail da oficina", robo: "Robô do e-mail" };
 const SINC = ["ordens", "clientes", "veiculos", "produtos", "fornecedores"];
 // menu do celular (barra inferior) e menu lateral do computador
 // no programa com banco no PC, estas telas leem do banco do PC sem internet (consulta)
@@ -69,14 +70,6 @@ const SO_ONLINE = { compras: "Os preços dos fornecedores, o carrinho e os pedid
   comissao: "A comissão lê os apontamentos do app e lança na O.S. e na folha, tudo no servidor.", funcionarios: "Funcionários e lançamentos ficam no servidor.", funcionario: "Funcionários e lançamentos ficam no servidor.", rh: "Os documentos do RH ficam no servidor.", backup: "O backup lê tudo do servidor.",
   importar: "A carga do sistema antigo grava no servidor.", whatsapp: "A conexão do WhatsApp fica no servidor.", "meu-numero": "O robô do seu número fica no servidor.", email: "O e-mail da oficina fica no servidor.", robo: "O robô lê o e-mail no servidor.", equipe: "A equipe e os acessos ficam no servidor." };
 const NAV = [["/painel", "Painel", "painel"], ["/ordens", "O.S.", "lista"], ["+", "Novo", "mais"], ["/cadastros", "Cadastros", "pessoas"], ["/mais", "Mais", "menu"]];
-const LATERAL = [
-  ["Operação", [["/painel", "Painel", "painel"], ["/ordens", "Ordens de serviço", "lista"], ["/entrada", "Nova O.S.", "mais", "entrada"], ["/orcamentos", "Orçamentos", "nota", "orcar"], ["/agenda", "Agenda", "calendario"], ["/balcao", "Venda de balcão", "carrinho", "verValores"], ["/compras", "Compras", "carrinho", "verValores"]]],
-  ["Cadastros", [["/cadastros", "Clientes", "pessoas"], ["/cadastros?aba=veiculos", "Veículos", "carro"], ["/cadastros?aba=produtos", "Produtos e estoque", "caixa"], ["/cadastros?aba=fornecedores", "Fornecedores", "fabrica"]]],
-  ["Financeiro", [["/painel-financeiro", "Painel Financeiro", "grafico", "financeiro"], ["/dre", "DRE gerencial", "grafico", "financeiro"], ["/fluxo-diario", "Fluxo de Caixa Diário", "grafico", "financeiro"], ["/inteligencia", "Inteligência do Negócio", "grafico", "financeiro"], ["/receber", "Contas a receber", "dinheiro", "verValores"], ["/financeiro", "Contas a pagar", "dinheiro", "financeiro"], ["/caixa", "Previsão de caixa", "grafico", "financeiro"], ["/recibos", "Recibos", "recibo", "verValores"], ["/sefaz", "Notas da SEFAZ", "nuvem", "cadastrar"], ["/relatorios", "Relatórios", "grafico", "verValores"]]],
-  ["RH", [["/funcionarios", "Funcionários e folha", "pessoas", "financeiro"], ["/comissao", "Comissão", "dinheiro", "financeiro"], ["/rh", "Documentos do RH", "nota", "financeiro"]]],
-  ["Sistema", [["/ajustes", "Ajustes", "ajuste", "ajustes"], ["/whatsapp", "WhatsApp e e-mail", "whats", "ajustes"], ["/app-mecanico", "App do celular (APK)", "carro", "ajustes"], ["/dados-locais", "Dados no computador", "caixa"]]],
-];
-
 // Selo do menu "Contas a pagar" (v45, pedido do Danilo em 08/11/2026): vencidas, vencem hoje e vencem amanhã.
 // Na sexta (e no fim de semana) "amanhã" vai até a segunda, como o aviso do WhatsApp (contas_aviso_ate no v45).
 export function alertaPagar(lista, hoje = hojeISO()) {
@@ -86,6 +79,14 @@ export function alertaPagar(lista, hoje = hojeISO()) {
   const ab = (lista || []).filter(c => c.status === "aberta" && c.vencimento);
   return { vencidas: ab.filter(c => c.vencimento < hoje).length, hoje: ab.filter(c => c.vencimento === hoje).length,
            amanha: ab.filter(c => c.vencimento > hoje && c.vencimento <= ate).length };
+}
+
+/** Equipe e app numa tela só, com duas abas: Pessoas (acessos e papéis) e App do sistema (APK, itens e quem usa) */
+function EquipeEApp({ aba, children }) {
+  const { ir } = useApp();
+  return html`<div class="eq-abas-pai"><div class="pagina"><div class="eq-abas" role="tablist" aria-label="Equipe e app">
+    ${[["pessoas", "Pessoas", "/equipe"], ["app", "App do sistema", "/app-mecanico"]].map(([k, t, r]) => html`<button type="button" role="tab" key=${k} aria-selected=${aba === k ? "true" : "false"} onClick=${() => aba !== k && ir(r)}>${t}</button>`)}
+  </div></div>${children}</div>`;
 }
 
 function App() {
@@ -465,7 +466,7 @@ function App() {
     cliente: () => html`<${ClienteTela} id=${param} key=${param} />`, veiculo: () => html`<${VeiculoTela} id=${param} key=${param} />`,
     cadastros: () => html`<${Cadastros} params=${params} key=${qs || ""} />`, catalogo: () => html`<${Cadastros} params=${{ aba: "produtos" }} />`,
     "dados-locais": () => html`<${DadosLocais} />`, "oleo-filtros": () => html`<${OleoFiltros} />`, pecas: () => html`<${PecasCatalogo} />`, historico: () => html`<${Historico} />`, compras: () => html`<${Compras} params=${params} key=${qs || ""} />`,
-    mais: () => html`<${Mais} />`, equipe: () => html`<${Equipe} />`, ajustes: () => html`<${Ajustes} params=${params} key=${qs || ""} />`, "app-mecanico": () => html`<${AppMecanico} />`,
+    mais: () => html`<${Mais} />`, equipe: () => html`<${EquipeEApp} aba="pessoas"><${Equipe} /></${EquipeEApp}>`, ajustes: () => html`<${Ajustes} params=${params} key=${qs || ""} />`, "app-mecanico": () => html`<${EquipeEApp} aba="app"><${AppMecanico} /></${EquipeEApp}>`,
     recibos: () => html`<${Recibos} />`, importar: () => html`<${Importar} />`,
     balcao: () => html`<${Balcao} params=${params} key=${qs || ""} />`, nfe: () => html`<${EntradaNFe} params=${params} key=${qs || ""} />`, sefaz: () => html`<${NotasSefaz} />`, whatsapp: () => html`<${WhatsApp} />`, "meu-numero": () => html`<${WhatsAppPessoal} />`, email: () => html`<${Email} params=${params} key=${qs || ""} />`, robo: () => html`<${Robo} />`, relatorios: () => html`<${Relatorios} params=${params} key=${qs || ""} />`,
     financeiro: () => html`<${Financeiro} params=${params} key=${qs || ""} />`, pedidos: () => html`<${PedidosCompra} />`, agenda: () => html`<${Agenda} params=${params} key=${qs || ""} />`, orcamentos: () => html`<${Orcamentos} />`, orcamento: () => html`<${Orcamento} id=${param} key=${param} />`, receber: () => html`<${ContasReceber} />`, boletos: () => html`<${Boletos} />`, caixa: () => html`<${PrevisaoCaixa} />`, "painel-financeiro": () => html`<${PainelFinanceiro} />`, dre: () => html`<${DRE} />`, "fluxo-diario": () => html`<${FluxoDiario} />`, inteligencia: () => html`<${Inteligencia} />`, backup: () => html`<${Backup} />`,
@@ -481,26 +482,14 @@ function App() {
       <button type="button" class=${"btn " + (conf.perigo ? "btn-perigo" : "btn-pri")} onClick=${() => { conf.res(true); setConf(null); }}>${conf.botao}</button></div></${Modal}>` : null}`;
 
   return html`<${Ctx.Provider} value=${ctx}>
-    <aside class="lateral" aria-label="Menu">
+    <aside class="lateral" aria-label="Barra superior">
       <button type="button" class="lateral-marca" onClick=${() => ir("/painel")} aria-label="Painel"><img src="icons/logo-branco-sm.png" alt="DTCar Centro Automotivo" /></button>
-      <button type="button" class="lat-direto" aria-current=${base === "painel" ? "page" : undefined} onClick=${() => ir("/painel")}>Painel</button>
-      <button type="button" class="lat-direto" aria-current=${["ordens", "os", "entrada"].includes(base) ? "page" : undefined} onClick=${() => ir("/ordens")}>O.S.</button>
-      ${LATERAL.map(([grupo, itens]) => { const vis = itens.filter(it => !it[3] || pode(perfil, it[3])); if (!vis.length) return null;
-        const noGrupo = vis.some(([r]) => rota === r || "/" + base === r.split("?")[0] || (r === "/whatsapp" && ["email", "robo", "meu-numero"].includes(base)) || (r === "/ajustes" && ["equipe", "backup", "importar"].includes(base)));
-        const nbG = grupo === "Financeiro" ? (pagar ? pagar.vencidas + pagar.hoje + pagar.amanha : 0) + (vencidasRec || 0) : 0;
-        return html`<nav key=${grupo} class="lateral-grupo">
-        <button type="button" class="lateral-grupo-tit" aria-haspopup="true" aria-current=${noGrupo ? "page" : undefined}>${grupo}<i aria-hidden="true">▾</i>${nbG ? html`<em class=${"lat-badge" + ((pagar && pagar.vencidas) || vencidasRec ? "" : " lat-badge-aviso")} aria-label=${nbG + " conta(s) para olhar"}>${nbG}</em>` : null}</button>
-        <div class="lat-menu">
-        ${vis.map(([r, t, ic]) => { const [rb, rq] = r.split("?"); const ativo = rota === r || (!rq && "/" + base === rb && (!qs || rb !== "/cadastros")) || (rb === "/cadastros" && !rq && (base === "cliente" || (base === "cadastros" && !qs))) || (rb === "/cadastros" && rq && base === "cadastros" && qs === rq) || (r === "/cadastros?aba=veiculos" && base === "veiculo") || (r === "/whatsapp" && ["email", "robo", "meu-numero"].includes(base)) || (r === "/funcionarios" && base === "funcionario") || (r === "/sefaz" && base === "nfe") || (r === "/ajustes" && ["equipe", "backup", "importar"].includes(base));
-          const pg = r === "/financeiro" && pagar ? pagar : null, nb = r === "/receber" ? vencidasRec : pg ? pg.vencidas + pg.hoje + pg.amanha : 0;
-          const dica = pg ? [pg.vencidas && pg.vencidas + " vencida(s)", pg.hoje && pg.hoje + " vence(m) hoje", pg.amanha && pg.amanha + " vence(m) amanhã"].filter(Boolean).join(", ") : nb + " parcela(s) vencida(s)";
-          return html`<button type="button" key=${r} aria-current=${ativo ? "page" : undefined} onClick=${() => ir(r)}>${I[ic]}<span>${t}</span>${nb ? html`<em class=${"lat-badge" + (pg && !pg.vencidas ? " lat-badge-aviso" : "")} title=${dica} aria-label=${dica}>${nb}</em>` : null}</button>`; })}
-        </div></nav>`; })}
-      <div class="lateral-pe"><span class="lateral-user"><b>${perfil.nome}</b><small>${{ admin: "Administrador", consultor: "Consultor", mecanico: "Mecânico" }[perfil.papel]}</small></span><button type="button" class="btn-link" onClick=${sair}>Sair</button></div>
+      <${BarraPreta} offline=${offline} pend=${pend} enviarFila=${enviarFila} />
     </aside>
+    <${Fita} perfil=${perfil} base=${base} rota=${rota} qs=${qs} ir=${ir} pagar=${pagar} vencidasRec=${vencidasRec} />
     <header class="topo"><div class="topo-in">${modoApp() ? html`<button type="button" class="app-voltar" onClick=${voltarAoApp} aria-label="Voltar ao início do app">‹ Início</button>` : html`<button type="button" class="marca marca-logo" onClick=${() => ir("/painel")} aria-label="DTCar Centro Automotivo · Painel"><img src="icons/logo-branco-sm.png" alt="DTCar Centro Automotivo" /></button>`}
       <div class="titulo">${TITULOS[base] || ""}</div>${modoApp() ? null : html`<${Sino} classe="sino-cel" />`}</div></header>
-    ${modoApp() ? null : html`<${BarraTopo} titulo=${TITULOS[base] || "Painel"} offline=${offline} pend=${pend} enviarFila=${enviarFila} />`}
+    ${modoApp() ? null : html`<${BarraTopo} titulo=${TITULOS[base] || "Painel"} />`}
     <main>${cfg.espelhoLegado === true ? html`<div class=${"faixa-transicao" + (transAberta ? " aberta" : "")} role="note"><b>Período de transição: o sistema oficial ainda é o OS Oficina.</b> Lance O.S., recibos e cadastros reais no OS Oficina; aqui é consulta e treino. A próxima carga substitui clientes, veículos, produtos, O.S., recibos, vendas, estoque e contas a receber. Contas a pagar, fornecedores e funcionários <b>não</b> são limpos: não lance testes nessas áreas.${pode(perfil, "ajustes") ? html` <button type="button" class="btn-link" onClick=${() => ir("/importar")}>Carga e virada</button>` : null}<button type="button" class="faixa-trans-mais" aria-expanded=${transAberta ? "true" : "false"} onClick=${() => setTransAberta(!transAberta)}>${transAberta ? "Recolher" : "Ver detalhes"}</button></div>` : null}${novaVersao ? html`<div class="faixa-versao" role="status"><b>Nova versão do DTCar Gestão disponível.</b> Salve o que estiver fazendo e clique em atualizar. <button type="button" class="btn btn-sm btn-pri" onClick=${() => location.reload()}>Atualizar agora</button></div>` : null}${!offline && pendOS.length ? html`<div class="faixa-offline" role="status"><b>${pendOS.length} O.S. aberta(s) sem internet aguardando envio</b> (${pendOS.map(x => x.provisorio).join(", ")}). <button type="button" class="btn-link" onClick=${enviarFila}>Enviar agora</button></div>` : null}${!offline && pendAlt.length ? html`<div class="faixa-offline" role="status">${conflitos.length
       ? html`<b>${conflitos.length} alteração(ões) feita(s) sem internet com conflito</b>: alguém mudou a mesma O.S. no online. <button type="button" class="btn-link" onClick=${() => ir("/dados-locais")}>Resolver</button>`
       : html`<b>${pendAlt.length} alteração(ões) feita(s) sem internet aguardando envio.</b> <button type="button" class="btn-link" onClick=${enviarFila}>Enviar agora</button>`}</div>` : null}

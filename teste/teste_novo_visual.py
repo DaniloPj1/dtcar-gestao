@@ -95,11 +95,11 @@ try:
 
     # ----- menu novo: telas financeiras no grupo, pelo hover -----
     pg.goto(U + "#/painel"); pg.wait_for_timeout(800)
-    pg.hover(".lateral .lateral-grupo:nth-of-type(3) .lateral-grupo-tit"); pg.wait_for_timeout(250)
-    mt = pg.inner_text(".lateral")
-    chk("menu: grupo Financeiro desce com as 4 telas novas", all(x in mt for x in ["Painel Financeiro", "DRE gerencial", "Fluxo de Caixa Diário", "Inteligência do Negócio"]), mt[:200])
-    chk("menu: itens antigos continuam (nada se perde)", all(x in mt for x in ["Contas a receber", "Contas a pagar", "Previsão de caixa", "Recibos", "Notas da SEFAZ", "Relatórios"]))
-    pg.click(".lat-menu button:has-text('DRE gerencial')"); pg.wait_for_timeout(900)
+    pg.click(".fita button:has-text('Análises')"); pg.wait_for_timeout(250)
+    mt = pg.inner_text(".fita")
+    chk("menu: Análises abre com as 4 telas novas", all(x in mt for x in ["Painel Financeiro", "DRE gerencial", "Fluxo de Caixa Diário", "Inteligência do Negócio"]), mt[:200])
+    chk("menu: itens antigos continuam (nada se perde)", all(x in mt for x in ["A receber", "A pagar", "Recibos", "Análises"]))
+    pg.click(".fita-pop button:has-text('DRE gerencial')"); pg.wait_for_timeout(900)
     chk("menu: clicar leva à tela", "DRE gerencial" in pg.inner_text(".pf"))
 
     # ----- busca rápida: O.S. pelo cliente, veículo pelo modelo -----

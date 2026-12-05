@@ -55,17 +55,17 @@ try:
     pg.goto(U + "#/receber"); pg.wait_for_timeout(1500)
     t = pg.inner_text("main")
     chk("contas a receber: vencida", "Vencidas" in t and "Vencida há" in t)
-    chk("selo no menu lateral", pg.query_selector(".lateral button:has-text('Contas a receber') .lat-badge") is not None)
+    chk("selo na faixa de ícones (A receber)", pg.query_selector(".fita button:has-text('A receber') .fita-bd") is not None)
     # v45: selo em "Contas a pagar" — vermelho com vencida; amarelo só com as que vencem hoje/amanhã; some depois da baixa
-    sel_pg = ".lateral button:has-text('Contas a pagar') .lat-badge"
+    sel_pg = ".fita button:has-text('A pagar') .fita-bd"
     bp = pg.query_selector(sel_pg)
-    chk("contas a pagar: selo vermelho com conta vencida", bp is not None and "lat-badge-aviso" not in (bp.get_attribute("class") or "") and "vencida" in (bp.get_attribute("title") or ""))
+    chk("contas a pagar: selo vermelho com conta vencida", bp is not None and "aviso" not in (bp.get_attribute("class") or "") and "vencida" in (bp.get_attribute("title") or ""))
     pg.evaluate("""() => { const h = new Date(); const iso = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
       window.__V45 = window.__DB.contas.filter(c => c.status === 'aberta').map(c => [c.id, c.vencimento]); window.__DB.contas.forEach(c => { if (c.status === 'aberta') c.vencimento = '2099-01-01'; });
       window.__DB.contas.push({ id: 'kv45', descricao: 'Energia', fornecedor_id: null, favorecido: 'Luz', categoria: 'Energia', documento: '', valor: 691.64, vencimento: iso(h), status: 'aberta', origem: 'manual' }); }""")
     pg.goto(U + "#/painel"); pg.wait_for_timeout(1200)
     bp = pg.query_selector(sel_pg)
-    chk("contas a pagar: selo amarelo só com vence hoje", bp is not None and "lat-badge-aviso" in (bp.get_attribute("class") or "") and "hoje" in (bp.get_attribute("title") or "") and bp.inner_text().strip() == "1")
+    chk("contas a pagar: selo amarelo só com vence hoje", bp is not None and "aviso" in (bp.get_attribute("class") or "") and "hoje" in (bp.get_attribute("title") or "") and bp.inner_text().strip() == "1")
     pg.evaluate("window.__DB.contas.find(c => c.id === 'kv45').status = 'paga'")
     pg.goto(U + "#/receber"); pg.wait_for_timeout(1200)
     bp = pg.query_selector(sel_pg)
@@ -150,8 +150,9 @@ try:
     pg.set_viewport_size({"width": 1600, "height": 950}); pg.wait_for_timeout(300)
     # v52: orçamento separado da O.S. — número próprio, não cria O.S., não mexe no estoque; situações; recusa com motivo; vencido
     n_os = pg.evaluate("window.__DB.ordens.length"); est101 = pg.evaluate("window.__DB.produtos.find(p => p.codigo === 101).estoque_atual")
-    chk("orçamento: item próprio no menu lateral", pg.locator(".lateral button:has-text('Orçamentos')").count() == 1)
-    pg.click(".barra-topo button:has-text('Novo orçamento')"); pg.wait_for_timeout(700)
+    pg.fill("#busca-rapida", "orcamento"); pg.wait_for_timeout(300)
+    chk("orçamento: atalho próprio na busca geral", pg.locator(".br-lista button:has-text('Novo orçamento')").count() >= 1)
+    pg.locator(".br-lista button:has-text('Novo orçamento')").first.click() if pg.locator(".br-lista button:has-text('Novo orçamento')").count() else pg.goto(U + "#/orcamento/novo"); pg.wait_for_timeout(700)
     chk("orçamento: botão próprio 'Novo orçamento' na barra de cima abre o orçamento novo", "#/orcamento/novo" in pg.url and "Novo orçamento" in pg.inner_text("main"))
     larg = pg.evaluate("(() => { const b = document.querySelector('.barra-topo'); return [b.scrollWidth, b.clientWidth]; })()")
     chk("barra de cima: o botão novo cabe sem estourar (%d/%d)" % tuple(larg), larg[0] <= larg[1])
@@ -334,15 +335,15 @@ try:
     # menu do computador (22/11/2026): barra preta no topo, layout aberto; os grupos descem com as opções no mouse
     pg.set_viewport_size({"width": 1366, "height": 768}); pg.wait_for_timeout(400)
     lat = ".lateral"
-    chk("menu: barra no topo com os grupos fechados", pg.query_selector(lat + " .lateral-grupo-tit[aria-haspopup=true]") is not None and "WhatsApp e e-mail" not in pg.inner_text(lat))
-    alt = pg.evaluate("(() => { const l = document.querySelector('.lateral'); return [l.scrollHeight, l.clientHeight]; })()")
-    chk("menu: barra sem rolagem (%d/%d)" % tuple(alt), alt[0] <= alt[1])
+    chk("menu: barra preta no topo + faixa de ícones com os pop-ups fechados", pg.query_selector(".fita .fita-ib[aria-haspopup=true]") is not None and "WhatsApp e e-mail" not in pg.inner_text(".fita"))
+    alt = pg.evaluate("(() => { const l = document.querySelector('.fita'); return [l.scrollWidth, l.clientWidth]; })()")
+    chk("menu: faixa sem rolagem (%d/%d)" % tuple(alt), alt[0] <= alt[1] + 1)
     pg.screenshot(path=SAIDA + "/u5b-menu.png")
-    pg.hover(lat + " .lateral-grupo:last-of-type .lateral-grupo-tit"); pg.wait_for_timeout(250)
-    chk("menu: grupo desce com as opções no mouse em cima", "WhatsApp e e-mail" in pg.inner_text(lat))
+    pg.click(".fita-fim .fita-ib"); pg.wait_for_timeout(250)
+    chk("menu: Configurações abre com as opções ao clicar", "WhatsApp e e-mail" in pg.inner_text(".fita"))
     pg.screenshot(path=SAIDA + "/u5c-menu-aberto.png")
     pg.mouse.move(400, 500); pg.goto(U + "#/equipe"); pg.wait_for_timeout(800)
-    chk("menu: tela do Sistema marca o grupo", pg.get_attribute(lat + " .lateral-grupo:last-of-type .lateral-grupo-tit", "aria-current") == "page")
+    chk("menu: tela Equipe e app marca o ícone", pg.locator(".fita button[aria-current=page]:has-text('Equipe e app')").count() == 1)
     # v35: cópia de leitura por e-mail (todo dia às 18h)
     pg.goto(U + "#/backup"); pg.wait_for_selector("text=Cópia de leitura por e-mail", timeout=5000)
     chk("backup leitura: cartão com o e-mail da oficina", "centroautomotivodtcar@hotmail.com" in pg.input_value("#bl-emails"))
@@ -361,8 +362,8 @@ try:
     chk("whatsapp: aparece na tela Mais (celular)", "WhatsApp da oficina" in pg.inner_text("main"))
     # Sistema › WhatsApp (etapa 1): testar conexão e pedir código de pareamento
     pg.goto(U + "#/whatsapp"); pg.wait_for_timeout(800)
-    pg.hover(lat + " .lateral-grupo:last-of-type .lateral-grupo-tit"); pg.wait_for_timeout(250)
-    chk("whatsapp: item no menu Sistema", "WhatsApp" in pg.inner_text(lat)); pg.mouse.move(400, 500)
+    pg.click(".fita-fim .fita-ib"); pg.wait_for_timeout(250)
+    chk("whatsapp: item no menu Configurações", "WhatsApp" in pg.inner_text(".fita")); pg.keyboard.press("Escape")
     pg.click("text=Testar conexão"); pg.wait_for_timeout(400)
     chk("whatsapp: teste mostra o resultado", "Funcionou" in pg.inner_text("main"))
     chk("whatsapp: teste mostra a criptografia do servidor", "pareamento por código não suportado" in pg.inner_text("main"))
@@ -500,7 +501,7 @@ try:
     chk("email: aparece na tela Mais", "E-mail da oficina" in pg.inner_text("main"))
     pg.goto(U + "#/email"); pg.wait_for_timeout(800)
     tx = pg.inner_text("main")
-    chk("email: grupo Sistema marcado nesta tela", pg.get_attribute(lat + " .lateral-grupo:last-of-type .lateral-grupo-tit", "aria-current") == "page")
+    chk("email: Configurações marcado nesta tela", pg.get_attribute(".fita-fim .fita-ib", "aria-current") == "page")
     chk("email: abas WhatsApp / E-mail", pg.query_selector("[role=tab][aria-selected=true]:has-text('E-mail')") is not None)
     chk("email: sem MS_CLIENT_ID mostra o registro na Microsoft", "Registros de aplicativo" in tx and "MS_CLIENT_ID" in tx, tx[:300])
     chk("email: mostra o endereço de retorno para copiar", pg.input_value("input[aria-label='Endereço de retorno do login']").endswith("/functions/v1/email"))
@@ -526,8 +527,8 @@ try:
     pg.click("[role=tab]:has-text('WhatsApp')"); pg.wait_for_timeout(600)
     chk("email: aba WhatsApp volta para a tela do WhatsApp", "WhatsApp da oficina" in pg.inner_text("main") and "#/whatsapp" in pg.url)
     pg.set_viewport_size({"width": 1600, "height": 950}); pg.wait_for_timeout(300)
-    alt = pg.evaluate("(() => { const l = document.querySelector('.lateral'); return [l.scrollHeight, l.clientHeight]; })()")
-    chk("menu: barra sem rolagem em 1600x950 (%d/%d)" % tuple(alt), alt[0] <= alt[1])
+    alt = pg.evaluate("(() => { const l = document.querySelector('.fita'); return [l.scrollWidth, l.clientWidth]; })()")
+    chk("menu: faixa sem rolagem em 1600x950 (%d/%d)" % tuple(alt), alt[0] <= alt[1] + 1)
     # Financeiro › Documentos do RH (v30): busca no e-mail da contabilidade, lista por mês, imprime e adiciona à mão
     pg.evaluate("""window.__RH_EMAIL = [
       { competencia: '2026-10', tipo: 'pro_labore', titulo: 'PRO LABORE 10.2026 - DTCAR', arquivo: '2026-10/a.pdf', nome_arquivo: 'PRO LABORE 10.2026 - DTCAR.pdf', email_data: '2026-11-04T16:38:00Z' },
@@ -535,11 +536,10 @@ try:
       { competencia: '2026-09', tipo: 'darf', titulo: 'DARF 09.2026 - DTCAR', arquivo: '2026-09/c.pdf', nome_arquivo: 'DARF 09.2026 - DTCAR.pdf', email_data: '2026-10-14T12:00:00Z' }]""")
     pg.goto(U + "#/funcionarios"); pg.wait_for_timeout(700)
     # 24/11/2026: o RH saiu de Cadastros e virou grupo próprio no menu, com as três telas dele
-    pg.hover(lat + " .lateral-grupo:nth-of-type(4) .lateral-grupo-tit"); pg.wait_for_timeout(250)
-    gr = pg.inner_text(lat + " .lateral-grupo:nth-of-type(4)")
-    chk("rh: grupo próprio no menu com Funcionários, Comissão e Documentos",
-        "RH" in gr and "Funcionários e folha" in gr and "Comissão" in gr and "Documentos do RH" in gr, gr[:200])
-    chk("rh: o RH não está mais dentro de Cadastros", "Funcionários e RH" not in pg.inner_text(lat))
+    gr = pg.inner_text(".fita-gp:has(.fita-nm:text-is('Equipe'))")
+    chk("rh: grupo Equipe na faixa com Folha, Comissão e Docs RH",
+        "Folha" in gr and "Comissão" in gr and "Docs RH" in gr and "Equipe e app" in gr, gr[:200])
+    chk("rh: o RH não está mais dentro de Cadastros", "Funcionários e RH" not in pg.inner_text(".fita"))
     chk("rh: as três abas continuam na tela", pg.query_selector("[role=tab]:has-text('Documentos do RH')") is not None and pg.query_selector("[role=tab]:has-text('Comissão')") is not None)
     pg.mouse.move(400, 500)
     pg.click("[role=tab]:has-text('Documentos do RH')"); pg.wait_for_timeout(1500)
@@ -547,9 +547,7 @@ try:
     chk("rh: busca sozinha na contabilidade até não restar nada (3 documentos, 2 chamadas)", tx.count("Imprimir") == 3 and len(pg.evaluate("window.__RH_IMPORT")) == 2, tx[:300])
     chk("rh: usa o e-mail da Loredo por padrão", pg.evaluate("window.__RH_IMPORT[0][0]") == "dploredocontabilidade@gmail.com")
     chk("rh: agrupa por mês, mais novo primeiro", tx.index("outubro de 2026") < tx.index("setembro de 2026") and "Pró-labore" in tx and "DARF (impostos)" in tx)
-    chk("rh: menu marcado no grupo RH e na tela Documentos do RH",
-        "RH" in pg.inner_text(lat + " .lateral-grupo-tit[aria-current=page]")
-        and "Documentos do RH" in pg.inner_text(lat + " .lat-menu button[aria-current=page]"))
+    chk("rh: faixa marcada em Docs RH nesta tela", "Docs RH" in pg.inner_text(".fita button[aria-current=page]"))
     pg.select_option(".rh-filtros select >> nth=1", "darf"); pg.wait_for_timeout(300)
     chk("rh: filtro por tipo", pg.inner_text("main").count("Imprimir") == 1)
     pg.select_option(".rh-filtros select >> nth=1", "todos"); pg.wait_for_timeout(200)

@@ -22,8 +22,8 @@ try:
     t = pg.inner_text("main")
     chk("semana: segunda a sábado, com hoje marcado", all(d in t for d in ["Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado"]) and "Hoje" in t, t[:400])
     chk("PC: 6 colunas lado a lado", pg.evaluate("getComputedStyle(document.querySelector('.ag-dias')).gridTemplateColumns.split(' ').length") == 6)
-    chk("menu lateral: item Agenda", pg.locator(".lateral button:has-text('Agenda')").count() == 1)
-    chk("menu lateral cabe sem rolar", pg.evaluate("(() => { const l = document.querySelector('.lateral'); return l.scrollHeight <= l.clientHeight + 1; })()"))
+    chk("menu lateral: item Agenda", pg.locator(".fita button:has-text('Agenda')").count() == 1)
+    chk("faixa de ícones cabe sem rolar", pg.evaluate("(() => { const l = document.querySelector('.fita'); return l.scrollWidth <= l.clientWidth + 1; })()"))
 
     # 1. agendar cliente do cadastro, com horário
     pg.click(".painel-topo button:has-text('+ Agendar')"); pg.wait_for_timeout(400)

@@ -23,7 +23,7 @@ def rodar(b, nome, w, h):
   pg.add_init_script(path=os.path.join(RAIZ, "teste", "mock.js")); pg.add_init_script(PREP)
   pg.goto(U + "#/painel"); pg.wait_for_timeout(1200)
   # 1280x720 já não cabia na main (731 px); a regra da oficina é 1366x768
-  if w > 900: chk(T("menu lateral: Compras em Operação" + (" e o menu cabe sem rolar" if h >= 768 else "")), pg.locator(".lateral button:has-text('Compras')").count() == 1 and (h < 768 or pg.evaluate("document.querySelector('.lateral').scrollHeight <= document.querySelector('.lateral').clientHeight + 1")), pg.evaluate("[document.querySelector('.lateral').scrollHeight, document.querySelector('.lateral').clientHeight]"))
+  if w > 900: chk(T("menu lateral: Compras em Operação" + (" e o menu cabe sem rolar" if h >= 768 else "")), pg.locator(".fita button:has-text('Compras')").count() == 1 and (h < 768 or pg.evaluate("document.querySelector('.fita').scrollWidth <= document.querySelector('.fita').clientWidth + 1")), pg.evaluate("[document.querySelector('.fita').scrollWidth, document.querySelector('.fita').clientWidth]"))
   else: pg.goto(U + "#/mais"); pg.wait_for_timeout(500); chk(T("menu Mais: item Compras"), pg.locator(".linha:has-text('Compras')").count() == 1)
   pg.goto(U + "#/compras"); pg.wait_for_timeout(1500)
   chk(T("tela abre na aba Fornecedores (sem aba de acervo): placa opcional, campo da peça e botão"), pg.locator("#cot-placa").count() == 1 and pg.locator("#cot-txt").count() == 1 and "Acervo" not in pg.inner_text(".abas") and pg.locator("#cot-consultar").is_disabled())

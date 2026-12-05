@@ -8,6 +8,7 @@ import { STATUS, ABERTOS, ETAPAS, etapaOS, situacaoOS, pode } from "../regras.js
 import { LS_NOVA } from "./entrada.js";
 import { ClimaJanela, NoticiasJanela, MoedasJanela, EmailsJanela, AtalhosJanela, AtalhosFaixa } from "./casa.js";
 import { PreviaOS } from "./previaos.js";
+import { OrdensPC } from "./ordenspc.js";
 import { figuraDoCarro } from "../carfig.js";
 const temPainelLado = () => typeof matchMedia === "function" && matchMedia("(min-width: 1100px)").matches;
 import { ResultadoMes, FluxoCaixaMes, AnalisePeriodo } from "./painelnum.js";
@@ -644,6 +645,13 @@ export function Ordens({ params = {} }) {
   const totalAberto = abertas.reduce((s, o) => s + (etapaOS(o) === "pagamento" ? faltaReceber(o) : Number(o.total || 0)), 0);
   const atrasadas = dados.ordens.filter(o => ABERTOS.includes(o.status) && o.status !== "pronto" && o.previsao_entrega && o.previsao_entrega < hojeISO()).length;
   const nRecVenc = ver ? dados.ordens.filter(recVencida).length : 0;
+  // computador (a partir de 900 px): desenho novo, aprovado pelo Danilo em 05/12/2026 (js/telas/ordenspc.js); o celular segue com o de sempre
+  if (largo) return html`<div class=${"pagina tela-ordens larga opc-pagina"}>
+    <${OrdensPC} c=${{ ver, lista, q, setQ, filtro, setFiltro, ordem, setOrdem: v => { setOrdem(v); lsSet("dtcar-os-ordem", v); }, visao, setVisao, totalAberto, resumo, nAbertas: dados.ordens.filter(emAberto).length, atrasadas, nRecVenc, soma,
+      acoesDe, acoesTabela, grade, limite, linhas, setLinhas, lim, setLim, ORDENS: ORDENS_OS, prox, faltaReceber, temOrdens: dados.ordens.length > 0, podeNova: pode(perfil, "entrada"),
+      podeCancelar: o => pode(perfil, "aprovar") && !["entregue", "cancelado"].includes(o.status) && !o._pendente, pedirCancelar: setCancelar }} />
+    ${cancelar ? html`<${CancelarModal} o=${cancelar} onFechar=${() => setCancelar(null)} onFeito=${() => setCancelar(null)} />` : null}
+    ${encerrar ? html`<${EncerrarModal} o=${encerrar} onFechar=${() => setEncerrar(null)} onFeito=${() => setEncerrar(null)} />` : null}</div>`;
   return html`<div class=${"pagina tela-ordens" + (visao === "tabela" ? " larga" : visao === "cards" ? " larga visao-cards" : " larga-media")}>
     <div class="os-resumo">${ver ? html`<button type="button" class=${"osr osr-total" + (filtro === "abertas" ? " ativo" : "")} onClick=${() => setFiltro("abertas")} title="Orçamento + em execução + o que falta receber das O.S. aguardando pagamento">
         <span>Total em aberto</span><b>${reais(totalAberto)}</b><small>${abertas.length} O.S.</small></button>` : null}

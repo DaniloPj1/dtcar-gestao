@@ -179,9 +179,9 @@ export function OrdensPC({ c }) {
   let temEscolha = false; try { temEscolha = !!localStorage.getItem("dtcar-visao-os"); } catch (e) {}
   const visao = temEscolha ? visaoSalva : "cards";
   const gestor = pode(perfil, "orcar");
-  // tela cheia (1500 px ou mais): 4 colunas; abaixo disso, 3 (pedido do Danilo em 05/12/2026)
-  const [larga4, setLarga4] = useState(() => matchMedia("(min-width: 1500px)").matches);
-  useEffect(() => { const m = matchMedia("(min-width: 1500px)"), f = () => setLarga4(m.matches); m.addEventListener("change", f); return () => m.removeEventListener("change", f); }, []);
+  // tela cheia (1800 px ou mais): 4 colunas; abaixo disso, 3 (pedido do Danilo em 05/12/2026)
+  const [larga4, setLarga4] = useState(() => matchMedia("(min-width: 1800px)").matches);
+  useEffect(() => { const m = matchMedia("(min-width: 1800px)"), f = () => setLarga4(m.matches); m.addEventListener("change", f); return () => m.removeEventListener("change", f); }, []);
   const [orcAba, setOrcAba] = useState(false), [orcs, setOrcs] = useState(null), [orcErro, setOrcErro] = useState(false);
   const [fs, setFs] = useState(""), [fe, setFe] = useState(""), [fo, setFo] = useState("rec");
   const [jan, setJan] = useState(null);

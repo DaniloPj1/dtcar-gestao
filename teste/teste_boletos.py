@@ -48,6 +48,7 @@ try:
     pg.goto(U + "#/receber"); pg.wait_for_timeout(2000)
     chk("contas a receber: botão Boletos Sicredi", pg.query_selector("button:has-text('Boletos Sicredi')") is not None)
     pg.click("button:has-text('Boletos Sicredi')"); pg.wait_for_timeout(1500)
+    pg.click(".abas button:has-text('Emitir')"); pg.wait_for_timeout(500)  # a tela abre no Painel (05/12/2026)
     corpo = pg.inner_text("body")
     chk("tela de boletos abre", "Boletos Sicredi" in corpo and "0523.16.85453" in corpo)
     chk("só parcelas Boleto (promissória fora)", "Emitir (2)" in corpo)

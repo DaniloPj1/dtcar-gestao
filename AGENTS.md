@@ -1232,3 +1232,14 @@ Branch `obd-etapas-1-4`, PR #167. **Não está na main.** Depende do `supabase/v
 - Layout pela largura da janela (`useLargura`, quebras em 340/560/900 px): ≥900 três colunas; 560–899 duas colunas com abas; <560 abas Resumo/O que pesa/Meses. Fundo de card próprio
   (`.painel .janela.j-composicao`) e, só no PC e na inteira, altura pelo conteúdo (`.t12` com `height:auto!important`); nos demais tamanhos a altura padrão do Painel.
 - Testes: `teste/teste_composicao_receita.py` (113 verificações) e `teste/teste_composicaoreceita.mjs`.
+
+## Painel: janela "Peças, estoque e pagamentos" (03/12/2026, protótipo aprovado)
+- `js/telas/painelpecas.js` junta as antigas "Peças que mais venderam", "Estoque baixo" e "Formas de pagamento" numa janela só (chave `pecas`;
+  as chaves `estoque` e `formas` saíram de JANELAS e os layouts salvos com elas são filtrados sozinhos em `cfg.painel.filter(j => JANELAS[j.k])`).
+- Peças: `relatorioItens` do período + `detalharComposicao` (agora com custo/vCom/sobrou POR ITEM em `js/composicaoreceita.js`); clicar numa peça
+  mostra vendeu, sobrou e as últimas O.S. Balcão não entra nessa lista (só O.S. entregues). Estoque: `dados.produtos` + `estoqueBaixo` (de agora,
+  não segue o período), com "faltam N" e a lista de compra pronta para copiar (`textoListaCompra`). Formas: `r.formas` com % sobre `r.faturamento`
+  e aviso escrito quando há "Não informado" (barra âmbar).
+- Layout pela largura da janela (`useLargura` de painelcomposicao.js): ≥900 três colunas com números de relance no topo; 560–899 peças + abas;
+  <560 abas Peças/Estoque baixo/Pagamentos. Fundo de card próprio (`.painel .janela.j-pecas`), altura padrão do Painel (420/460), classes `.pep-*`.
+- Teste: `teste/teste_pecas_estoque_pagamentos.py` (101 verificações: conteúdo, detalhe, lista de compra, aviso, fundo, altura nos 5 tamanhos PC e celular).

@@ -13,5 +13,7 @@ ok("mão de obra: sobrou sobre o que tem comissão",d.servico.sobrou===700&&d.se
 ok("aviso aponta o pior",avisoCusto(d)==="só 60% das peças têm custo lançado");
 ok("sem aviso quando coberto",avisoCusto(detalharComposicao([oss[0]]).servico?{servico:{v:1,cobertura:1},peca:{v:1,cobertura:1},terceiro:{v:0,cobertura:1}}:{})==="");
 ok("variação",variacao(110,100)===10&&variacao(90,100)===-10&&variacao(5,0)===null);
+ok("sobrou por item (Filtro: vendeu 300 com custo, custo 180, sobrou 120 = 40%)",d.peca.lista[0].vCom===300&&d.peca.lista[0].custo===180&&d.peca.lista[0].sobrou===120&&d.peca.lista[0].sobrouPct===40);
+ok("item sem custo lançado: sobrou zero e vCom zero",d.peca.lista[1].vCom===0&&d.peca.lista[1].sobrouPct===0);
 ok("vazio não quebra",detalharComposicao(null).peca.v===0&&detalharComposicao([]).servico.lista.length===0);
 console.log(f?f+" falha(s)":"tudo certo");process.exit(f?1:0);

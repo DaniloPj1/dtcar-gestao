@@ -12,9 +12,9 @@ import { figuraDoCarro } from "../carfig.js";
 const temPainelLado = () => typeof matchMedia === "function" && matchMedia("(min-width: 1100px)").matches;
 import { ResultadoMes, FluxoCaixaMes, AnalisePeriodo } from "./painelnum.js";
 import { GastosJanela } from "./painelgastos.js";
+import { PecasJanela } from "./painelpecas.js";
 import { ComposicaoJanela } from "./painelcomposicao.js";
 import { ServicosJanela } from "./painelservicos.js";
-import { estoqueBaixo } from "./produtos.js";
 import { CancelarModal, EncerrarModal, MenuOS, proximaEtapa, avancarEtapa } from "./acoesos.js";
 import { situacaoParcela } from "./receber.js";
 import { SemanaJanela } from "./agenda.js";
@@ -87,15 +87,13 @@ export const JANELAS = {
   patio: { t: "Pátio", tam: 5 },
   agenda: { t: "Agenda", tam: 12 },
   alertas: { t: "Precisa de atenção", tam: 8 },
-  estoque: { t: "Estoque baixo", tam: 4 },
   quadro: { t: "Quadro de O.S.", tam: 12 },
   minhas: { t: "Minhas O.S.", tam: 12 },
   indicadores: { t: "Indicadores do período", tam: 12, valores: true, res: true },
   grafico: { t: "Faturamento no período", tam: 8, valores: true, res: true },
   composicao: { t: "Composição da receita", tam: 4, valores: true, res: true },
   servicos: { t: "Serviços que mais faturaram", tam: 4, valores: true, res: true },
-  pecas: { t: "Peças que mais venderam", tam: 4, valores: true, res: true },
-  formas: { t: "Formas de pagamento", tam: 4, valores: true, res: true },
+  pecas: { t: "Peças, estoque e pagamentos", tam: 12, valores: true, res: true },
   balcao: { t: "Vendas de balcão de hoje", tam: 4, valores: true },
   recibos: { t: "Últimos recibos", tam: 4, valores: true },
   manutencao: { t: "Manutenção programada vencendo", tam: 6, valores: true },
@@ -103,8 +101,8 @@ export const JANELAS = {
   aniversarios: { t: "Aniversariantes do mês", tam: 3, valores: true },
   contas: { t: "Contas a pagar", tam: 12, valores: true, fin: true },
 };
-export const LAYOUT_PADRAO = [["clima", 12], ["noticias", 8], ["moedas", 4], ["emails", 4], ["busca", 12], ["acoes", 12], ["resultado", 12], ["caixames", 12], ["analise", 12], ["gastos", 12], ["agenda", 12], ["contas", 12], ["alertas", 8], ["estoque", 4], ["quadro", 12], ["indicadores", 12], ["grafico", 8], ["composicao", 4],
-  ["servicos", 4], ["pecas", 4], ["formas", 4], ["manutencao", 6], ["recuperar", 3], ["aniversarios", 3]].map(([k, tam]) => ({ k, tam }));
+export const LAYOUT_PADRAO = [["clima", 12], ["noticias", 8], ["moedas", 4], ["emails", 4], ["busca", 12], ["acoes", 12], ["resultado", 12], ["caixames", 12], ["analise", 12], ["gastos", 12], ["agenda", 12], ["contas", 12], ["alertas", 8], ["quadro", 12], ["indicadores", 12], ["grafico", 8], ["composicao", 4],
+  ["servicos", 4], ["pecas", 12], ["manutencao", 6], ["recuperar", 3], ["aniversarios", 3]].map(([k, tam]) => ({ k, tam }));
 const TAMANHOS = [[3, "¼"], [4, "⅓"], [6, "½"], [8, "⅔"], [12, "Inteira"]];
 // Regra do Danilo (29/11/2026): TODAS as janelas oferecem os mesmos tamanhos (¼, ⅓, ½, ⅔, inteira) e, no tamanho escolhido,
 // têm a mesma largura e a mesma altura das outras da linha (o CSS da grade estica as janelas da mesma linha).
@@ -147,7 +145,6 @@ function ContasJanela({ l }) {
       <button type="button" class="btn btn-sm" onClick=${() => ir("/financeiro")}>Contas a pagar</button><button type="button" class="btn btn-pri btn-sm" onClick=${() => ir("/financeiro?nova=pdf")}>Lançar boleto</button></div></div>`;
 }
 
-const Ranking = ({ itens, vazio, total }) => itens && itens.length ? html`<ol class="ranking">${itens.map((t, i) => html`<li key=${i}><span>${t.nome}</span><b>${reais(t.v)}</b><small>${total ? pct(t.v, total) + "%" : t.n + "×"}</small></li>`)}</ol>` : html`<span class="dica">${vazio}</span>`;
 
 /* ---------- Indicadores do período: UM card só, com os números em mini-cards (pedido do Danilo em 02/12/2026) ---------- */
 // Situação escrita pela variação do faturamento sobre o período anterior (a cor da faixa é só reforço).
@@ -335,7 +332,6 @@ export function Painel() {
   if (sefazNovas) extras.push({ t: sefazNovas + " nota(s) de compra nova(s) na SEFAZ", s: "Dê entrada no estoque, lance as duplicatas ou ignore.", cor: "info", r: "/sefaz" });
   if (admin) { const u = cfg.ultimoBackup, d = u ? Math.floor((Date.now() - new Date(u.em)) / DIA) : null;
     if (d === null || d > 7) extras.push({ t: d === null ? "Nenhum backup baixado ainda" : "Último backup há " + d + " dias", s: "Baixe uma cópia dos dados e guarde fora do computador.", cor: "warn", r: "/backup" }); }
-  const baixo = dados.produtos.filter(estoqueBaixo);
   const deHoje = iso => iso && new Date(iso).toDateString() === new Date().toDateString();
   const entradasHoje = dados.ordens.filter(o => deHoje(o.criado_em) && o.status !== "cancelado").length;
   const saidasHoje = dados.ordens.filter(o => o.status === "entregue" && deHoje(o.entregue_em));
@@ -410,8 +406,6 @@ export function Painel() {
     alertas: () => nAlerta ? html`<div class="lista">${extras.map((x, n) => html`<button type="button" key=${"x" + n} class="linha" onClick=${() => ir(x.r)}><span class=${"dot s-" + x.cor}></span><span class="meio"><strong>${x.t}</strong><span>${x.s}</span></span></button>`)}${(verTodos ? alertas : alertas.slice(0, 6)).map(([o, t, c], n) => html`<button type="button" key=${n} class="linha" onClick=${() => ir("/os/" + o.id)}><span class=${"dot s-" + c}></span><span class="meio"><strong>${t}</strong><span>${numOS(o.numero)} · ${exPlacaCurta(o)} · ${o.cliente.nome}</span></span></button>`)}
         ${antigas.length ? html`<button type="button" class="linha" onClick=${() => ir("/ordens?filtro=herdadas")}><span class="dot s-info"></span><span class="meio"><strong>${antigas.length} O.S. antigas do sistema anterior ainda abertas</strong><span>Revise e encerre: entregue, recuse ou cancele cada uma.</span></span></button>` : null}</div>
         ${alertas.length > 6 ? html`<button type="button" class="btn-link" onClick=${() => setVerTodos(!verTodos)}>${verTodos ? "Mostrar menos" : "Ver todos (" + alertas.length + ")"}</button>` : null}` : html`<span class="dica">Tudo em dia.</span>`,
-    estoque: () => baixo.length ? html`<ul class="ranking">${baixo.slice(0, 7).map(p => html`<li key=${p.id}><span>${p.descricao}</span><b class="c-bad">${Number(p.estoque_atual).toLocaleString("pt-BR")} ${p.unidade}</b><small>mín. ${Number(p.estoque_min).toLocaleString("pt-BR")}</small></li>`)}</ul>
-        <button type="button" class="btn-link" onClick=${() => ir("/cadastros?aba=produtos")}>Ver produtos</button>` : html`<span class="dica">Nenhum produto abaixo do mínimo.</span>`,
     quadro: () => html`${foco ? html`<div class="filtro-ativo">Mostrando: ${(ET[foco] || STATUS[foco] || {}).t} <button type="button" class="btn-link" onClick=${() => setFoco("")}>mostrar todas</button></div>` : null}
       <div class=${"colunas" + (foco ? " uma" : "")}>${["orcamento", "execucao", "pagamento"].filter(s => !foco || s === foco).map(s => { const l = naEtapaP(s).sort((a, b) => a.criado_em < b.criado_em ? -1 : 1);
         return html`<section class="coluna" key=${s}><div class="secao-topo"><h4>${ET[s].t}</h4><span class=${"pill p-" + ET[s].cor}>${l.length}</span></div>
@@ -422,8 +416,7 @@ export function Painel() {
     grafico: () => !r ? semRes() : r.serie && r.serie.length && per !== "hoje" ? html`<${Barras} dados=${serie(r.serie, iv.ini, iv.fim, iv.grupo)} titulo=${"Faturamento por " + (iv.grupo === "mes" ? "mês" : "dia")} />` : html`<span class="dica">${per === "hoje" ? "Escolha um período maior para ver o gráfico." : "Nenhuma saída neste período."}</span>`,
     composicao: () => r ? html`<${ComposicaoJanela} r=${r} ra=${ra} iv=${iv} per=${per} />` : semRes(),
     servicos: () => ver ? html`<${ServicosJanela} iv=${iv} per=${per} />` : null,
-    pecas: () => r ? html`<${Ranking} itens=${r.top_pecas} vazio="Sem peças no período." />` : semRes(),
-    formas: () => r ? html`<${Ranking} itens=${(r.formas || []).map(f => ({ nome: f.forma, v: f.v }))} total=${Number(r.faturamento)} vazio="Sem pagamentos no período." />${(r.formas || []).length ? html`<span class="dica">Desconte as taxas de cartão: o que entra no caixa é menor que o faturado.</span>` : null}` : semRes(),
+    pecas: () => html`<${PecasJanela} r=${r} erroRes=${erroRes} iv=${iv} per=${per} />`,
     balcao: () => html`<${VendasHoje} />`,
     recibos: () => html`<${UltimosRecibos} />`,
     manutencao: () => manut.length ? html`<ul class="ranking">${manut.slice(0, 7).map(x => html`<li key=${x.v.id}><span>${exPlaca(x.v.placa)} · ${x.c.nome.split(" ")[0]} · ${x.oque}</span><b class=${x.data < hoje ? "c-bad" : ""}>${fmtData(x.data)}</b>

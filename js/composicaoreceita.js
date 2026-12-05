@@ -19,8 +19,8 @@ export function detalharComposicao(oss) {
       const c = custoItem(i);
       d.v += v; d.custo += c; if (c > 0) d.vCom += v;
       const k = chaveDe(i.descricao); if (!k) continue;
-      let s = d._m.get(k); if (!s) { s = { nome: String(i.descricao).trim(), v: 0, n: 0, oss: [], _p: new Map() }; d._m.set(k, s); }
-      s.v += v;
+      let s = d._m.get(k); if (!s) { s = { nome: String(i.descricao).trim(), v: 0, n: 0, custo: 0, vCom: 0, oss: [], _p: new Map() }; d._m.set(k, s); }
+      s.v += v; s.custo += c; if (c > 0) s.vCom += v;
       const ja = s._p.get(o.id);   // a mesma O.S. com o item lançado duas vezes conta uma vez só
       if (ja) { ja.v += v; continue; }
       s.n += 1;
@@ -32,7 +32,7 @@ export function detalharComposicao(oss) {
     const d = out[t];
     d.cobertura = d.v > 0 ? d.vCom / d.v : 1;
     d.sobrou = d.vCom - d.custo; d.sobrouPct = d.vCom > 0 ? Math.round((d.sobrou / d.vCom) * 100) : 0;
-    d.lista = [...d._m.values()].map(s => ({ nome: s.nome, v: s.v, n: s.n, oss: s.oss.sort((a, b) => String(b.quando || "").localeCompare(String(a.quando || ""))) }))
+    d.lista = [...d._m.values()].map(s => ({ nome: s.nome, v: s.v, n: s.n, custo: s.custo, vCom: s.vCom, sobrou: s.vCom - s.custo, sobrouPct: s.vCom > 0 ? Math.round(((s.vCom - s.custo) / s.vCom) * 100) : 0, oss: s.oss.sort((a, b) => String(b.quando || "").localeCompare(String(a.quando || ""))) }))
       .sort((a, b) => b.v - a.v || a.nome.localeCompare(b.nome));
     delete d._m;
   }

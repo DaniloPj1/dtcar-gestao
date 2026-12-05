@@ -35,48 +35,46 @@ def rodar(b, nome, w, h):
   # ---------- 1. prévia lateral com o preço de cada item (item 4.1)
   pg.goto(U + "#/ordens?filtro=abertas"); pg.wait_for_timeout(1200)
   if w > 1100:
-    pg.locator(".os-card:has-text('01898') .osc-corpo").first.click(); pg.wait_for_timeout(1500)
-    pv = pg.locator(".pv")
+    pg.locator(".oc-c:has-text('01898')").first.click(); pg.wait_for_timeout(1500)
+    pv = pg.locator(".oc-jan")
     txt_pv = pv.inner_text().replace("\u00a0", " ")
     chk(T("prévia: cada item com o total da linha; a conta quantidade × unitário só quando diz algo"), pv.count() == 1
         and "TROCA DE OLEO E FILTRO" in txt_pv and "R$ 180,00" in txt_pv and "1 × R$ 180,00" not in txt_pv
         and "2 × R$ 45,00" in txt_pv and "R$ 90,00" in txt_pv, txt_pv[:500])
     chk(T("prévia: item com desconto mostra a conta com o desconto"), "1 × R$ 260,00 − R$ 20,00" in txt_pv, txt_pv[:600])
-    chk(T("prévia: soma por grupo, desconto do item e total da O.S."), "Soma das peças e terceiros" in pv.inner_text()
-        and "R$ 240,00" in pv.inner_text().replace("\u00a0", " ")   # item com desconto: 1 × 260 − 20 and "330,00" in pv.inner_text().replace(" ", " ")
-        and "Total da O.S." in pv.inner_text(), repr(pv.inner_text().replace("\u00a0", " ")[-500:]))
+    chk(T("prévia: item com desconto e total da O.S."), "R$ 240,00" in pv.inner_text().replace("\u00a0", " ") and "Total" in pv.inner_text(), repr(pv.inner_text().replace("\u00a0", " ")[-500:]))
     pg.screenshot(path=os.path.join(TMP, "previa_precos_" + nome + ".png"))
     pg.evaluate("""(() => { const db = window.__DB; db.os_itens.push({ id: 'longo', ordem_id: 'o2', tipo: 'peca',
       descricao: 'FILTRO DE OLEO TOYOTA HILUX SW4 2.5 2.7 2.8 3.0 E 4.0 / LAND CRUISER / CAMRY E LINHA FORD (OC235)', qtd: 6.9, valor_unit: 53, custo_unit: 0, aprovado: true }); })()""")
-    pg.locator(".pv-fechar").click(); pg.wait_for_timeout(300)
-    pg.locator(".os-card:has-text('01898') .osc-corpo").first.click(); pg.wait_for_timeout(1500)
+    pg.locator(".oc-x").click(); pg.wait_for_timeout(300)
+    pg.locator(".oc-c:has-text('01898')").first.click(); pg.wait_for_timeout(1500)
     encostam = pg.evaluate("""(() => { const out = [];
-      for (const linha of document.querySelectorAll('.pv-itens > div')) {
+      for (const linha of document.querySelectorAll('.oc-jit tr')) {
         const caixas = [...linha.children].map(c => c.getBoundingClientRect());
         for (let i = 0; i < caixas.length; i++) for (let j = i + 1; j < caixas.length; j++) { const a = caixas[i], b = caixas[j];
           if (a.left < b.right - 0.5 && b.left < a.right - 0.5 && a.top < b.bottom - 0.5 && b.top < a.bottom - 0.5) out.push(linha.textContent.slice(0, 40)); } }
       return out; })()""")
-    chk(T("prévia: nenhum preço por cima de outro, nem com descrição longa"), encostam == [] and "6,9 × R$ 53,00" in pg.inner_text(".pv").replace("\u00a0", " "), encostam)
+    chk(T("prévia: nenhum preço por cima de outro, nem com descrição longa"), encostam == [] and "6,9 × R$ 53,00" in pg.inner_text(".oc-jan").replace("\u00a0", " "), encostam)
 
   # ---------- 2. O.S. finalizadas: grade de 4 colunas, 6 linhas por vez (item 4.2)
   pg.goto(U + "#/ordens?filtro=finalizadas"); pg.wait_for_timeout(1500)
   if w > 1100:
-    pg.locator(".pv-fechar").click() if pg.locator(".pv-fechar").count() else None
+    pg.locator(".oc-x").click() if pg.locator(".oc-x").count() else None
     pg.wait_for_timeout(400)
-    chk(T("finalizadas: grade (não as colunas por etapa) com 24 O.S. = 4 colunas × 6 linhas"), pg.locator(".os-grade4").count() == 1
-        and pg.locator(".os-grade4 .os-card").count() == 24 and pg.locator(".os-colunas").count() == 0, pg.locator(".os-grade4 .os-card").count())
-    chk(T("finalizadas: 4 colunas de verdade no PC"), pg.evaluate("getComputedStyle(document.querySelector('.os-grade4')).gridTemplateColumns.split(' ').length") == 4,
-        pg.evaluate("getComputedStyle(document.querySelector('.os-grade4')).gridTemplateColumns"))
+    chk(T("finalizadas: grade (não as colunas por etapa) com 24 O.S. = 4 colunas × 6 linhas"), pg.locator(".oc-grade4").count() == 1
+        and pg.locator(".oc-grade4 .oc-c").count() == 24 and pg.locator(".oc-cols").count() == 0, pg.locator(".oc-grade4 .oc-c").count())
+    chk(T("finalizadas: 4 colunas de verdade no PC"), pg.evaluate("getComputedStyle(document.querySelector('.oc-grade4')).gridTemplateColumns.split(' ').length") == 4,
+        pg.evaluate("getComputedStyle(document.querySelector('.oc-grade4')).gridTemplateColumns"))
     chk(T("finalizadas: botão Ver mais 6 linhas com quantas faltam"), pg.locator("#os-ver-mais").count() == 1 and "6 linhas" in pg.inner_text("#os-ver-mais")
         and "restantes" in pg.inner_text("#os-ver-mais"), pg.inner_text("#os-ver-mais"))
     total_fin = pg.evaluate("window.__DB.ordens.filter(o => o.status === 'entregue' && o.finalizada_em).length")
     pg.click("#os-ver-mais"); pg.wait_for_timeout(600)
-    chk(T("Ver mais: carrega mais 6 linhas e o botão some quando acaba"), pg.locator(".os-grade4 .os-card").count() == total_fin and pg.locator("#os-ver-mais").count() == 0,
-        [pg.locator(".os-grade4 .os-card").count(), total_fin])
+    chk(T("Ver mais: carrega mais 6 linhas e o botão some quando acaba"), pg.locator(".oc-grade4 .oc-c").count() == total_fin and pg.locator("#os-ver-mais").count() == 0,
+        [pg.locator(".oc-grade4 .oc-c").count(), total_fin])
     pg.screenshot(path=os.path.join(TMP, "finalizadas_grade_" + nome + ".png"))
     # O.S. em aberto continua nas colunas por etapa
     pg.goto(U + "#/ordens?filtro=abertas"); pg.wait_for_timeout(1200)
-    chk(T("em aberto: continua nas colunas por etapa, como antes"), pg.locator(".os-colunas").count() == 1 and pg.locator(".os-grade4").count() == 0)
+    chk(T("em aberto: continua nas colunas por etapa, como antes"), pg.locator(".oc-cols").count() == 1 and pg.locator(".oc-grade4").count() == 0)
 
   # ---------- 3. quadros de RH e de Sistema que dobram (item 4.3)
   for rota, tela in [("#/dados-locais", "Dados no computador"), ("#/ajustes", "Ajustes")]:

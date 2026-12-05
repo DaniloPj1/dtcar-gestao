@@ -15,6 +15,7 @@ try:
     pg.on("pageerror", lambda e: erros.append("PAGEERR " + str(e)))
     pg.add_init_script(path=os.path.join(RAIZ, "teste", "mock.js"))
     U = "http://localhost:8765/"; ordem = lambda i: pg.evaluate("window.__DB.ordens.find(o => o.id === '%s')" % i)
+    pg.set_viewport_size({"width": 880, "height": 950})  # 05/12/2026: de 900 px para cima a lista de O.S. é a tela nova (teste/teste_os_pc.py); aqui vale o desenho clássico, o do celular
     pg.goto(U + "#/ordens"); pg.wait_for_timeout(2500)
     chk("4 etapas no resumo", all(pg.query_selector(".os-resumo .osr-" + k) for k in ["orcamento", "execucao", "pagamento", "fechada"]))
     pg.screenshot(path=SAIDA + "/u1-ordens.png")
@@ -146,6 +147,7 @@ try:
     chk("Sair sem salvar pelo Voltar do navegador chega na lista", "#/ordens" in pg.url and ordem("o3")["box"] == "9")
     # volta a O.S. o3 ao que os testes seguintes esperam (total 350, sem box)
     pg.evaluate("window.__DB.os_itens = window.__DB.os_itens.filter(i => i.descricao !== 'ALINHAMENTO RAPIDO'); const o = window.__DB.ordens.find(x => x.id === 'o3'); o.total = 350; o.box = ''")
+    pg.set_viewport_size({"width": 1600, "height": 950}); pg.wait_for_timeout(300)
     # v52: orçamento separado da O.S. — número próprio, não cria O.S., não mexe no estoque; situações; recusa com motivo; vencido
     n_os = pg.evaluate("window.__DB.ordens.length"); est101 = pg.evaluate("window.__DB.produtos.find(p => p.codigo === 101).estoque_atual")
     chk("orçamento: item próprio no menu lateral", pg.locator(".lateral button:has-text('Orçamentos')").count() == 1)
@@ -314,6 +316,7 @@ try:
     rec = pg.evaluate("window.__DB.receber.filter(p => p.ordem_id === 'o2')")
     chk("quitou: O.S. fechada e parcelas pagas", bool(ordem("o2").get("finalizada_em")) and all(r["status"] == "paga" for r in rec))
     # aprovar orçamento direto (o4 aguardando) pela lista
+    pg.set_viewport_size({"width": 880, "height": 950})
     pg.goto(U + "#/ordens"); pg.wait_for_timeout(1200)
     esperado = pg.evaluate("""(() => import('./js/regras.js').then(r => window.__DB.ordens.filter(o => ['orcamento', 'execucao', 'pagamento'].includes(r.etapaOS(o)) && !(o.legado && o.status === 'entregue' && !o.legado_receber))
       .reduce((s, o) => s + (r.etapaOS(o) === 'pagamento' ? Math.max(0, Number(o.total || 0) - Number(o.recebido || 0)) : Number(o.total || 0)), 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })))()""")
@@ -324,6 +327,7 @@ try:
     pg.screenshot(path=SAIDA + "/u4b-lista-os.png")
     pg.click(".linha-os-acoes:has-text('01896') .btn-avancar"); pg.wait_for_timeout(1200)
     chk("aprovar → execução", ordem("o4")["status"] == "execucao")
+    pg.set_viewport_size({"width": 1600, "height": 950}); pg.wait_for_timeout(300)
     # painel
     pg.goto(U + "#/painel"); pg.wait_for_timeout(1500)
     pg.screenshot(path=SAIDA + "/u5-painel.png")
@@ -844,6 +848,6 @@ try:
     pg.screenshot(path=SAIDA + "/u6-offline.png")
     b.close()
 except Exception as e:
-    falhas.append("EXCECAO " + str(e).split("\n")[0])
+    import traceback; falhas.append("EXCECAO " + str(e).split("\n")[0] + " @linha " + str([f.lineno for f in traceback.extract_tb(e.__traceback__) if f.filename.endswith("teste_fluxo.py")]))
 finally: srv.terminate()
 print("OK", len(ok)); print("FALHAS", falhas); print("\n".join(erros) or "sem erros de página")

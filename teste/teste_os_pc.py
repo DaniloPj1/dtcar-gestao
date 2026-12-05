@@ -24,6 +24,14 @@ try:
       chk(t + "primeiros cartões das colunas alinhados " + str(topo), len(set(topo)) == 1, topo)
       ncol = pg.evaluate("document.querySelectorAll('.oc-cols > .oc-col').length")
       chk(t + "colunas: 4 em tela cheia (1800+), 3 abaixo (%d)" % ncol, ncol == (4 if w >= 1800 else 3), ncol)
+      if w == 1920:
+        for tam in ["compacto", "medio"]:
+          pg.evaluate("t => document.documentElement.dataset.tela = t", tam); pg.wait_for_timeout(400)
+          nc = pg.evaluate("document.querySelectorAll('.oc-cols > .oc-col').length")
+          chk(t + "proporção %s: 3 colunas (%d)" % (tam, nc), nc == 3, nc)
+        pg.evaluate("delete document.documentElement.dataset.tela"); pg.wait_for_timeout(400)
+        nc = pg.evaluate("document.querySelectorAll('.oc-cols > .oc-col').length")
+        chk(t + "proporção padrão volta a 4 colunas (%d)" % nc, nc == 4, nc)
       chk(t + "nada cortado na página", pg.evaluate("document.documentElement.scrollWidth <= innerWidth + 1"))
       chk(t + "nome de cada etapa escrito", all(x in pg.inner_text(".oc-cols") for x in ["O.S. EM ORÇAMENTO", "APROVADO · EM EXECUÇÃO", "AGUARDANDO PAGAMENTO"]) or all(x in pg.inner_text(".oc-cols").upper() for x in ["O.S. EM ORÇAMENTO", "EM EXECUÇÃO", "AGUARDANDO PAGAMENTO"]))
       if w != 1366: ctx.close(); continue

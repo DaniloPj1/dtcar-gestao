@@ -38,7 +38,15 @@ try:
     U = "http://localhost:8768/"
     pg.goto(U + "#/boletos"); pg.wait_for_timeout(2200)
     chk("abre no Painel", pg.query_selector(".abas button.ativa:has-text('Painel'), .abas button[aria-selected=true]:has-text('Painel')") is not None or pg.query_selector(".bp") is not None)
-    nomes = [t.strip() for t in pg.locator(".bp-col h3").all_inner_texts()]
+    # PC: lista corrida por vencimento (em aberto primeiro, pagos no fim), sem colunas e sem barra de rolagem interna
+    lin = pg.locator(".bp-lin")
+    chk("PC: lista corrida com 7 linhas e colunas escondidas", lin.count() == 7 and not pg.locator(".bp-colunas").is_visible(), lin.count())
+    sits = [x.split("\n")[0] for x in lin.all_inner_texts()]
+    chk("PC: ordem por vencimento, situação escrita, pago no fim", sits == ["Vencido", "Vencido", "Vence hoje", "A vencer", "A vencer", "A vencer", "Pago"], sits)
+    t0 = lin.nth(0).inner_text()
+    chk("PC: linha com nome, O.S., vencimento e valor", "MINERACAO" in t0 and "O.S. 1880" in t0 and "5 dias em atraso" in t0 and "2.617,75" in t0, t0)
+    chk("PC: sem barra de rolagem interna", pg.evaluate("[...document.querySelectorAll('.bp *')].filter(e => e.offsetParent !== null).every(e => getComputedStyle(e).overflowY !== 'auto' && getComputedStyle(e).overflowY !== 'scroll')"))
+    nomes = [t.strip() for t in pg.locator(".bp-col h3").all_text_contents()]
     chk("quatro colunas escritas: A vencer, Vence hoje, Vencido, Pago", nomes == ["A vencer", "Vence hoje", "Vencido", "Pago"], nomes)
     # régua do topo
     kp = pg.inner_text(".bp-kpis")
@@ -47,24 +55,24 @@ try:
     chk("régua: próximos 7 dias = hoje + 3 dias (R$ 2.340,00)", "2.340,00" in kp, kp)
     chk("régua: pagos no mês (R$ 395,50)", "395,50" in kp, kp)
     # card só com nome, valor e O.S.
-    cartoes = pg.locator(".bp-col").nth(0).locator(".bp-card")
+    cartoes = pg.locator(".bp-col").nth(0).locator(".bp-card")  # colunas ficam no DOM (celular)
     chk("A vencer tem 3 cards", cartoes.count() == 3, cartoes.count())
-    txt = cartoes.nth(0).inner_text()
+    txt = cartoes.nth(0).text_content()
     chk("card: nome, valor e número da O.S.", "ARITUR" in txt and "1.480,00" in txt and "O.S. 1893" in txt, txt)
     chk("card: nada de NF, parcela, placa, vencimento ou nosso nº", not any(t in txt for t in ["NF", "parcela", "Parcela", "Nosso", "Venc", "ABC"]), txt)
     # ordem por vencimento
-    ordem = [cartoes.nth(i).inner_text().split("\n")[0] for i in range(3)]
+    ordem = [cartoes.nth(i).locator(".bp-nome").text_content() for i in range(3)]
     chk("A vencer em ordem de vencimento", ordem == ["ARITUR TRANSPORTE E TURISMO", "GRANICAP GRANITOS", "MARBRASA NORTE MINERADORA"], ordem)
-    ven = [x.split("\n")[0] for x in pg.locator(".bp-col").nth(2).locator(".bp-card").all_inner_texts()]
+    ven = pg.locator(".bp-col").nth(2).locator(".bp-nome").all_text_contents()
     chk("Vencido: o mais antigo primeiro", ven == ["MINERACAO PEDRA AZUL", "TRANSP SANTA CLARA"], ven)
     chk("Vence hoje tem 1 card", pg.locator(".bp-col").nth(1).locator(".bp-card").count() == 1)
     chk("Pago tem 1 card", pg.locator(".bp-col").nth(3).locator(".bp-card").count() == 1)
     # cabe em 1366x768 e sem rolagem lateral
     chk("PC: sem rolagem lateral", pg.evaluate("document.documentElement.scrollWidth <= window.innerWidth + 1"))
-    chk("PC: o primeiro card de cada coluna aparece na tela de 768 px", all(pg.locator(".bp-col").nth(i).locator(".bp-card").first.bounding_box()["y"] + 40 < 768 for i in range(4)))
+    chk("PC: a primeira linha da lista aparece na tela de 768 px", lin.first.bounding_box()["y"] + 40 < 768)
     pg.screenshot(path=SAIDA + "/bp1-painel-pc.png")
     # clicar abre o quadro com o resto das informações
-    cartoes.nth(0).click(); pg.wait_for_timeout(400)
+    pg.locator(".bp-lin").nth(3).click(); pg.wait_for_timeout(400)
     dlg = pg.inner_text("[role=dialog]")
     chk("quadro abre com o nome da empresa", "ARITUR TRANSPORTE E TURISMO" in dlg)
     chk("quadro: etapa e situação escritas", "A vencer" in dlg and "Vence em 3 dias" in dlg, dlg)
@@ -80,29 +88,29 @@ try:
     pg.keyboard.press("Escape"); pg.wait_for_timeout(300)
     chk("Esc fecha o quadro", pg.query_selector("[role=dialog]") is None)
     # card com O.S. no sistema: abre a O.S. (b1 está ligado ao o3) e mostra a placa
-    cartoes.nth(2).click(); pg.wait_for_timeout(300)
+    pg.locator(".bp-lin").nth(5).click(); pg.wait_for_timeout(300)
     chk("quadro mostra a placa da O.S.", "ABC-1D23" in pg.inner_text("[role=dialog]") or "ABC1D23" in pg.inner_text("[role=dialog]"), pg.inner_text("[role=dialog]"))
     chk("quadro com O.S. ligada tem o botão Abrir a O.S.", "Abrir a O.S." in pg.inner_text("[role=dialog]"))
     pg.click("[role=dialog] button:has-text('Abrir a O.S.')"); pg.wait_for_timeout(900)
     chk("Abrir a O.S. leva para a O.S.", "#/os/o3" in pg.url, pg.url)
     pg.goto(U + "#/boletos"); pg.wait_for_timeout(1500)
     # vencido: atraso escrito e Pago: recibos
-    pg.locator(".bp-col").nth(2).locator(".bp-card").first.click(); pg.wait_for_timeout(300)
+    pg.locator(".bp-lin").nth(0).click(); pg.wait_for_timeout(300)
     chk("vencido: atraso escrito por extenso", "5 dias em atraso" in pg.inner_text("[role=dialog]") and "Vencido" in pg.inner_text("[role=dialog]"))
     pg.keyboard.press("Escape"); pg.wait_for_timeout(200)
-    pg.locator(".bp-col").nth(3).locator(".bp-card").first.click(); pg.wait_for_timeout(300)
+    pg.locator(".bp-lin").nth(6).click(); pg.wait_for_timeout(300)
     chk("pago: situação escrita com forma", "Pago em" in pg.inner_text("[role=dialog]") and "Pix" in pg.inner_text("[role=dialog]"))
     chk("pago: sem Pedir baixa nem Copiar Pix", "Pedir baixa" not in pg.inner_text("[role=dialog]") and "Copiar Pix" not in pg.inner_text("[role=dialog]"))
     pg.click("[role=dialog] [aria-label=Fechar]"); pg.wait_for_timeout(300)
     # busca esvazia as colunas mas não a régua
     pg.fill(".bp ~ *, input[placeholder^='Cliente, O.S.']", "") if False else None
     pg.fill("input[placeholder^='Cliente, O.S.']", "ARITUR"); pg.wait_for_timeout(400)
-    chk("busca: só o cliente procurado nas colunas", pg.locator(".bp-card").count() == 1, pg.locator(".bp-card").count())
+    chk("busca: só o cliente procurado na lista", pg.locator(".bp-lin").count() == 1, pg.locator(".bp-lin").count())
     chk("busca: a régua do topo não muda", "3.670,45" in pg.inner_text(".bp-kpis"))
     pg.fill("input[placeholder^='Cliente, O.S.']", ""); pg.wait_for_timeout(300)
     # tema escuro
     pg.evaluate("document.documentElement.dataset.tema = 'escuro'"); pg.wait_for_timeout(300)
-    chk("escuro: card legível (fundo diferente do claro)", pg.evaluate("getComputedStyle(document.querySelector('.bp-card')).backgroundColor") != "rgb(255, 255, 255)")
+    chk("escuro: linha legível (fundo diferente do claro)", pg.evaluate("getComputedStyle(document.querySelector('.bp-lin')).backgroundColor") != "rgb(255, 255, 255)")
     pg.screenshot(path=SAIDA + "/bp3-painel-escuro.png")
     pg.evaluate("document.documentElement.dataset.tema = 'claro'")
     # outras abas continuam (a régua antiga volta)

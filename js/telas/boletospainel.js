@@ -22,10 +22,19 @@ function Regua({ k, hoje }) {
 export function PainelBoletos({ painel, hoje, vazioMsg, tel, acoes, ocupado }) {
   const [aberto, setAberto] = useState(null);
   const todos = painel.colunas.flatMap(c => c.itens.map(b => [c, b]));
+  // lista corrida (PC): em aberto por vencimento, depois os pagos (também por vencimento)
+  const corrida = [...todos].sort((a, b) => (a[0].chave === "pago") - (b[0].chave === "pago") || a[1].vencimento.slice(0, 10).localeCompare(b[1].vencimento.slice(0, 10)) || String(a[1].nosso_numero || "").localeCompare(String(b[1].nosso_numero || "")));
   const sel = aberto && todos.find(([, b]) => b.id === aberto);
   const placaDe = b => { const o = acoes.ordem(b); return o && o.veiculo && o.veiculo.placa ? exPlaca(o.veiculo.placa) : ""; };
   return html`<div class="bp">
     <${Regua} k=${painel.kpis} hoje=${hoje} />
+    <div class="bp-corrida" role="list" aria-label="Boletos por vencimento">${corrida.length ? corrida.map(([c, b]) => html`<button type="button" role="listitem" class=${"bp-lin bp-lin-" + c.cor} key=${b.id} onClick=${() => setAberto(b.id)}>
+        <span class="bp-lin-sit">${c.nome}</span>
+        <span class="bp-lin-nome">${b.pagador_nome}</span>
+        <span class="bp-lin-os">${b.os_numero ? "O.S. " + b.os_numero : "sem O.S."}</span>
+        <span class="bp-lin-venc"><b>${fmtData(b.vencimento)}</b><small>${situacaoTexto(b, hoje, fmtData)}</small></span>
+        <b class="bp-lin-valor">${reais(b.situacao === "pago" && b.valor_pago ? b.valor_pago : b.valor)}</b>
+      </button>`) : html`<${Vazio}>${vazioMsg}</${Vazio}>`}</div>
     <div class="bp-colunas">${painel.colunas.map(c => html`<section class=${"bp-col bp-col-" + c.cor} key=${c.chave} aria-label=${c.nome}>
       <header><span class="bp-marca" aria-hidden="true"></span><h3>${c.nome}</h3><span class="bp-qtd">${c.itens.length}</span><b class="bp-total">${reais(c.total)}</b></header>
       <div class="bp-lista">${c.itens.length ? c.itens.map(b => html`<button type="button" class="bp-card" key=${b.id} onClick=${() => setAberto(b.id)}>

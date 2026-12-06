@@ -3337,3 +3337,19 @@ button.kpi{text-align:left;font:inherit;color:inherit;cursor:pointer}
   .bp-valor{font-weight:600}
   .bp-os{font-size:15px;background:var(--cs);color:var(--c);border-radius:8px;padding:2px 9px}
 }
+
+/* Boletos Sicredi › Painel — lista corrida por vencimento (05/12/2026), só PC; sem barra de rolagem interna (rola a página) */
+.bp-corrida{display:none}
+@media (min-width:641px){
+  .bp-colunas{display:none}
+  .bp-corrida{display:flex;flex-direction:column;gap:8px}
+  .bp-lin{--c:var(--brand-strong);--cs:var(--brand-soft);appearance:none;font:inherit;color:var(--ink);text-align:left;cursor:pointer;width:100%;background:var(--surface);border:0;border-radius:14px;box-shadow:var(--shadow);padding:12px 18px;display:grid;grid-template-columns:120px minmax(0,1fr) 100px 190px 150px;gap:16px;align-items:center}
+  .bp-lin:hover{background:var(--surface-2)}
+  .bp-lin-warn{--c:var(--warn);--cs:var(--warn-soft)}.bp-lin-bad{--c:var(--bad);--cs:var(--bad-soft)}.bp-lin-ok{--c:var(--ok);--cs:var(--ok-soft)}
+  .bp-lin-sit{justify-self:start;background:var(--cs);color:var(--c);border-radius:8px;padding:3px 11px;font-weight:700;font-size:14.5px}
+  .bp-lin-nome{font-size:16px;font-weight:600;text-transform:uppercase;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .bp-lin-os{font-family:var(--f-display);font-size:18px;font-weight:700;color:var(--muted)}
+  .bp-lin-venc{display:flex;flex-direction:column;line-height:1.2}.bp-lin-venc b{font-weight:600;font-variant-numeric:tabular-nums}.bp-lin-venc small{font-size:13.5px;font-weight:600;color:var(--c)}
+  .bp-lin-valor{font-family:var(--f-display);font-size:26px;font-weight:600;text-align:right;font-variant-numeric:tabular-nums}
+}
+@media (min-width:641px) and (max-width:1100px){.bp-lin{grid-template-columns:110px minmax(0,1fr) 90px 150px 120px;gap:10px}}

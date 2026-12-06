@@ -3353,3 +3353,54 @@ button.kpi{text-align:left;font:inherit;color:inherit;cursor:pointer}
   .bp-lin-valor{font-family:var(--f-display);font-size:26px;font-weight:600;text-align:right;font-variant-numeric:tabular-nums}
 }
 @media (min-width:641px) and (max-width:1100px){.bp-lin{grid-template-columns:110px minmax(0,1fr) 90px 150px 120px;gap:10px}}
+
+/* ---- Agenda, visão Mês no PC (06/12/2026, modelo Suave aprovado em protótipo): dias com tom claro, feriados em âmbar, rodapé com informações.
+ *      Tudo dentro de min-width:641px: o celular não muda. ---- */
+.ag-pc,.ag-info,.ag-leg,.ag-novo{display:none}
+@media (min-width:641px){
+  .ag-mes{padding:4px 0 0;background:none;border:0;box-shadow:none}
+  .ag-cal{gap:4px}
+  .agenda.v-mes .painel-topo{display:none}
+  .agenda.v-mes .ag-novo{display:inline-flex}
+  .agenda.v-mes .ag-barra{margin-top:0}
+  .ag-cal-dia.fora.fer{background:var(--surface-2)}
+  .ag-cal-sem{text-align:left;padding:0 8px;font-size:13px;line-height:1.2}
+  .ag-cal-dia{min-height:41px;gap:0 6px;flex-direction:row;flex-wrap:wrap;align-items:center;align-content:center;justify-content:flex-start;border:0;border-radius:12px;box-shadow:var(--shadow);padding:3px 10px;position:relative}
+  .ag-cal-dia:hover{background:var(--surface-2)}
+  .ag-cal-dia b{font-size:17px;line-height:1.15;display:flex;align-items:center;gap:6px}
+  .ag-cal-dia > span{position:absolute;right:10px;top:4px;font-size:13px;color:var(--brand-strong)}
+  .ag-cal-dia.com{background:var(--brand-soft);color:var(--ink);border:0}
+  .ag-cal-dia.com:hover{background:var(--brand-soft);filter:brightness(.97)}
+  .ag-cal-dia.com.fora{opacity:.6}
+  .ag-cal-dia.fora{background:var(--surface-2);box-shadow:none}
+  .ag-cal-dia.fer{background:var(--warn-soft)}
+  .ag-cal-dia.fer.com{box-shadow:inset 4px 0 0 var(--brand-strong)}
+  .ag-cal-dia.ag-hoje{box-shadow:inset 0 0 0 3px var(--brand-strong)}
+  .ag-cal-dia.sel{outline:0}
+  .ag-cal-dia:focus-visible{outline:3px solid var(--ink);outline-offset:1px}
+  .ag-pc{display:block}
+  .ag-cal-dia .ag-tag-hoje{display:inline-block;font-style:normal;font-family:var(--f-body);font-weight:700;font-size:12.5px;background:var(--brand-strong);color:#fff;border-radius:7px;padding:1px 7px}
+  .ag-cal-dia .ag-fer-nome{font-weight:700;font-size:12.5px;color:var(--warn);line-height:1.15}
+  .ag-cal-dia .ag-cal-it{flex:0 0 100%;font-size:12.5px;line-height:1.2;font-weight:600;text-transform:uppercase;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+  .ag-cal-dia .ag-cal-it i{font-style:normal;font-weight:700;color:var(--brand-strong);text-transform:none}
+  .ag-cal-legenda,.ag-sel{display:none}
+  .ag-leg{display:flex;gap:18px;align-items:center;margin:5px 0 0;font-weight:600;font-size:13.5px}
+  .ag-leg .q{display:inline-block;width:15px;height:15px;border-radius:5px;margin-right:6px;vertical-align:-3px;background:var(--surface)}
+  .ag-leg .q.tem{background:var(--brand-soft);box-shadow:inset 0 0 0 1px var(--brand)}
+  .ag-leg .q.fer{background:var(--warn-soft);box-shadow:inset 0 0 0 1px var(--warn)}
+  .ag-leg .q.hj{box-shadow:inset 0 0 0 3px var(--brand-strong)}
+  .ag-info{display:grid;grid-template-columns:1.1fr 1.5fr 1.3fr;gap:12px;margin-top:6px}
+  .ag-info .ic{background:var(--surface);border-radius:16px;box-shadow:var(--shadow);padding:7px 14px;display:flex;flex-direction:column;gap:1px;min-width:0}
+  .ag-info .ic h3{margin:0;font:600 17px var(--f-display);display:flex;gap:8px;align-items:baseline}
+  .ag-info .ic h3 small{font:700 14px var(--f-body);color:var(--warn);background:var(--warn-soft);border-radius:8px;padding:0 8px}
+  .ag-info .li{display:grid;grid-template-columns:96px minmax(0,1fr) auto;gap:10px;align-items:center;border:0;background:none;font:inherit;color:var(--ink);text-align:left;cursor:pointer;padding:2px 6px;border-radius:10px;width:100%}
+  .ag-info button.li:hover{background:var(--surface-2)}
+  .ag-info .li b{font-weight:700;font-variant-numeric:tabular-nums;font-size:14.5px}
+  .ag-info .li span:not(.pill){text-transform:uppercase;font-weight:600;font-size:13.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .ag-info .res{display:flex;gap:18px}.ag-info .res div{display:flex;flex-direction:column}
+  .ag-info .res b{font:600 28px/1 var(--f-display)}.ag-info .res span{font-size:13.5px;color:var(--muted);font-weight:600}
+  .ag-info .nt{margin:0;font-size:13px;color:var(--muted);font-weight:600}
+  .ag-info .zbtn{background:var(--ok);color:#fff;font-weight:700;font-size:13px;border:0;border-radius:9px;padding:4px 10px;white-space:nowrap;cursor:pointer}
+  .ag-info .tag-env{font-style:normal;font-weight:700;font-size:13px;background:var(--ok-soft);color:var(--ok);border-radius:8px;padding:2px 9px}
+  .ag-dc{display:flex;flex-direction:column;gap:6px;align-items:flex-start}.ag-dc .ag-item{align-self:stretch}
+}

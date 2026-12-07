@@ -28,7 +28,7 @@ import { paraGuardar, jidParaEnvio, enviarTexto, chaveTel, conversaIndividual, n
 import { versaoWaWeb } from "./motor.js";
 import { qrMatriz } from "../js/qr.js";
 
-export const VERSAO = "1.2";
+export const VERSAO = "1.3";
 export const PULSO_MS = 30000;          // sinal ao banco
 export const SEM_PULSO_MS = 70000;      // sem sinal aceito há isso: larga a conexão (a vez vence em 90 s)
 export const CLIENTES_MS = 30 * 60000;  // de quanto em quanto tempo conferir a lista de clientes (pelo hash)
@@ -86,7 +86,10 @@ export function criarMotorPessoal({ config, buscar = globalThis.fetch, criarSock
     clientesHash: null, clientesEm: 0, qr: null, pedido: null, parearAte: 0,
     recebidas: 0, guardadas: 0, fora: 0, ultimaRecebida: null, enviadas: 0, erros: 0,
     aGuardar: [], guardando: false, enviando: false, inicio: agora(),
-    ligacoes: new Map(), ligPerdidas: 0, ligRecusadas: 0 };
+    ligacoes: new Map(), ligPerdidas: 0, ligRecusadas: 0,
+    // v76: agenda do WhatsApp. Fica SÓ na memória do tablet; só sobe (nome e número, nunca mensagem) quando o Danilo
+    // liga "sincronizar contatos" na tela — o banco confere de novo e ignora se estiver desligado.
+    contatos: false, agenda: new Map(), agendaEnviada: new Map() };
   let fila = Promise.resolve();
   const pendentes = new Map();
   const dormir = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -229,6 +232,9 @@ export function criarMotorPessoal({ config, buscar = globalThis.fetch, criarSock
       st.sock = s;
       s.ev.on("creds.update", () => { salvarCreds(); });
       s.ev.on("connection.update", (u) => aoMudarConexao(s, u));
+      s.ev.on("contacts.upsert", (lista) => { for (const c of lista || []) anotarContato(c); });
+      s.ev.on("contacts.update", (lista) => { for (const c of lista || []) anotarContato(c); });
+      s.ev.on("messaging-history.set", (h) => { for (const c of (h && h.contacts) || []) anotarContato(c); });
       s.ev.on("messages.upsert", ({ messages, type }) => {
         if (type !== "notify") return;    // histórico do celular não vira aviso nem resposta
         for (const m of messages || []) {
@@ -375,6 +381,42 @@ export function criarMotorPessoal({ config, buscar = globalThis.fetch, criarSock
   }
 
   // ---------- sinal ----------
+  // Contato da agenda -> { telefone, nome }. Só vale número de telefone de verdade (o "@lid" sem número não serve).
+  function anotarContato(c) {
+    if (!c) return;
+    const jid = [c.phoneNumber, c.id].find((j) => typeof j === "string" && /@s\.whatsapp\.net$/.test(j));
+    if (!jid) return;
+    const tel = jid.split("@")[0].split(":")[0].replace(/\D/g, "");
+    if (tel.length < 10 || tel.length > 15) return;
+    const limpar = (x) => String(x || "").replace(/\s+/g, " ").trim().slice(0, 80);
+    const k = chaveTel(tel);
+    if (!k) return;
+    const antes = st.agenda.get(k) || { nome: "", salvo: false };
+    // o nome que o Danilo salvou na agenda vale mais que o apelido que a pessoa escolheu (notify)
+    const salvo = limpar(c.name);
+    const apelido = limpar(c.notify || c.verifiedName);
+    let nome = antes.nome, ehSalvo = antes.salvo;
+    if (salvo) { nome = salvo; ehSalvo = true; }
+    else if (apelido && !antes.salvo) nome = apelido;
+    st.agenda.set(k, { telefone: tel, nome, salvo: ehSalvo });
+    if (st.agenda.size > 20000) st.agenda.delete(st.agenda.keys().next().value);
+  }
+
+  async function enviarAgenda() {
+    if (!st.contatos || !st.aberto) return;
+    const lote = [];
+    for (const [k, c] of st.agenda) {
+      if (st.agendaEnviada.get(k) === c.nome) continue;
+      lote.push([k, c]);
+      if (lote.length >= 500) break;
+    }
+    if (!lote.length) return;
+    try {
+      await rpc("whatsapp_pessoal_motor_contatos", { p_chave: config.chave, p_contatos: lote.map(([, c]) => ({ telefone: c.telefone, nome: c.nome })) });
+      for (const [k, c] of lote) st.agendaEnviada.set(k, c.nome);
+    } catch (e) { st.erros++; log("agenda não foi enviada:", e.message); }
+  }
+
   async function pulso(situacao = null, detalhe = null, qr = undefined) {
     const info = { versao: VERSAO, aparelho: config.aparelho || hostname(), node: process.version,
       sistema: `${platform()} ${release()}`, desde: st.desde, recebidas: st.recebidas, guardadas: st.guardadas,
@@ -388,6 +430,8 @@ export function criarMotorPessoal({ config, buscar = globalThis.fetch, criarSock
     st.ultimoPulsoOk = agora();
     st.ligado = !!(r && r.ligado); st.responder = !!(r && r.responder);
     st.clientes = !!(r && r.clientes);
+    const contatosAntes = st.contatos; st.contatos = !!(r && r.contatos);
+    if (st.contatos && !contatosAntes) st.agendaEnviada.clear();   // acabou de ligar: manda tudo de novo
     st.chaves = new Set(((r && r.chaves) || []).filter(Boolean));
     st.pedido = (r && r.pedido) || null;
     if (r && r.vez) armarGuarda(); else desarmarGuarda();
@@ -407,6 +451,7 @@ export function criarMotorPessoal({ config, buscar = globalThis.fetch, criarSock
     }
     if (!r.vez) { if (st.sock) fechar("a linha está com outro motor"); return; }
     await conferirClientes(r.clientes_hash);
+    await enviarAgenda();
     if (st.pedido === "desconectar") {
       log("pedido da tela: desconectar.");
       fechar("pedido da tela");

@@ -315,6 +315,23 @@ Tudo o que aparece na tela, nos textos e nos comentários do código fica em **p
   Tabelas fora do backup, do banco do PC e da restauração (log de 30 dias) e **preservadas pelo espelho**. Antes e depois da
   virada o comportamento é o mesmo. Testes: `bash teste/teste_v72.sh` (banco inteiro), `node teste/teste_pessoal.mjs`
   (regras + motor com WhatsApp de mentira) e `python3 teste/teste_zap_pessoal.py` (tela, PC e celular).
+  **Contatos do Meu número (v76, 07/12/2026, motor 1.3):** pedido do Danilo — "uma aba que me mostra meus contatos e a opção de
+  responder ou não pelo robô". Tela: quadro "5. Contatos" em Meu número (`CartaoContatos` em `js/telas/whatsapppessoal.js`), uma linha
+  por pessoa (PC) ou bloco de duas linhas (celular até 640 px): grupo + "Padrão do grupo | Sempre responde | Nunca responde". A lista junta
+  `whatsapp_pessoal_contatos` (agenda e escolhas), clientes do cadastro e quem já escreveu, sem repetir (`whatsapp_pessoal_contatos_lista`).
+  **Como entra no filtro sem reescrever nada:** `whatsapp_pessoal_grupo` (v72) foi recriada — o grupo escolhido para o contato vale no lugar do
+  achado por números/clientes, e "nunca"/"sempre" só trocam o `responder` do grupo devolvido; `pode_ler`, `decidir`, `decidir_ligacao` e
+  `motor_guardar` continuam como estavam. "Sempre" NÃO vence silêncio, PARAR, teto do dia, espera de 12 h nem grupo que não lê, e sem grupo não
+  faz nada (o robô nunca fala com quem não está em grupo). O `motor_pulso` passou a incluir na lista branca os contatos postos em grupo que lê.
+  A cópia em JS (`js/zappessoal.js`) NÃO conhece o contato escolhido: o que vale é o SQL.
+  **Privacidade:** a agenda do WhatsApp (só nome e número, nunca mensagem) só sobe se `cfg.zapPessoal.sincronizar_contatos` estiver LIGADO na
+  tela (começa desligado; o banco ignora o que vier com ele desligado). A tabela é fechada (sem política; entra em `BLOQUEADAS` do conector);
+  "Apagar a agenda importada" tira quem não foi classificado. Mensagem de quem está em "Sem grupo" segue não saindo do tablet.
+  Tabela fora do backup, banco do PC e restauração (como o resto da linha pessoal) e preservada pelo espelho. Motor 1.3: `contacts.upsert`,
+  `contacts.update` e `messaging-history.set` alimentam um mapa só em memória (`anotarContato`; nome salvo vale mais que apelido; id `@lid` só
+  serve com `phoneNumber`); `enviarAgenda` manda até 500 por sinal e não repete. O código só chega ao tablet com a etiqueta **`motor-v3.14`**.
+  `whatsapp_pessoal_tem_contatos()` é a marca do v76 para a tela. Testes: `bash teste/teste_v76.sh`, `node teste/teste_pessoal.mjs`,
+  `python3 teste/teste_zap_pessoal.py`.
   **Ainda não feito (etapa 2):** a IA conversando no lugar do texto gravado (pegar placa, reclamação e agendamento e gravar
   na Agenda, como o v69 faz com o grupo), transcrição do áudio recebido nesta linha (hoje o áudio entra como "[audio]", como
   na linha da oficina antes do v32; a chave `transcrever` já existe no `cfg.zapPessoal` e no sinal do motor, mas ainda não

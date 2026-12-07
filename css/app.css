@@ -255,8 +255,28 @@ button.linha:disabled{cursor:default;opacity:1}
 .zp-conversa{border:1px solid var(--line);border-radius:var(--r);padding:12px;margin:12px 0;background:var(--surface-2)}
 .zp-conversa h4{margin:0 0 8px}
 .zp-conversa .zp-minha{color:var(--muted)}
+/* Contatos do "Meu número" (v76): uma linha por pessoa no PC; no celular cada pessoa vira um bloco de duas linhas */
+.zp-ct-filtros{display:flex;gap:10px;flex-wrap:wrap;margin:12px 0}
+.zp-ct-filtros .inp{flex:1 1 220px;min-width:0}
+.zp-ct-lista{border:1px solid var(--line);border-radius:var(--r);overflow:hidden;margin:8px 0}
+.zp-ct-lin{display:grid;grid-template-columns:minmax(0,2.2fr) 84px minmax(0,1.3fr) minmax(0,1.3fr);gap:10px;align-items:center;padding:8px 12px;border-top:1px solid var(--line);background:var(--surface)}
+.zp-ct-lin:first-child{border-top:0}
+.zp-ct-lin:hover{background:var(--surface-2)}
+.zp-ct-cab{background:var(--surface-2);color:var(--muted);font-size:14px;font-weight:600;padding-top:6px;padding-bottom:6px}
+.zp-ct-cab:hover{background:var(--surface-2)}
+.zp-ct-nome{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.zp-ct-nome small{color:var(--muted);font-size:14px;margin-left:6px}
+.zp-ct-origem{color:var(--muted);font-size:14px}
+.zp-ct-lin .inp{width:100%;min-width:0;padding:5px 8px}
+.zp-ct-pag{display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin:8px 0;color:var(--muted)}
+.zp-ct-novo{margin-top:12px}
 @media (max-width:640px){
   .zp-horas{gap:10px}
+  .zp-ct-lin{grid-template-columns:1fr 1fr;gap:6px 8px}
+  .zp-ct-cab{display:none}
+  .zp-ct-nome{grid-column:1 / -1;white-space:normal}
+  .zp-ct-origem{grid-column:1 / -1;order:0}
+  .zp-ct-pag{justify-content:center}
   .zp-grupo-topo{align-items:stretch}
   .zp-grupo-topo .btn{width:100%}
 }

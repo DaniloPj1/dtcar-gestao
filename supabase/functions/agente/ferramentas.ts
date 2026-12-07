@@ -930,7 +930,7 @@ export function criarServidor(db: Banco): McpServer {
   const tabela = (t: string) => { if (!db.from) throw new Error("Conector sem acesso de leitura às tabelas."); return db.from(t); };
 
   // ---------- leitura de qualquer tabela ----------
-  const BLOQUEADAS = ["segredos", "email_token", "whatsapp_sessao", "whatsapp_pessoal_sessao"];
+  const BLOQUEADAS = ["segredos", "email_token", "whatsapp_sessao", "whatsapp_pessoal_sessao", "whatsapp_pessoal_contatos"];
   // colunas que não saem pelo conector: QR do pareamento e hash da chave do motor do WhatsApp (parear é só pela tela).
   // v72: vale igual para a linha pessoal — quem lê o QR dela entra como aparelho conectado no WhatsApp PESSOAL do Danilo.
   const ESCONDIDAS: Record<string, string[]> = { whatsapp_conexao: ["qr_svg", "motor_hash"],

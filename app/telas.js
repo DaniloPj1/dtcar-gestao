@@ -646,7 +646,8 @@ function ServicoAberto({ s, o, onMudou }) {
   const [feitoTxt, setFeitoTxt] = useState(s.feito_texto || "");
   const semOS = !s.ordem_id;   // começou pela placa e a O.S. ainda não foi aberta
   const veic = semOS ? (dados.veiculos.find(v => v.id === s.veiculo_id) || dados.veiculos.find(v => normPlaca(v.placa) === normPlaca(s.placa)) || { placa: s.placa }) : (o.veiculo || {});
-  const pessoas = (dados.perfis || []).filter(p => p.id !== perfil.id && p.ativo !== false && p.papel !== "pendente");
+  const doOutro = s.perfil_id !== perfil.id;   // o administrador mexendo no serviço de um mecânico
+  const pessoas = (dados.perfis || []).filter(p => p.id !== s.perfil_id && p.ativo !== false && p.papel !== "pendente");
   const agora = () => new Date().toISOString();
   const gravar = async (patch, msg) => { setSalvando(true); try { await api.apontamentos.atualizar(s.id, patch); avisar(msg); await onMudou(); } catch (x) { avisar("Não deu: " + (x.message || x), true); } finally { setSalvando(false); } };
   const confirmarPausa = () => { const m = motivo === "Outro motivo" ? outro.trim() : motivo; if (!m) return avisar("Escolha o motivo da pausa.", true);
@@ -671,6 +672,7 @@ function ServicoAberto({ s, o, onMudou }) {
     } catch (x) { avisar("Não deu para finalizar: " + (x.message || x), true); } finally { setSalvando(false); }
   };
   return html`<${Cartao} titulo=${(s.situacao === "pausado" ? "Pausado · " : "Em andamento · ") + (semOS ? "sem O.S." : numOS(o.numero))} id=${"sv-" + s.id}>
+    ${doOutro ? html`<${KV} a="Mecânico" b=${s.perfil_nome} p />` : null}
     <${KV} a="Veículo" b=${[exPlaca(veic.placa), veic.marca, veic.modelo].filter(Boolean).join(" ") || "—"} p />
     ${(o.cliente || {}).nome ? html`<${KV} a="Cliente" b=${o.cliente.nome} p />` : null}
     ${semOS ? html`<div class="nota" data-sem-os>Começou sem O.S. Quando a O.S. deste carro for aberta, este serviço entra nela sozinho.</div>` : null}
@@ -688,9 +690,9 @@ function ServicoAberto({ s, o, onMudou }) {
       <button type="button" class="btn-acao" id="sv-pausar-ok" onClick=${confirmarPausa}>Pausar</button>
       <button type="button" class="link" onClick=${() => setPausar(false)}>Cancelar</button></${Quadro}>` : null}
     ${finalizar ? html`<${Quadro} titulo="Finalizar o serviço" onFechar=${() => setFinalizar(false)}>
-      ${semOS ? html`<p class="nota">Escreva o que você fez. Quando a O.S. for aberta, o serviço entra nela no seu nome.</p>
+      ${semOS ? html`<p class="nota">${doOutro ? "Escreva o que " + s.perfil_nome + " fez. Quando a O.S. for aberta, o serviço entra nela no nome dele." : "Escreva o que você fez. Quando a O.S. for aberta, o serviço entra nela no seu nome."}</p>
         <textarea id="sv-feito" class="inp livre" rows="4" placeholder="Ex.: troca da embreagem, peça trazida pela empresa" value=${feitoTxt} onInput=${e => setFeitoTxt(e.target.value)}></textarea>`
-      : html`<p class="nota">Marque o que você executou. O que não é seu, indique o responsável: a pessoa recebe o aviso no app.</p>`}
+      : html`<p class="nota">${doOutro ? "Marque o que " + s.perfil_nome + " executou." : "Marque o que você executou."} O que não é ${doOutro ? "dele" : "seu"}, indique o responsável: a pessoa recebe o aviso no app.</p>`}
       ${semOS ? null : os.servicos.length ? os.servicos.map(i => html`<div class="fim-item" key=${i.id}>
         <label class="marcar" style="min-height:40px"><input type="checkbox" data-feito=${i.id} checked=${!!feitos[i.id] || !!i.executado} disabled=${!!i.executado} onChange=${e => setFeitos(f => ({ ...f, [i.id]: e.target.checked }))} /><span>${i.descricao}${i.executado ? " (já feito)" : ""}</span></label>
         ${!feitos[i.id] && !i.executado ? html`<select class="inp livre" data-resp=${i.id} value=${resp[i.id] || ""} onChange=${e => setResp(r => ({ ...r, [i.id]: e.target.value }))}><option value="">Responsável: ninguém indicado</option>${pessoas.map(p => html`<option key=${p.id} value=${p.id}>${p.nome}</option>`)}</select>` : null}</div>`)
@@ -704,52 +706,73 @@ function Servico() {
   useEffect(() => { recarregarServicos(); }, []);
   const v = pl.veic;
   const meus = dados.meusAbertos || [], andamento = meus.find(x => x.situacao === "andamento"), pausados = meus.filter(x => x.situacao === "pausado");
+  // administrador (pedido do Danilo, 07/12/2026): inicia o serviço INDICANDO o mecânico — o serviço entra no nome dele (aparece em "Meus serviços"
+  // e em "Iniciar serviço" no app dele) — e também pausa e finaliza os serviços dos mecânicos. Sem SQL: é o mesmo apontamento do v60/v66.
+  const admin = perfil.papel === "admin";
+  const [mec, setMec] = useState(""), [outros, setOutros] = useState([]);
+  const mecanicos = admin ? (dados.perfis || []).filter(p => p.id !== perfil.id && p.ativo !== false && (p.papel === "mecanico" || p.papel === "consultor")) : [];
+  const alvo = admin ? mecanicos.find(p => p.id === mec) : perfil;
+  const lerOutros = async () => { if (!admin) return; try { const l = await api.apontamentos.listar({ abertos: true }); setOutros((l || []).filter(a => a.perfil_id !== perfil.id)); } catch (e) { /* sem internet: fica o que tinha */ } };
+  useEffect(() => { lerOutros(); }, []);
+  const atualizar = async () => { await recarregarServicos(); await lerOutros(); };
+  const doAlvo = admin ? outros.filter(a => a.perfil_id === mec) : meus, andamentoAlvo = admin ? doAlvo.find(x => x.situacao === "andamento") : andamento;
+  const nomeAlvo = admin ? (alvo ? alvo.nome : "") : "";
   const ordemDe = s => dados.ordens.find(o => o.id === s.ordem_id) || { id: s.ordem_id, numero: s.os_numero, veiculo: {}, cliente: {} };
   const abertas = useMemo(() => v ? ordensDoVeiculo(dados, v).filter(ABERTA) : [], [dados.ordens, v]);
   const [iniciando, setIniciando] = useState(false);
   /** começa pela placa, sem O.S. (pedido do Danilo em 28/11/2026): o mecânico não fica impedido de dar entrada no carro */
   const iniciarSemOS = async () => {
-    if (andamento) return avisar("Pause ou finalize o serviço em andamento antes de iniciar outro.", true);
+    if (!alvo) return avisar("Escolha o mecânico que vai fazer o serviço.", true);
+    if (andamentoAlvo) return avisar(admin ? nomeAlvo + " está com outro serviço em andamento. Ele precisa pausar ou finalizar antes." : "Pause ou finalize o serviço em andamento antes de iniciar outro.", true);
     if (!/^[A-Z]{3}[0-9][A-Z0-9][0-9]{2}$/.test(normPlaca(placaSem))) return avisar("Confira a placa: são 3 letras e 4 caracteres (ex.: ABC1D23).", true);
     setIniciando(true);
-    try { await api.apontamentos.abrir({ placa: placaSem, veiculo_id: v ? v.id : null, perfil_id: perfil.id, perfil_nome: perfil.nome });
-      avisar("Serviço iniciado no " + exPlaca(placaSem) + ". Quando a O.S. for aberta, ele entra nela."); pl.limpar(); await recarregarServicos(); }
+    try { await api.apontamentos.abrir({ placa: placaSem, veiculo_id: v ? v.id : null, perfil_id: alvo.id, perfil_nome: alvo.nome });
+      avisar(admin ? "Serviço iniciado no " + exPlaca(placaSem) + " para " + nomeAlvo + ". Aparece em Meus serviços dele." : "Serviço iniciado no " + exPlaca(placaSem) + ". Quando a O.S. for aberta, ele entra nela."); pl.limpar(); await atualizar(); }
     catch (x) { avisar("Não deu para iniciar: " + (x.message || x), true); } finally { setIniciando(false); }
   };
   const iniciar = async o => {
-    if (andamento) return avisar("Pause ou finalize o serviço em andamento antes de iniciar outro.", true);
+    if (!alvo) return avisar("Escolha o mecânico que vai fazer o serviço.", true);
+    if (andamentoAlvo) return avisar(admin ? nomeAlvo + " está com outro serviço em andamento. Ele precisa pausar ou finalizar antes." : "Pause ou finalize o serviço em andamento antes de iniciar outro.", true);
     setIniciando(true);
-    try { await api.apontamentos.abrir({ ordem_id: o.id, os_numero: o.numero, perfil_id: perfil.id, perfil_nome: perfil.nome }); avisar("Serviço iniciado na " + numOS(o.numero) + "."); pl.limpar(); await recarregarServicos(); }
+    try { await api.apontamentos.abrir({ ordem_id: o.id, os_numero: o.numero, perfil_id: alvo.id, perfil_nome: alvo.nome });
+      if (admin) await api.evento(o.id, "servico", "Serviço iniciado para " + alvo.nome + " por " + perfil.nome + " (app).", perfil.nome).catch(() => {});
+      avisar(admin ? "Serviço iniciado na " + numOS(o.numero) + " para " + nomeAlvo + ". Aparece em Meus serviços dele." : "Serviço iniciado na " + numOS(o.numero) + "."); pl.limpar(); await atualizar(); }
     catch (x) { avisar("Não deu para iniciar: " + (x.message || x), true); } finally { setIniciando(false); }
   };
   const placaSem = v ? v.placa : (pl.placa.naoAchou ? normPlaca(pl.placa.texto) : "");   // carro sem O.S. (ou placa fora do cadastro): segue para o pedido de orçamento
   const pedirOrcamento = () => { try { sessionStorage.setItem(CH_PLACA_PEDIDO, placaSem); } catch (e) { /* nada */ } ir("orcamento"); };
   const verIndicacao = async i => { try { await api.apontamentos.visto(i.apontamento_id); await recarregarServicos(); } catch (x) { avisar("Não deu: " + (x.message || x), true); } };
   // qualquer avulso ainda aberto deste carro (solto ou já ligado numa O.S. que não está mais aberta) conta como começado
-  const jaComecei = placaSem && meus.some(s => s.avulso && normPlaca(s.placa) === normPlaca(placaSem));
+  const jaComecei = placaSem && doAlvo.some(s => s.avulso && normPlaca(s.placa) === normPlaca(placaSem));
   const ajuda = "Busque a placa: se o carro tem O.S. aberta, aparece o que precisa ser feito e o botão Iniciar serviço. Sem O.S., você pode iniciar o serviço mesmo assim (ele entra na O.S. quando ela for aberta) ou pedir orçamento. Só um serviço em andamento por vez: para abrir outro, pause (com o motivo) ou finalize. Ao finalizar, marque o que você fez e indique o responsável pelo resto.";
   return html`<${Tela} tela="servico" ajuda=${ajuda}>
     ${indicacoes.length ? html`<${Cartao} titulo="Avisos" id="sv-avisos">${indicacoes.map(i => html`<div class="aviso-orc" key=${i.apontamento_id + i.item_id + i.em}>
       <div><b>${i.de_nome}</b> indicou você: <b>${i.descricao}</b>${i.os_numero ? " · " + numOS(i.os_numero) : ""}<br /><span class="nota">${new Date(i.em).toLocaleDateString("pt-BR")} ${hhmm(i.em)}</span></div>
       <button type="button" class="btn-barra curto claro" data-indicacao=${i.apontamento_id} onClick=${() => verIndicacao(i)}>OK</button></div>`)}</${Cartao}>` : null}
-    ${andamento ? html`<${ServicoAberto} s=${andamento} o=${ordemDe(andamento)} onMudou=${recarregarServicos} />` : null}
-    ${pausados.map(s => html`<${ServicoAberto} key=${s.id} s=${s} o=${ordemDe(s)} onMudou=${recarregarServicos} />`)}
-    <${BuscaPlaca} id="sv-placa" titulo=${andamento ? "Outro carro (pause ou finalize antes)" : "Qual carro vai mexer?"} pl=${pl} /><${Veiculo} v=${v} />
+    ${andamento ? html`<${ServicoAberto} s=${andamento} o=${ordemDe(andamento)} onMudou=${atualizar} />` : null}
+    ${pausados.map(s => html`<${ServicoAberto} key=${s.id} s=${s} o=${ordemDe(s)} onMudou=${atualizar} />`)}
+    ${admin && outros.length ? html`<div class="sec" id="sv-dos-mecanicos"><h3>Com os mecânicos agora</h3><div class="nota">Você pode pausar e finalizar no nome deles.</div></div>` : null}
+    ${admin ? outros.map(s => html`<${ServicoAberto} key=${s.id} s=${s} o=${ordemDe(s)} onMudou=${atualizar} />`) : null}
+    ${admin ? html`<${Cartao} titulo="Quem vai fazer o serviço?" id="sv-mecanico"><label class="rot" for="sv-mec">Mecânico</label>
+      <select id="sv-mec" class="inp livre" value=${mec} onChange=${e => setMec(e.target.value)}><option value="">Escolha o mecânico</option>${mecanicos.map(p => html`<option key=${p.id} value=${p.id}>${p.nome}</option>`)}</select>
+      <div class="nota">O serviço entra no nome dele e aparece em Meus serviços, no app dele. Você pausa e finaliza por aqui também.</div></${Cartao}>` : null}
+    <${BuscaPlaca} id="sv-placa" titulo=${andamentoAlvo ? "Outro carro (pause ou finalize antes)" : "Qual carro vai mexer?"} pl=${pl} /><${Veiculo} v=${v} />
     ${placaSem && !abertas.length ? html`<div class="vazio">${v ? "Este carro não tem O.S. aberta." : "Placa fora do cadastro e sem O.S."}
-      ${jaComecei ? html`<br /><span class="nota">Você já iniciou o serviço neste carro (acima).</span>`
-        : html`<br /><button type="button" class="btn-acao" id="sv-sem-os" style="margin-top:10px" disabled=${!!andamento || iniciando} onClick=${iniciarSemOS}>Iniciar serviço sem O.S.</button>
-        ${andamento ? html`<div class="nota">Pause ou finalize o serviço em andamento para iniciar este.</div>` : html`<div class="nota">Quando a O.S. deste carro for aberta, o serviço entra nela no seu nome.</div>`}`}
+      ${jaComecei ? html`<br /><span class="nota">${admin ? nomeAlvo + " já está com o serviço" : "Você já iniciou o serviço"} neste carro (acima).</span>`
+        : html`<br /><button type="button" class="btn-acao" id="sv-sem-os" style="margin-top:10px" disabled=${!!andamentoAlvo || iniciando || (admin && !alvo)} onClick=${iniciarSemOS}>Iniciar serviço sem O.S.</button>
+        ${andamentoAlvo ? html`<div class="nota">${admin ? "Este mecânico precisa pausar ou finalizar o serviço em andamento." : "Pause ou finalize o serviço em andamento para iniciar este."}</div>` : html`<div class="nota">Quando a O.S. deste carro for aberta, o serviço entra nela no ${admin ? "nome do mecânico" : "seu nome"}.</div>`}`}
       <button type="button" class="btn-barra claro" id="sv-pedir" style="margin-top:10px" onClick=${pedirOrcamento}>Pedir orçamento para este carro</button></div>` : null}
-    ${abertas.filter(o => !meus.some(s => s.ordem_id === o.id)).map(o => html`<${CartaoOS} key=${o.id} o=${o} iniciar=${() => iniciar(o)} bloqueado=${!!andamento || iniciando} />`)}
+    ${abertas.filter(o => !doAlvo.some(s => s.ordem_id === o.id)).map(o => html`<${CartaoOS} key=${o.id} o=${o} iniciar=${() => iniciar(o)} bloqueado=${!!andamentoAlvo || iniciando || (admin && !alvo)} />`)}
   </${Tela}>`;
 }
 function CartaoOS({ o, iniciar, bloqueado }) {
+  const { perfil } = useApp();
   const os = usarOS(o);
   return html`<${Cartao} titulo=${numOS(o.numero) + " · " + etapaTexto(o)}>
     ${o.mecanico_nome ? html`<${KV} a="Responsável" b=${o.mecanico_nome} p />` : null}
     <${OQueFazer} o=${o} os=${os} />
     <button type="button" class="btn-acao" data-iniciar=${o.id} disabled=${bloqueado} onClick=${iniciar}>Iniciar serviço</button>
-    ${bloqueado ? html`<div class="nota">Pause ou finalize o serviço em andamento para iniciar este.</div>` : null}</${Cartao}>`;
+    ${bloqueado ? html`<div class="nota">${perfil.papel === "admin" ? "Escolha o mecânico (que não esteja com outro serviço em andamento) para iniciar este." : "Pause ou finalize o serviço em andamento para iniciar este."}</div>` : null}</${Cartao}>`;
 }
 
 /* ---------------- AGENDA (lista): administrador vê todos; colaborador só os dele ---------------- */

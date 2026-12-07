@@ -638,7 +638,7 @@ try:
         pg.click('button[aria-label="Limpar"]'); pg.wait_for_timeout(200); tela(pg, 'oleo'); pg.goto(URL + '#/inicio'); pg.wait_for_selector('#ini-placa'); pg.wait_for_timeout(300)
         t(pg.locator('#veic').count() == 0 and pg.input_value('#ini-placa') == '', 'limpar tira a placa guardada'); ctx.close()
         # Iniciar serviço (v60): O.S. pela placa → iniciar; um por vez; pausar com motivo; retomar; finalizar marcando o feito e indicando responsável
-        f = Fake(); ctx, pg, er = abrir(br, f, URL, plugin=False); entrar(pg); tela(pg, 'servico')
+        f = Fake('consultor'); ctx, pg, er = abrir(br, f, URL, plugin=False); entrar(pg); tela(pg, 'servico')
         t('Qual carro vai mexer' in textos(pg) and pg.locator('[data-iniciar]').count() == 0, 'sem placa: pede o carro')
         pg.fill('#sv-placa', 'abc1d23'); pg.keyboard.press('Enter'); pg.wait_for_selector('[data-iniciar="o2"]', timeout=8000); pg.wait_for_timeout(600); tx = textos(pg)
         t('OS 01920' in tx and 'Revisão e freios' in tx and 'REVISÃO COMPLETA' in tx and 'R$' not in tx and pg.locator('[data-iniciar]').count() == 1, 'placa com O.S. aberta mostra o que fazer, sem preço, só a O.S. aberta (a fechada não)')
@@ -682,7 +682,7 @@ try:
         t('1 carro(s)' in tx and 'OS 01920' in tx and ('1 a 15' in tx or '16 a' in tx) and 'Beto' not in tx.split('MEUS SERVIÇOS')[1], 'Meus serviços agrupa por quinzena e mostra só os meus')
         t(not er, 'sem erro de script no serviço: %s' % er); ctx.close()
         # Serviço iniciado pela placa, SEM O.S. (v66, pedido do Danilo em 28/11/2026): o mecânico não fica impedido de dar entrada no carro
-        f = Fake(); ctx, pg, er = abrir(br, f, URL, plugin=False); entrar(pg); tela(pg, 'servico')
+        f = Fake('consultor'); ctx, pg, er = abrir(br, f, URL, plugin=False); entrar(pg); tela(pg, 'servico')
         pg.fill('#sv-placa', 'qxn1e49'); pg.keyboard.press('Enter'); pg.wait_for_selector('#sv-sem-os', timeout=8000); pg.wait_for_timeout(300)
         t(pg.locator('#sv-pedir').count() == 1 and 'Iniciar serviço sem O.S.' in textos(pg), 'carro sem O.S.: aparece Iniciar serviço sem O.S. e continua o Pedir orçamento')
         pg.click('#sv-sem-os'); pg.wait_for_selector('[data-sem-os]', timeout=8000); pg.wait_for_timeout(400)
@@ -700,10 +700,45 @@ try:
         t('sem O.S. ainda' in tx and 'Troca da embreagem' in tx and '1 carro(s)' in tx, 'Meus serviços mostra o serviço sem O.S. com o que foi feito')
         t(not er, 'sem erro de script no serviço sem O.S.: %s' % er); ctx.close()
         # banco ainda sem o v66: o botão avisa o que falta, sem quebrar
-        f = Fake(); f.sem_v66 = True; ctx, pg, er = abrir(br, f, URL, plugin=False); entrar(pg); tela(pg, 'servico')
+        f = Fake('consultor'); f.sem_v66 = True; ctx, pg, er = abrir(br, f, URL, plugin=False); entrar(pg); tela(pg, 'servico')
         pg.fill('#sv-placa', 'qxn1e49'); pg.keyboard.press('Enter'); pg.wait_for_selector('#sv-sem-os', timeout=8000); pg.click('#sv-sem-os'); pg.wait_for_timeout(800)
         t('v66' in textos(pg) and pg.locator('[data-sem-os]').count() == 0, 'sem o v66 no banco: avisa que falta rodar o SQL')
         t(not er, 'sem erro de script sem o v66: %s' % er); ctx.close()
+        # ADMINISTRADOR indica o mecânico ao iniciar o serviço (pedido do Danilo, 07/12/2026): entra no nome dele (Meus serviços/Iniciar serviço dele),
+        # um por vez por mecânico, e o administrador também pausa e finaliza no nome do mecânico
+        f = Fake(); ctx, pg, er = abrir(br, f, URL, plugin=False); entrar(pg); tela(pg, 'servico')
+        t(pg.locator('#sv-mec').count() == 1 and 'Escolha o mecânico' in pg.inner_text('#sv-mec'), 'administrador vê a escolha do mecânico em Iniciar serviço')
+        pg.fill('#sv-placa', 'abc1d23'); pg.keyboard.press('Enter'); pg.wait_for_selector('[data-iniciar="o2"]', timeout=8000); pg.wait_for_timeout(400)
+        t(pg.locator('[data-iniciar="o2"]').is_disabled(), 'sem escolher o mecânico, Iniciar serviço fica travado')
+        pg.select_option('#sv-mec', 'outra-pessoa'); pg.wait_for_timeout(300); pg.click('[data-iniciar="o2"]'); pg.wait_for_timeout(900)
+        ap = f.apont[-1] if f.apont else {}
+        t(ap.get('perfil_id') == 'outra-pessoa' and ap.get('perfil_nome') == 'Beto Mecânico' and ap.get('ordem_id') == 'o2' and ap.get('situacao') == 'andamento', 'iniciar grava o apontamento no nome do mecânico escolhido: %s' % ap)
+        t(any(e['tipo'] == 'servico' and 'Beto Mecânico' in e['texto'] for e in f.eventos), 'o início para o mecânico fica no histórico da O.S.')
+        t('Beto Mecânico' in textos(pg) and pg.locator('[data-pausar]').count() == 1 and pg.locator('[data-finalizar]').count() == 1, 'o serviço do mecânico aparece para o administrador com Pausar e Finalizar')
+        # segundo carro para o mesmo mecânico: ele já está com um em andamento
+        pg.fill('#sv-placa', 'qxn1e49'); pg.keyboard.press('Enter'); pg.wait_for_selector('#sv-sem-os', timeout=8000); pg.wait_for_timeout(300)
+        t(pg.locator('#sv-sem-os').is_disabled(), 'mecânico com serviço em andamento não recebe outro (nem sem O.S.)')
+        # o administrador finaliza no nome dele, marcando o que foi feito
+        pg.click('[data-finalizar]'); pg.wait_for_selector('#sv-fim-ok'); pg.check('[data-feito="i2"]'); pg.click('#sv-fim-ok'); pg.wait_for_timeout(900)
+        ap = f.apont[-1]; t(ap['situacao'] == 'finalizado' and ap['fim'] and ap['itens_executados'] == ['i2'] and ap['perfil_id'] == 'outra-pessoa', 'administrador finaliza no nome do mecânico e marca o que foi feito: %s' % ap)
+        t(pg.locator('[data-finalizar]').count() == 0, 'depois de finalizado não sobra serviço aberto na tela')
+        # sem O.S., para outro mecânico, e pausar por ele
+        pg.select_option('#sv-mec', 'outra-pessoa'); pg.fill('#sv-placa', 'qxn1e49'); pg.keyboard.press('Enter'); pg.wait_for_selector('#sv-sem-os', timeout=8000); pg.wait_for_timeout(300)
+        pg.click('#sv-sem-os'); pg.wait_for_selector('[data-sem-os]', timeout=8000); pg.wait_for_timeout(500)
+        ap = f.apont[-1]; t(ap['perfil_id'] == 'outra-pessoa' and ap.get('avulso') and ap['placa'] == 'QXN1E49', 'serviço sem O.S. também entra no nome do mecânico: %s' % ap)
+        pg.click('[data-pausar]'); pg.wait_for_selector('#sv-pausar-ok'); pg.click('button:has-text("Aguardando peças")'); pg.click('#sv-pausar-ok'); pg.wait_for_timeout(700)
+        t(f.apont[-1]['situacao'] == 'pausado' and f.apont[-1]['perfil_id'] == 'outra-pessoa', 'administrador pausa no nome do mecânico')
+        t(not er, 'sem erro de script no administrador iniciando para o mecânico: %s' % er); ctx.close()
+        # o mecânico vê o que o administrador iniciou em Meus serviços e Iniciar serviço (aviso de que já está com o carro)
+        UID_ANT = UID; UID = 'outra-pessoa'
+        try:
+            f = Fake('consultor'); f.apont.append({'id': 'ap-adm', 'ordem_id': 'o2', 'os_numero': 1920, 'perfil_id': 'outra-pessoa', 'perfil_nome': 'Beto Mecânico', 'situacao': 'andamento', 'inicio': '2026-12-07T18:00:00Z', 'fim': None, 'motivo_pausa': '', 'pausas': [], 'itens_executados': [], 'indicacoes': [], 'obs': ''})
+            ctx, pg, er = abrir(br, f, URL, plugin=False); entrar(pg); pg.wait_for_selector('.barra'); pg.wait_for_timeout(1200)
+            t(pg.locator('.barra:has-text("MEUS SERVIÇOS") .bolinha').inner_text() == '1', 'o serviço que o administrador indicou aparece na bolinha de Meus serviços do mecânico')
+            tela(pg, 'servico'); pg.wait_for_timeout(500); t(pg.locator('#sv-mec').count() == 0 and pg.locator('[data-finalizar]').count() == 1, 'o mecânico vê o serviço em Iniciar serviço, sem a escolha de mecânico')
+            tela(pg, 'meus'); pg.wait_for_timeout(700); t('1920' in textos(pg) and 'Em andamento' in textos(pg), 'o serviço aparece em Meus serviços do mecânico')
+            ctx.close()
+        finally: UID = UID_ANT
         # ADM PRIME (itens 2.2 a 2.4, 28/11/2026: "só no meu login"): só o login do Danilo vê o bloco na O.S.
         f = Fake(); ctx, pg, er = abrir(br, f, URL, plugin=False); entrar(pg); tela(pg, 'osconsulta'); placa_na_tela('oc-placa')
         pg.click('button[data-os="o2"]'); pg.wait_for_selector('.quadro'); pg.wait_for_timeout(500)

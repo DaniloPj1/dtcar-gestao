@@ -271,7 +271,7 @@ export function WhatsAppPessoal() {
             acao(() => api.zapPessoal.pedir("desconectar"), "Pedido enviado ao tablet.", "desconectar"); }}>Desconectar o meu número</button></div>`
       : st && st.situacao === "pareando" ? html`<p>No <b>seu</b> celular, abra <b>WhatsApp › Aparelhos conectados › Conectar
           aparelho</b> e aponte a câmera para o QR Code abaixo.</p>
-        ${st.qr_svg ? html`<img class="qr-pareamento" alt="QR Code para vincular o seu número" src=${"data:image/svg+xml;charset=utf-8," + encodeURIComponent(st.qr_svg)} />`
+        ${st.qr_svg ? html`<img class="qr-pareamento qr-pessoal" alt="QR Code para vincular o seu número" src=${"data:image/svg+xml;charset=utf-8," + encodeURIComponent(st.qr_svg)} />`
           : html`<p class="sub">${roboVivo ? "Gerando o QR Code…" : "Esperando o robô do tablet responder. Confira se o tablet está ligado e com internet."}</p>`}
         <p class="sub">O QR Code muda sozinho a cada 20–60 segundos; a tela acompanha. Esta tela avisa quando o celular terminar.</p>`
       : html`<p class="sub">O robô do tablet mostra aqui um QR Code para você ler com o <b>seu</b> celular. Nada é enviado a

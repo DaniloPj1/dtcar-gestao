@@ -128,7 +128,11 @@ function banco() {
       const pedido = vez ? b.con.pedido : null;
       if (vez && b.con.pedido) b.con.pedido = null;
       return resp({ vez, pedido, ligado: b.ligado, responder: b.responder, transcrever: true,
-        chaves: b.chaves, clientes: b.clientes, clientes_hash: b.clientes ? b.clientesHash : null });
+        chaves: b.chaves, clientes: b.clientes, contatos: !!b.contatos, clientes_hash: b.clientes ? b.clientesHash : null });
+    }
+    if (nome === "whatsapp_pessoal_motor_contatos") {
+      if (!b.contatos) return resp(0);
+      b.agenda = (b.agenda || []).concat(a.p_contatos); return resp(a.p_contatos.length);
     }
     if (nome === "whatsapp_pessoal_motor_clientes")
       return resp({ chaves: b.clientes ? b.clientesChaves : [], hash: b.clientes ? b.clientesHash : "" });
@@ -548,6 +552,36 @@ const recebida = (id, tel, texto = "oi", extra = {}) => ({
   const semPausa = { zapPessoal: { ...cfg.zapPessoal, horario: { ...H, pausa: null } } };
   confere("sem pausa, às 11h30 continua calado",
     decidirResposta(semPausa, "27933334444", { em: em("11:30").toISOString() }, em("11:30")).motivo === "dentro do expediente");
+}
+
+// 3) agenda do WhatsApp (v76, motor 1.3): só sobe com a chave ligada na tela; só nome e número; sem número de verdade não vale
+{
+  const b = banco(), f = fabrica(); sessaoVinculada(b); const m = novo(b, f);
+  await m.volta(); await espera();
+  const s = f.sockets[0];
+  await s.emitir("connection.update", { connection: "open" }); await espera();
+  await s.emitir("contacts.upsert", [
+    { id: "5527911112222@s.whatsapp.net", name: "Maria Souza", notify: "mari" },
+    { id: "999@lid", phoneNumber: "5527922223333@s.whatsapp.net", notify: "Pedro" },
+    { id: "888@lid" },                                   // sem número: não serve
+    { id: "123@s.whatsapp.net", name: "Curto" },        // número curto demais
+    { id: "120363000@g.us", name: "Grupo" }]);          // grupo nunca
+  await s.emitir("contacts.update", [{ id: "5527911112222@s.whatsapp.net", notify: "Mari" }]);   // sem nome salvo: não apaga o nome
+  await m.volta(); await espera();
+  confere("agenda desligada na tela: nada sobe", !(b.agenda || []).length && !b.chamadas.includes("whatsapp_pessoal_motor_contatos"));
+  b.contatos = true;
+  await m.volta(); await espera();
+  const ag = b.agenda || [];
+  confere("ligada: sobem os 2 contatos com número de telefone", ag.length === 2, JSON.stringify(ag));
+  confere("o nome salvo vale mais que o apelido", (ag.find((x) => x.telefone === "5527911112222") || {}).nome === "Maria Souza");
+  confere("o número vem do phoneNumber quando o id é @lid", ag.some((x) => x.telefone === "5527922223333" && x.nome === "Pedro"));
+  confere("só vai nome e número", ag.every((x) => Object.keys(x).sort().join() === "nome,telefone"));
+  const n = ag.length; await m.volta(); await espera();
+  confere("não manda de novo o que já mandou", (b.agenda || []).length === n);
+  await s.emitir("contacts.update", [{ id: "5527911112222@s.whatsapp.net", name: "Maria S. Oficina" }]); await m.volta(); await espera();
+  confere("nome mudou: manda só esse", (b.agenda || []).length === n + 1 && b.agenda[n].nome === "Maria S. Oficina");
+  b.contatos = false; await m.volta(); b.contatos = true; await m.volta(); await espera();
+  confere("desligou e ligou de novo: manda tudo outra vez", (b.agenda || []).length === n + 1 + 2);
 }
 
 console.log(ok.map((x) => "OK " + x).join("\n")); console.log("FALHAS", JSON.stringify(falhas));

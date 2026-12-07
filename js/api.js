@@ -620,6 +620,14 @@ function criarApiSupabase() {
       /** v74: a resposta à ligação não atendida só vale depois do SQL rodado */
       temLigacao: async () => { const r = await sb.rpc("whatsapp_pessoal_tem_ligacao");
         return !(r.error && /whatsapp_pessoal_tem_ligacao|schema cache|404/i.test(r.error.message)); },
+      /** v76: contatos do "Meu número" (agenda do WhatsApp + clientes + quem já escreveu). Só funciona depois do SQL. */
+      temContatos: async () => { const r = await sb.rpc("whatsapp_pessoal_tem_contatos");
+        return !(r.error && /whatsapp_pessoal_tem_contatos|schema cache|404/i.test(r.error.message)); },
+      contatos: async (busca = "", grupo = "", limite = 50, pular = 0) =>
+        ok(await sb.rpc("whatsapp_pessoal_contatos_lista", { p_busca: busca, p_grupo: grupo, p_limite: limite, p_pular: pular })),
+      contatoSalvar: async (telefone, nome, grupoId, resposta) =>
+        ok(await sb.rpc("whatsapp_pessoal_contato_salvar", { p_telefone: telefone, p_nome: nome || "", p_grupo_id: grupoId || null, p_resposta: resposta || "padrao" })),
+      limparAgenda: async () => ok(await sb.rpc("whatsapp_pessoal_contatos_limpar_agenda")),
       pedir: async pedido => ok(await sb.rpc("whatsapp_pessoal_pedir", { p_pedido: pedido })),
     },
     // Documentos do RH (supabase/v30.sql): PDFs da contabilidade na pasta privada "rh" (só administrador)

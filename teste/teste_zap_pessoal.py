@@ -130,6 +130,49 @@ try:
           and pg.locator(".zp-ligacoes select").is_disabled())
       pg.click(".zp-ligacoes .zp-chave input >> nth=0"); pg.wait_for_timeout(600)
 
+      # 4b. contatos (v76): agenda, clientes e quem escreveu, uma linha por pessoa, com grupo e "responde ou não"
+      pg.evaluate("window.__ZP_CONTATOS = [ {chave:'2791111222', telefone:'5527911112222', nome:'Maria Souza', origem:'agenda', grupo_id:null, resposta:'padrao'},"
+                  " {chave:'2792222333', telefone:'5527922223333', nome:'Pedro Peças', origem:'agenda', grupo_id:null, resposta:'padrao'},"
+                  " {chave:'2793333444', telefone:'5527933334444', nome:'Cliente Novo', origem:'cliente', grupo_id:null, resposta:'padrao'} ]")
+      pg.select_option("select[aria-label='Mostrar só um grupo']", "-"); pg.wait_for_timeout(300)   # troca o filtro para reler
+      pg.select_option("select[aria-label='Mostrar só um grupo']", ""); pg.wait_for_timeout(700)
+      chk(T("contatos: lista aparece com os 3"), pg.locator(".zp-ct-lin:not(.zp-ct-cab)").count() == 3, pg.locator(".zp-ct-lin:not(.zp-ct-cab)").count())
+      chk(T("contatos: origem escrita por extenso"), "Agenda" in texto() and "Cliente" in texto())
+      chk(T("contatos: avisa que a agenda inteira fica guardada"), "toda a sua agenda" in texto())
+      chk(T("contatos: a agenda começa desligada"), not pg.is_checked(".zp-contatos .zp-chave input"))
+      pg.click(".zp-contatos .zp-chave input"); pg.wait_for_timeout(600)
+      chk(T("contatos: ligar a agenda grava na configuração"), pg.evaluate("window.__DB.config.zapPessoal.sincronizar_contatos") is True)
+      chk(T("contatos: gravar a agenda não perde os grupos"), len(pg.evaluate("window.__DB.config.zapPessoal.grupos")) == 1)
+      # "resposta" travada enquanto a pessoa não está em grupo
+      chk(T("contatos: sem grupo, a resposta do robô fica travada"), pg.locator(".zp-ct-lin >> nth=1 >> select >> nth=1").is_disabled())
+      pg.select_option(".zp-ct-lin >> nth=1 >> select >> nth=0", index=1); pg.wait_for_timeout(600)
+      gid = pg.evaluate("window.__DB.config.zapPessoal.grupos[0].id")
+      chk(T("contatos: pôr a Maria no grupo grava grupo e número"),
+          pg.evaluate("window.__ZP_SALVOS[0]") == ["5527911112222", "Maria Souza", gid, "padrao"], pg.evaluate("window.__ZP_SALVOS"))
+      pg.select_option(".zp-ct-lin >> nth=1 >> select >> nth=1", "nunca"); pg.wait_for_timeout(600)
+      chk(T("contatos: marcar 'nunca responde'"), pg.evaluate("window.__ZP_SALVOS[1]") == ["5527911112222", "Maria Souza", gid, "nunca"], pg.evaluate("window.__ZP_SALVOS"))
+      pg.select_option("select[aria-label='Mostrar só um grupo']", "-"); pg.wait_for_timeout(600)
+      chk(T("contatos: filtro 'Sem grupo' esconde a Maria"), pg.locator(".zp-ct-lin:not(.zp-ct-cab)").count() == 2 and "Maria Souza" not in pg.inner_text(".zp-ct-lista"))
+      pg.select_option("select[aria-label='Mostrar só um grupo']", ""); pg.wait_for_timeout(400)
+      pg.fill("input[aria-label='Buscar contato']", "pedro"); pg.wait_for_timeout(900)
+      chk(T("contatos: busca por nome"), pg.locator(".zp-ct-lin:not(.zp-ct-cab)").count() == 1 and "Pedro" in pg.inner_text(".zp-ct-lista"))
+      pg.fill("input[aria-label='Buscar contato']", ""); pg.wait_for_timeout(700)
+      pg.fill("input[aria-label='Nome do contato novo']", "Joao"); pg.fill("input[aria-label='Número do contato novo']", "27 99999")
+      pg.click("button:has-text('+ Adicionar contato')"); pg.wait_for_timeout(500)
+      chk(T("contatos: número curto é recusado"), "Número inválido" in texto())
+      pg.fill("input[aria-label='Número do contato novo']", "27 95555-0000"); pg.click("button:has-text('+ Adicionar contato')"); pg.wait_for_timeout(800)
+      chk(T("contatos: adicionar entra no primeiro grupo"), "Joao" in pg.inner_text(".zp-ct-lista"))
+      pg.screenshot(path=SAIDA + "/zap-pessoal-6-contatos-" + nome + ".png", full_page=True)
+      cab = pg.evaluate("document.querySelector('.zp-ct-lin:not(.zp-ct-cab)').getBoundingClientRect().height")
+      if nome == "pc": chk(T("contatos: uma linha por pessoa no PC (altura baixa)"), cab < 70, cab)
+      pg.once("dialog", lambda d: d.accept())
+      pg.click("button:has-text('Apagar a agenda importada')"); pg.wait_for_timeout(500)
+      if pg.locator("button:has-text('Apagar agenda')").count(): pg.click("button:has-text('Apagar agenda')"); pg.wait_for_timeout(700)
+      chk(T("contatos: apagar a agenda tira só quem não foi classificado"),
+          "Pedro Peças" not in pg.inner_text(".zp-ct-lista") and "Maria Souza" in pg.inner_text(".zp-ct-lista"), pg.inner_text(".zp-ct-lista")[:200])
+      pg.add_init_script("window.__ZP_V76 = false"); pg.reload(); pg.wait_for_timeout(2000)
+      chk(T("contatos: sem o v76 avisa para rodar o SQL"), "supabase/v76.sql" in texto())
+
       # 5. chave do robô e comando de instalação
       pg.click("button:has-text('Gerar chave do robô')"); pg.wait_for_timeout(700)
       chk(T("a chave do robô aparece uma vez, para copiar"), "aparece só agora" in texto())

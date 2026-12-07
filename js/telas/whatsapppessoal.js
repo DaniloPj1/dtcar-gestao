@@ -22,6 +22,116 @@ const tel55 = d => (d.length === 10 || d.length === 11 ? "55" + d : d);
 // o dia de Brasília: das 21h à meia-noite o dia em UTC já virou, e a contagem do dia aparecia zerada
 const hojeBR = () => new Date().toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" });
 
+// ---------------------------------------------------------------------------------------------------------------
+// 5. Contatos (v76): a agenda do WhatsApp, os clientes do cadastro e quem já escreveu, numa lista só, uma linha por pessoa.
+// Cada pessoa pode ser posta num grupo e marcada "padrão do grupo", "sempre responde" ou "nunca responde".
+// ---------------------------------------------------------------------------------------------------------------
+const ORIGEM = { agenda: "Agenda", cliente: "Cliente", mensagem: "Escreveu", manual: "Adicionado" };
+const POR_PAGINA = 50;
+const RESPOSTAS = [["padrao", "Padrão do grupo"], ["sempre", "Sempre responde"], ["nunca", "Nunca responde"]];
+
+function CartaoContatos({ cfg, grupos, temV76, fazendo, gravar, avisar, confirmar }) {
+  const [lista, setLista] = useState(null), [busca, setBusca] = useState(""), [filtro, setFiltro] = useState("");
+  const [pag, setPag] = useState(0), [erro, setErro] = useState(""), [salvando, setSalvando] = useState("");
+  const [novoNome, setNovoNome] = useState(""), [novoTel, setNovoTel] = useState("");
+  const tempo = useRef(null), seq = useRef(0);
+
+  const ler = async (b = busca, f = filtro, p = pag) => {
+    if (!temV76) return;
+    const meu = ++seq.current;
+    try { const r = await api.zapPessoal.contatos(b, f, POR_PAGINA, p * POR_PAGINA);
+      if (meu !== seq.current) return;
+      if (!r.itens.length && p > 0 && r.total > 0) { setPag(Math.ceil(r.total / POR_PAGINA) - 1); return; }   // a página sumiu (mudou de grupo com filtro)
+      setLista(r); setErro(""); }
+    catch (e) { if (meu === seq.current) setErro(e.message); }
+  };
+  useEffect(() => { ler(); }, [temV76, filtro, pag]);
+  useEffect(() => () => clearTimeout(tempo.current), []);
+  const digitou = v => { setBusca(v); setPag(0); clearTimeout(tempo.current); tempo.current = setTimeout(() => ler(v, filtro, 0), 350); };
+
+  const salvar = async (ct, patch) => {
+    const novo = { grupo_id: ct.grupo_id, resposta: ct.resposta, ...patch };
+    if (!novo.grupo_id || novo.grupo_id === "-") novo.resposta = "padrao";   // sem grupo não há o que responder
+    setSalvando(ct.chave); setErro("");
+    try { await api.zapPessoal.contatoSalvar(ct.telefone, ct.nome, novo.grupo_id, novo.resposta); await ler(); }
+    catch (e) { setErro(e.message); } finally { setSalvando(""); }
+  };
+  const adicionar = async () => {
+    const tel = tel55(novoTel.replace(/\D/g, ""));
+    if (!/^55\d{10,11}$/.test(tel)) { setErro("Número inválido. Use DDD + número (ex.: 27 99999-0000)."); return; }
+    setSalvando("novo"); setErro("");
+    try { await api.zapPessoal.contatoSalvar(tel, novoNome.trim(), "-", "padrao");
+      setNovoNome(""); setNovoTel(""); avisar("Contato adicionado em Sem grupo: escolha o grupo na lista."); await ler(); }
+    catch (e) { setErro(e.message); } finally { setSalvando(""); }
+  };
+  const limpar = async () => {
+    if (!await confirmar({ titulo: "Apagar a agenda importada?", botao: "Apagar agenda",
+      texto: "Somem do sistema os contatos que vieram da agenda do WhatsApp e que você não pôs em grupo nem marcou como sempre/nunca. Os que você classificou ficam." })) return;
+    setSalvando("limpar"); setErro("");
+    try { const n = await api.zapPessoal.limparAgenda(); avisar(n + " contato(s) da agenda apagado(s)."); setPag(0); await ler(busca, filtro, 0); }
+    catch (e) { setErro(e.message); } finally { setSalvando(""); }
+  };
+
+  const total = lista ? lista.total : 0, paginas = Math.max(1, Math.ceil(total / POR_PAGINA));
+  return html`<div class="card zp-contatos">
+    <h3>5. Contatos</h3>
+    <p class="sub">Sua agenda do WhatsApp, os clientes do cadastro e quem já escreveu para você, numa lista só. Ponha cada pessoa
+      num grupo (é o grupo que diz se o robô <b>lê</b> e se <b>responde</b>) e, se quiser, abra uma exceção: <b>sempre
+      responde</b> ou <b>nunca responde</b>. Quem fica em <b>Sem grupo</b> não é lido pelo robô.</p>
+    ${!temV76 ? html`<div class="aviso">Falta rodar o <b>supabase/v76.sql</b> no Supabase para usar os contatos.</div>` : html`
+    <label class="zp-chave"><input type="checkbox" checked=${!!cfg.sincronizar_contatos} disabled=${!!fazendo}
+      onChange=${e => gravar({ sincronizar_contatos: e.target.checked },
+        e.target.checked ? "Agenda ligada: ela chega em alguns minutos, depois que o robô se reconectar." : "Agenda desligada: nada novo sobe do tablet.", "agenda")} />
+      <span>Puxar a <b>agenda do WhatsApp</b> do meu número (só nome e número, nunca mensagem)</span></label>
+    <p class="sub">Com isso ligado, o nome e o número de <b>toda a sua agenda</b> ficam guardados no sistema — só o administrador
+      vê — para você poder classificar. As <b>mensagens</b> de quem está em "Sem grupo" continuam <b>não saindo do tablet</b>.
+      Desligando, nada novo sobe; use "Apagar a agenda importada" para limpar o que já subiu.</p>
+    <div class="zp-ct-filtros">
+      <input class="inp" type="search" placeholder="Buscar por nome ou número" value=${busca} aria-label="Buscar contato"
+        onInput=${e => digitou(e.target.value)} />
+      <select class="inp" value=${filtro} aria-label="Mostrar só um grupo" onChange=${e => { setFiltro(e.target.value); setPag(0); }}>
+        <option value="">Todos os grupos</option>
+        <option value="-">Sem grupo</option>
+        ${grupos.map(g => html`<option value=${g.id} key=${g.id}>${g.nome}</option>`)}
+      </select>
+    </div>
+    ${erro ? html`<div class="aviso aviso-erro">${erro}</div>` : null}
+    ${!lista && !erro ? html`<p class="sub">Carregando…</p>` : null}
+    ${lista && !lista.itens.length ? html`<p class="sub">Nenhum contato${busca || filtro ? " com esse filtro" : " ainda"}.${!busca && !filtro && !cfg.sincronizar_contatos ? " Ligue a agenda acima ou adicione um contato abaixo." : ""}</p>` : null}
+    ${lista && lista.itens.length ? html`<div class="zp-ct-lista" role="list">
+      <div class="zp-ct-lin zp-ct-cab" aria-hidden="true"><span>Contato</span><span>Origem</span><span>Grupo</span><span>Resposta do robô</span></div>
+      ${lista.itens.map(ct => html`<div class="zp-ct-lin" role="listitem" key=${ct.chave}>
+        <span class="zp-ct-nome"><b>${ct.nome || "Sem nome"}</b> <small>${fmtTel(ct.telefone.replace(/^55/, ""))}</small></span>
+        <span class="zp-ct-origem">${ORIGEM[ct.origem] || ct.origem}</span>
+        <select class="inp" aria-label=${"Grupo de " + (ct.nome || ct.telefone)} value=${ct.grupo_id || (ct.efetivo_id ? "auto" : "")}
+          disabled=${!!fazendo || salvando === ct.chave}
+          onChange=${e => { const v = e.target.value; if (v === "auto") return; salvar(ct, { grupo_id: v || null }); }}>
+          ${ct.efetivo_id && !ct.grupo_id ? html`<option value="auto">${ct.efetivo_nome} (automático)</option>` : null}
+          <option value=${ct.efetivo_id && !ct.grupo_id ? "-" : ""}>${ct.efetivo_id && !ct.grupo_id ? "Tirar do grupo (sem grupo)" : "Sem grupo"}</option>
+          ${ct.grupo_id === "-" ? html`<option value="-">Sem grupo</option>` : null}
+          ${grupos.map(g => html`<option value=${g.id} key=${g.id}>${g.nome}</option>`)}
+        </select>
+        <select class="inp" aria-label=${"Resposta do robô para " + (ct.nome || ct.telefone)} value=${ct.resposta}
+          disabled=${!!fazendo || salvando === ct.chave || ((!ct.grupo_id || ct.grupo_id === "-") && !ct.efetivo_id && ct.resposta === "padrao")}
+          onChange=${e => salvar(ct, { resposta: e.target.value })}>
+          ${RESPOSTAS.map(([v, t]) => html`<option value=${v} key=${v}>${t}</option>`)}
+        </select>
+      </div>`)}
+    </div>
+    <div class="zp-ct-pag">
+      <button type="button" class="btn" disabled=${pag <= 0} onClick=${() => setPag(pag - 1)}>‹ Anteriores</button>
+      <span>${total} contato(s) · página ${pag + 1} de ${paginas}</span>
+      <button type="button" class="btn" disabled=${pag + 1 >= paginas} onClick=${() => setPag(pag + 1)}>Próximos ›</button>
+    </div>` : null}
+    <div class="acoes zp-novo zp-ct-novo">
+      <input class="inp" placeholder="Nome (opcional)" value=${novoNome} aria-label="Nome do contato novo" onInput=${e => setNovoNome(e.target.value)} />
+      <input class="inp" placeholder="DDD + número" inputmode="tel" value=${novoTel} aria-label="Número do contato novo" onInput=${e => setNovoTel(e.target.value)} />
+      <button type="button" class="btn btn-pri" disabled=${!!fazendo || salvando === "novo"} onClick=${adicionar}>+ Adicionar contato</button>
+      <button type="button" class="btn btn-perigo" disabled=${!!fazendo || salvando === "limpar"} onClick=${limpar}>Apagar a agenda importada</button>
+    </div>`}
+  </div>`;
+}
+
 export function WhatsAppPessoal() {
   useQuadrosDobraveis("whatsapp-pessoal");
   const { avisar, confirmar } = useApp();
@@ -30,6 +140,7 @@ export function WhatsAppPessoal() {
   const [abrirMsgs, setAbrirMsgs] = useState(false), [conversa, setConversa] = useState(null), [nomeNovo, setNomeNovo] = useState("");
   const [temV73, setTemV73] = useState(true);   // até conferir, não assusta à toa
   const [temV74, setTemV74] = useState(true);
+  const [temV76, setTemV76] = useState(true);
   const vivo = useRef(true), msgsRef = useRef(false);
   msgsRef.current = abrirMsgs;
 
@@ -45,6 +156,7 @@ export function WhatsAppPessoal() {
     lerSt(); lerCfg();
     api.zapPessoal.temPausa().then(v => vivo.current && setTemV73(v)).catch(() => {});
     api.zapPessoal.temLigacao().then(v => vivo.current && setTemV74(v)).catch(() => {});
+    api.zapPessoal.temContatos().then(v => vivo.current && setTemV76(v)).catch(() => {});
     const t = setInterval(() => { lerSt(); lerResumo(); }, 20000);
     return () => { vivo.current = false; clearInterval(t); };
   }, []);
@@ -260,8 +372,10 @@ export function WhatsAppPessoal() {
       </div>
     </div>
 
+    <${CartaoContatos} cfg=${c} grupos=${grupos} temV76=${temV76} fazendo=${fazendo} gravar=${gravar} avisar=${avisar} confirmar=${confirmar} />
+
     <div class="card">
-      <h3>5. Vincular o meu número</h3>
+      <h3>6. Vincular o meu número</h3>
       ${!temV72 ? html`<div class="aviso">Falta rodar o supabase/v72.sql no Supabase.</div>` : null}
       ${st && st.situacao === "conectado" ? html`<p class="sub">Seu número está vinculado. Para tirar o robô do seu WhatsApp,
           desconecte aqui (a sessão é apagada) ou retire o aparelho em WhatsApp › Aparelhos conectados, no seu celular.</p>
@@ -283,7 +397,7 @@ export function WhatsAppPessoal() {
     </div>
 
     <div class="card">
-      <h3>6. Robô no tablet</h3>
+      <h3>7. Robô no tablet</h3>
       <p class="sub">É um segundo programa no mesmo tablet do WhatsApp da oficina, com chave e sessão próprias. O motor da
         oficina não muda e não para por causa dele.</p>
       ${st ? html`<ul class="res-lista">
@@ -324,7 +438,7 @@ export function WhatsAppPessoal() {
     </div>
 
     <div class="card">
-      <h3>7. Mensagens do meu número</h3>
+      <h3>8. Mensagens do meu número</h3>
       <p class="sub">Só os contatos dos grupos marcados para ler, guardados por 30 dias. Fica fechado por padrão: assim a sua
         conversa não aparece para quem passa na recepção, e nada é buscado do servidor enquanto estiver fechado.</p>
       <div class="acoes"><button type="button" class="btn" onClick=${() => setAbrirMsgs(!abrirMsgs)}>

@@ -86,6 +86,25 @@
       revogar: async () => { window.__ZP.motor_chave_em = null; },
       temPausa: async () => window.__ZP_V73 !== false,
       temLigacao: async () => window.__ZP_V74 !== false,
+      temContatos: async () => window.__ZP_V76 !== false,
+      contatos: async (busca = "", grupo = "", limite = 50, pular = 0) => {
+        const db = (window.__ZP_CONTATOS = window.__ZP_CONTATOS || []);
+        const q = String(busca || "").toLowerCase(), qd = String(busca || "").replace(/\D/g, "");
+        const cfg = ((window.__DB && window.__DB.config) || {}).zapPessoal || {};
+        const grupos = cfg.grupos || [];
+        const efetivo = c => grupos.find(g => g.id === c.grupo_id) || null;
+        let l = db.filter(c => !q || c.nome.toLowerCase().includes(q) || (qd && c.telefone.includes(qd)))
+          .map(c => { const g = efetivo(c); return { ...c, efetivo_id: g ? g.id : null, efetivo_nome: g ? g.nome : null }; })
+          .filter(c => !grupo || (grupo === "-" ? !c.efetivo_id : c.efetivo_id === grupo));
+        return { total: l.length, itens: l.slice(pular, pular + limite) }; },
+      contatoSalvar: async (telefone, nome, grupoId, resposta) => {
+        const db = (window.__ZP_CONTATOS = window.__ZP_CONTATOS || []);
+        (window.__ZP_SALVOS = window.__ZP_SALVOS || []).push([telefone, nome, grupoId, resposta]);
+        const i = db.findIndex(c => c.telefone === telefone);
+        if (i >= 0) db[i] = { ...db[i], grupo_id: grupoId || null, resposta: resposta || "padrao" };
+        else db.push({ chave: telefone.slice(-10), telefone, nome: nome || "", origem: "manual", grupo_id: grupoId || null, resposta: resposta || "padrao" }); },
+      limparAgenda: async () => { const db = window.__ZP_CONTATOS || []; const n = db.filter(c => c.origem === "agenda" && !c.grupo_id && c.resposta === "padrao").length;
+        window.__ZP_CONTATOS = db.filter(c => !(c.origem === "agenda" && !c.grupo_id && c.resposta === "padrao")); return n; },
       pedir: async pedido => { (window.__ZP_PEDIDOS = window.__ZP_PEDIDOS || []).push(pedido);
         window.__ZP.pedido = pedido;
         if (pedido === "parear") { window.__ZP.situacao = "pareando"; window.__ZP.qr_svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 4 4"><rect width="2" height="2"/></svg>'; }

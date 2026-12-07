@@ -803,6 +803,14 @@ export async function classificarGrupo(it: ItemGrupo, buscar: typeof fetch = fet
   } finally { clearTimeout(t); }
 }
 
+/** Áudio do grupo sem texto: o motor só guarda "[audio]" (a transcrição existe só nas conversas individuais). Não há o que
+ *  classificar, então a mensagem é dada como lida sem perguntar nada ao Danilo (pedido dele em 07/12/2026). Áudio já
+ *  transcrito ("[áudio 0:12] texto...") continua indo para a IA. */
+export function audioSemTexto(it: { tipo?: string; texto?: string }): boolean {
+  const t = String(it.texto ?? "").trim();
+  return /^\[[aá]udio(?:\s+[\d:]+)?\]$/i.test(t) || (String(it.tipo || "").toLowerCase() === "audio" && t === "");
+}
+
 /** Lê as mensagens novas do grupo (até ~100 s por chamada). */
 export async function grupo(adm: any, buscar: typeof fetch = fetch, limiteMs = 100000): Promise<Response> {
   const inicio = Date.now(); let feitos = 0, falhas = 0;
@@ -812,7 +820,8 @@ export async function grupo(adm: any, buscar: typeof fetch = fetch, limiteMs = 1
     const lista = (data || []) as ItemGrupo[];
     if (!lista.length) break;
     for (const it of lista) {
-      const r = await classificarGrupo(it, buscar);
+      // áudio sem texto: dado como lido (conversa), sem chamar a IA e sem aviso ao Danilo
+      const r = audioSemTexto(it) ? { dados: { tipo: "conversa", motivo: "áudio sem texto" } } as { dados: Record<string, unknown>; erro?: string; final?: boolean } : await classificarGrupo(it, buscar);
       const { error: e2 } = await adm.rpc("whatsapp_grupo_resultado", { p_id: it.id, p_dados: r.dados || null, p_erro: r.erro || null, p_final: !!r.final });
       if (e2) {
         // o banco recusou a gravação: conta como tentativa (3 e desiste) para não travar as mensagens seguintes

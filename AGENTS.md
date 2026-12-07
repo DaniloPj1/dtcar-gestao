@@ -240,7 +240,7 @@ Tudo o que aparece na tela, nos textos e nos comentários do código fica em **p
   (`whatsapp_interno`); dúvida = pergunta lá, e a resposta dele (Responder em cima do aviso) reabre a mensagem com contexto. O resumo do
   agendamento só vai ao grupo com **OK** do Danilo em cima do aviso (`whatsapp_comando` agora é um porteiro: resposta a uma proposta é tratada
   em `whatsapp_grupo_propostas`; o resto cai em `whatsapp_comando_cliente`, o comando antigo do v36). CANCELAR não posta e NÃO desfaz a agenda.
-  Motor 3.10 lê o telefone do vCard de contato mandado no grupo (`contatosDaMensagem`). `whatsapp_grupo_propostas` é log de 30 dias (fora do backup,
+  Motor 3.10 lê o telefone do vCard de contato mandado no grupo (`contatosDaMensagem`). **Áudio sem texto no grupo é ignorado (07/12/2026, pedido do Danilo):** o motor só guarda "[audio]" (a transcrição existe só nas conversas individuais), então `audioSemTexto` em `zap/index.ts` dá a mensagem como lida (conversa) sem chamar a IA e sem avisar o Danilo; áudio já transcrito segue para a IA. `whatsapp_grupo_propostas` é log de 30 dias (fora do backup,
   como as mensagens do grupo). Testes: `bash teste/teste_v68.sh`, `bash teste/teste_v69.sh`, `node teste/teste_motor.js`, `deno run -A teste/teste_zap.ts`.
 - **LINHA PESSOAL — o número do Danilo no robô (v72, pedido dele em 03/12/2026) — etapa 1 de 2.** "Quero colocar o meu número
   pessoal, que eu também uso para o trabalho, no robô; quero que ele monitore as mensagens que eu recebo." A dor é o FORA DE

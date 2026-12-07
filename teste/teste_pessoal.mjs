@@ -309,6 +309,32 @@ const recebida = (id, tel, texto = "oi", extra = {}) => ({
   await s.emitir("connection.update", { connection: "open" }); await espera();
   confere("vinculado: o QR sai da tela", b.con.qr === null && b.con.situacao === "conectado");
 
+  await m.parar();
+}
+
+// 6b) QR vencido sem leitura: a tela não fica com o QR morto e o robô gera outro sozinho (janela de 10 min)
+{
+  const b = banco(), f = fabrica(); const m = novo(b, f);
+  b.con.pedido = "parear";
+  await m.volta(); await espera();
+  const s1 = f.sockets[0];
+  await s1.emitir("connection.update", { qr: "2@primeiro" }); await espera();
+  confere("6b: primeiro QR na tela", b.con.qr === "<svg>qr</svg>");
+  await s1.emitir("connection.update", { connection: "close", lastDisconnect: { error: { output: { statusCode: 408 } } } }); await espera();
+  confere("6b: QR vencido sai da tela", b.con.qr === null && b.con.situacao === "pareando", String(b.con.qr) + " " + b.con.situacao);
+  b.agora += 6000; await m.volta(); await espera();
+  confere("6b: o robô abre outra conexão sozinho, sem novo clique", f.sockets.length === 2, String(f.sockets.length));
+  await f.sockets[1].emitir("connection.update", { qr: "2@segundo" }); await espera();
+  confere("6b: QR novo na tela", b.con.qr === "<svg>qr</svg>");
+  await f.sockets[1].emitir("connection.update", { connection: "close", lastDisconnect: { error: { output: { statusCode: 408 } } } }); await espera();
+  b.agora += 11 * 60 * 1000; await m.volta(); await espera();
+  confere("6b: passou a janela sem vincular: para e pede novo clique", f.sockets.length === 2 && b.con.qr === null && b.con.situacao === "desligado" && /Vincular/.test(b.con.detalhe), b.con.situacao + " " + b.con.detalhe);
+  await m.parar();
+}
+
+// 6c) pedido da tela: desconectar apaga a sessão
+{
+  const b = banco(), f = fabrica(); const m = novo(b, f);
   sessaoVinculada(b);
   b.con.pedido = "desconectar";
   await m.volta(); await espera();

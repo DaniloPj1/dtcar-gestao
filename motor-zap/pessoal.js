@@ -28,11 +28,14 @@ import { paraGuardar, jidParaEnvio, enviarTexto, chaveTel, conversaIndividual, n
 import { versaoWaWeb } from "./motor.js";
 import { qrMatriz } from "../js/qr.js";
 
-export const VERSAO = "1.1";
+export const VERSAO = "1.2";
 export const PULSO_MS = 30000;          // sinal ao banco
 export const SEM_PULSO_MS = 70000;      // sem sinal aceito há isso: larga a conexão (a vez vence em 90 s)
 export const CLIENTES_MS = 30 * 60000;  // de quanto em quanto tempo conferir a lista de clientes (pelo hash)
 const ESPERAS = [5, 15, 30, 60, 120, 300].map((s) => s * 1000);
+// Depois do clique em "Vincular meu número", o robô fica gerando QR Code novo por este tempo (o WhatsApp vence cada QR em
+// 20–60 s e fecha a conexão depois de ~2 min). Passou disso sem vincular, ele para e a tela manda clicar de novo.
+const JANELA_PAREAR_MS = 10 * 60 * 1000;
 
 const hora = () => new Date().toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo" });
 const paraBanco = (v) => JSON.parse(JSON.stringify(v, BufferJSON.replacer));
@@ -80,7 +83,7 @@ export function criarMotorPessoal({ config, buscar = globalThis.fetch, criarSock
   const st = { sock: null, aberto: false, conectando: false, parado: false, chaveRuim: false, pareando: false,
     ultimoPulsoOk: 0, tentativas: 0, proximaTentativa: 0, desde: null, numero: "", guarda: null,
     ligado: false, responder: false, chaves: new Set(), clientes: false, clientesChaves: new Set(),
-    clientesHash: null, clientesEm: 0, qr: null, pedido: null,
+    clientesHash: null, clientesEm: 0, qr: null, pedido: null, parearAte: 0,
     recebidas: 0, guardadas: 0, fora: 0, ultimaRecebida: null, enviadas: 0, erros: 0,
     aGuardar: [], guardando: false, enviando: false, inicio: agora(),
     ligacoes: new Map(), ligPerdidas: 0, ligRecusadas: 0 };
@@ -208,9 +211,13 @@ export function criarMotorPessoal({ config, buscar = globalThis.fetch, criarSock
     try {
       const { creds, keys, salvarCreds } = await carregar();
       if (!st.guarda || st.parado) { st.conectando = false; return; }
-      if (!vinculado(creds) && !parear) {
+      if (!vinculado(creds) && !parear && !(st.parearAte > agora())) {
         // sem celular vinculado e sem pedido de pareamento: espera o Danilo clicar em "Vincular meu número"
         st.conectando = false; st.proximaTentativa = agora() + 60000;
+        if (st.parearAte) {   // a janela do QR acabou sem vincular: tira da tela o QR vencido
+          st.parearAte = 0;
+          await pulso("desligado", "O QR Code venceu sem ser lido. Clique em Vincular o meu número para gerar outro.", "").catch(() => {});
+        }
         return;
       }
       st.pareando = !vinculado(creds);
@@ -305,7 +312,14 @@ export function criarMotorPessoal({ config, buscar = globalThis.fetch, criarSock
     if (u.connection === "close") {
       const motivo = u.lastDisconnect && u.lastDisconnect.error && u.lastDisconnect.error.output
         && u.lastDisconnect.error.output.statusCode;
+      // fechou no meio do pareamento (QR vencido, sem leitura): a tela não pode ficar com o QR morto — limpa e o robô
+      // gera outro sozinho enquanto durar a janela do pedido (conectar() abaixo). Se o celular já leu (creds com "me"),
+      // é a reconexão normal do WhatsApp depois do vínculo e nada disso vale.
+      const semVinculo = st.pareando && !vinculado(s.authState && s.authState.creds);
       fechar("o WhatsApp fechou (" + (motivo || "sem motivo") + ")");
+      if (semVinculo && motivo !== DisconnectReason.loggedOut) {
+        await pulso("pareando", "O QR Code venceu; gerando outro…", "").catch(() => {});
+      }
       if (motivo === DisconnectReason.loggedOut) {
         log("o celular desvinculou este aparelho: apagando a sessão.");
         await apagarSessao().catch(() => {});
@@ -404,7 +418,7 @@ export function criarMotorPessoal({ config, buscar = globalThis.fetch, criarSock
     if (st.pedido === "parear") {
       log("pedido da tela: mostrar o QR Code.");
       fechar("pareamento pedido");
-      st.tentativas = 0; st.proximaTentativa = 0;
+      st.tentativas = 0; st.proximaTentativa = 0; st.parearAte = agora() + JANELA_PAREAR_MS;
       await conectar(true);
       return;
     }

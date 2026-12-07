@@ -25,7 +25,7 @@ const adm = { from: () => ({ select: () => q("select"), upsert: (d: unknown) => 
 Deno.env.set("SUPABASE_URL", "https://vbbklawlbxznsemkgtvg.supabase.co");
 Deno.env.set("SUPABASE_PUBLISHABLE_KEYS", JSON.stringify({ default: "sb_publishable_teste" }));
 Deno.env.set("SUPABASE_JWKS", JSON.stringify({ keys: [] }));
-const { sessaoNoBanco, atender, enviarTexto, vinculado, vezNoBanco, semV24, paraGuardar, variacoes, jidParaEnvio, guardaDaVez, midiaParaBaixar, tratarMidia, atenderMotor, atenderAgendamento, pdfDaPasta, enviarComArquivo, assistente, reescrever, grupo, classificarGrupo, lerJsonGrupo, pedidoGrupo, SISTEMA_GRUPO, limparProposta, pedidoAssistente, SISTEMA_ASSISTENTE, textoDoAgente, garantirAssinatura, ASSINATURA, comSaudacaoDoEnvio, horaBrasilia, chaveTel, participantesDoGrupo, grupoLiberado, grupoIgualAoEscolhido, listarGrupos, conferirGrupoAgora, versaoWaWeb, VERSAO_WA_MS } = await import("../supabase/functions/zap/index.ts");
+const { sessaoNoBanco, atender, enviarTexto, vinculado, vezNoBanco, semV24, paraGuardar, variacoes, jidParaEnvio, guardaDaVez, midiaParaBaixar, tratarMidia, atenderMotor, atenderAgendamento, pdfDaPasta, enviarComArquivo, assistente, reescrever, grupo, audioSemTexto, classificarGrupo, lerJsonGrupo, pedidoGrupo, SISTEMA_GRUPO, limparProposta, pedidoAssistente, SISTEMA_ASSISTENTE, textoDoAgente, garantirAssinatura, ASSINATURA, comSaudacaoDoEnvio, horaBrasilia, chaveTel, participantesDoGrupo, grupoLiberado, grupoIgualAoEscolhido, listarGrupos, conferirGrupoAgora, versaoWaWeb, VERSAO_WA_MS } = await import("../supabase/functions/zap/index.ts");
 const s = sessaoNoBanco(adm as any);
 
 let c = await s.carregar();
@@ -417,6 +417,17 @@ for (const f of ["telefoneDaChave", "textoDaMensagem", "paraGuardar", "mensagemC
   const j = await resp.json();
   const res = chamadas.find((x) => x[0] === "whatsapp_grupo_resultado");
   confere("v69: ciclo devolve o resultado ao banco", j.ok && j.feitos === 1 && res && res[1].p_id === 5 && res[1].p_dados.tipo === "conversa" && res[1].p_erro === null, JSON.stringify(j));
+  // áudio sem texto do grupo: dado como lido, sem chamar a IA e sem perguntar nada ao Danilo
+  confere("v69: áudio sem texto é reconhecido", audioSemTexto({ tipo: "audio", texto: "[audio]" }) && audioSemTexto({ texto: "[áudio]" }) && audioSemTexto({ texto: "[audio 0:12]" }) && audioSemTexto({ tipo: "audio", texto: "" }));
+  confere("v69: texto e áudio transcrito seguem para a IA", !audioSemTexto({ tipo: "texto", texto: "agendar ABC1D23 sexta" }) && !audioSemTexto({ tipo: "audio", texto: "[áudio 0:12] agendar ABC1D23 sexta" }));
+  const chamadasA: any[] = []; let entregueA = false; const audio = { ...it, id: 9, msg_id: "G9", tipo: "audio", texto: "[audio]" };
+  const admA = { rpc: async (nome: string, args: any) => { chamadasA.push([nome, args]);
+    if (nome === "whatsapp_grupo_pegar") { if (entregueA) return { data: [], error: null }; entregueA = true; return { data: [audio], error: null }; }
+    return { data: "conversa", error: null }; } };
+  const iaProibida = (async () => { throw new Error("não devia chamar a IA para áudio sem texto"); }) as any;
+  const ra = await (await grupo(admA, iaProibida, 5000)).json();
+  const resA = chamadasA.find((x) => x[0] === "whatsapp_grupo_resultado");
+  confere("v69: áudio sem texto vira conversa, sem IA e sem aviso", ra.ok && ra.feitos === 1 && resA && resA[1].p_id === 9 && resA[1].p_dados.tipo === "conversa" && resA[1].p_erro === null, JSON.stringify(ra));
   // o banco recusa a gravação de uma mensagem: ela conta como tentativa e a seguinte é processada
   const it2 = { ...it, id: 6, msg_id: "G6" }; let lote = 0; const chamadas2: any[] = [];
   const adm2 = { rpc: async (nome: string, args: any) => { chamadas2.push([nome, args]);

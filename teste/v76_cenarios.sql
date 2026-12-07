@@ -61,6 +61,16 @@ begin
   perform public.whatsapp_pessoal_contato_salvar('27911112222', '', null, 'sempre');
   if public.whatsapp_pessoal_grupo('27911112222') is not null then raise exception 'FALHOU 6d: sempre sem grupo respondeu'; end if;
 
+  -- 6e. "sem grupo" de propósito ('-') vence até o grupo automático por número e a linha fica guardada
+  update public.config set dados = jsonb_set(dados, '{zapPessoal,grupos,0,numeros}', '["27944445555"]'::jsonb) where id = 1;
+  if public.whatsapp_pessoal_grupo('27944445555') is null then raise exception 'FALHOU 6e: grupo automático por número não achou'; end if;
+  perform public.whatsapp_pessoal_contato_salvar('27944445555', 'Auto', '-', 'padrao');
+  if public.whatsapp_pessoal_grupo('27944445555') is not null then raise exception 'FALHOU 6f: sem grupo de propósito não valeu'; end if;
+  if public.whatsapp_pessoal_pode_ler('27944445555') then raise exception 'FALHOU 6g: sem grupo ainda pode ser lido'; end if;
+  if not exists (select 1 from public.whatsapp_pessoal_contatos where telefone = '27944445555') then raise exception 'FALHOU 6h: linha do sem-grupo sumiu'; end if;
+  update public.config set dados = jsonb_set(dados, '{zapPessoal,grupos,0,numeros}', '[]'::jsonb) where id = 1;
+  delete from public.whatsapp_pessoal_contatos where telefone = '27944445555';
+
   -- 7. grupo que não existe é recusado; grupo apagado depois volta ao filtro normal
   begin perform public.whatsapp_pessoal_contato_salvar('27911112222', '', 'gZZ', 'padrao'); ok := false; exception when others then ok := true; end;
   if not ok then raise exception 'FALHOU 7: grupo inexistente aceito'; end if;

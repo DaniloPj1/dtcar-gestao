@@ -39,7 +39,10 @@ function CartaoContatos({ cfg, grupos, temV76, fazendo, gravar, avisar, confirma
   const ler = async (b = busca, f = filtro, p = pag) => {
     if (!temV76) return;
     const meu = ++seq.current;
-    try { const r = await api.zapPessoal.contatos(b, f, POR_PAGINA, p * POR_PAGINA); if (meu === seq.current) { setLista(r); setErro(""); } }
+    try { const r = await api.zapPessoal.contatos(b, f, POR_PAGINA, p * POR_PAGINA);
+      if (meu !== seq.current) return;
+      if (!r.itens.length && p > 0 && r.total > 0) { setPag(Math.ceil(r.total / POR_PAGINA) - 1); return; }   // a página sumiu (mudou de grupo com filtro)
+      setLista(r); setErro(""); }
     catch (e) { if (meu === seq.current) setErro(e.message); }
   };
   useEffect(() => { ler(); }, [temV76, filtro, pag]);
@@ -48,6 +51,7 @@ function CartaoContatos({ cfg, grupos, temV76, fazendo, gravar, avisar, confirma
 
   const salvar = async (ct, patch) => {
     const novo = { grupo_id: ct.grupo_id, resposta: ct.resposta, ...patch };
+    if (!novo.grupo_id || novo.grupo_id === "-") novo.resposta = "padrao";   // sem grupo não há o que responder
     setSalvando(ct.chave); setErro("");
     try { await api.zapPessoal.contatoSalvar(ct.telefone, ct.nome, novo.grupo_id, novo.resposta); await ler(); }
     catch (e) { setErro(e.message); } finally { setSalvando(""); }
@@ -56,8 +60,8 @@ function CartaoContatos({ cfg, grupos, temV76, fazendo, gravar, avisar, confirma
     const tel = tel55(novoTel.replace(/\D/g, ""));
     if (!/^55\d{10,11}$/.test(tel)) { setErro("Número inválido. Use DDD + número (ex.: 27 99999-0000)."); return; }
     setSalvando("novo"); setErro("");
-    try { await api.zapPessoal.contatoSalvar(tel, novoNome.trim(), grupos[0] ? grupos[0].id : null, "padrao");
-      setNovoNome(""); setNovoTel(""); avisar("Contato adicionado" + (grupos[0] ? " no grupo " + grupos[0].nome + "." : ".")); await ler(); }
+    try { await api.zapPessoal.contatoSalvar(tel, novoNome.trim(), "-", "padrao");
+      setNovoNome(""); setNovoTel(""); avisar("Contato adicionado em Sem grupo: escolha o grupo na lista."); await ler(); }
     catch (e) { setErro(e.message); } finally { setSalvando(""); }
   };
   const limpar = async () => {
@@ -103,11 +107,12 @@ function CartaoContatos({ cfg, grupos, temV76, fazendo, gravar, avisar, confirma
           disabled=${!!fazendo || salvando === ct.chave}
           onChange=${e => { const v = e.target.value; if (v === "auto") return; salvar(ct, { grupo_id: v || null }); }}>
           ${ct.efetivo_id && !ct.grupo_id ? html`<option value="auto">${ct.efetivo_nome} (automático)</option>` : null}
-          <option value="">Sem grupo</option>
+          <option value=${ct.efetivo_id && !ct.grupo_id ? "-" : ""}>${ct.efetivo_id && !ct.grupo_id ? "Tirar do grupo (sem grupo)" : "Sem grupo"}</option>
+          ${ct.grupo_id === "-" ? html`<option value="-">Sem grupo</option>` : null}
           ${grupos.map(g => html`<option value=${g.id} key=${g.id}>${g.nome}</option>`)}
         </select>
         <select class="inp" aria-label=${"Resposta do robô para " + (ct.nome || ct.telefone)} value=${ct.resposta}
-          disabled=${!!fazendo || salvando === ct.chave || (!ct.grupo_id && !ct.efetivo_id)}
+          disabled=${!!fazendo || salvando === ct.chave || ((!ct.grupo_id || ct.grupo_id === "-") && !ct.efetivo_id && ct.resposta === "padrao")}
           onChange=${e => salvar(ct, { resposta: e.target.value })}>
           ${RESPOSTAS.map(([v, t]) => html`<option value=${v} key=${v}>${t}</option>`)}
         </select>

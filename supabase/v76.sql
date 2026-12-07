@@ -24,7 +24,7 @@ create table if not exists public.whatsapp_pessoal_contatos (
   chave         text primary key,                   -- whatsapp_chave_tel(telefone): DDD + 8 últimos dígitos
   telefone      text not null,                      -- só dígitos, com DDI se veio
   nome          text not null default '',
-  grupo_id      text,                               -- grupo escolhido (cfg.zapPessoal.grupos[].id); null = o filtro decide
+  grupo_id      text,                               -- grupo escolhido (cfg.zapPessoal.grupos[].id); null = o filtro decide; '-' = SEM grupo de propósito
   resposta      text not null default 'padrao' check (resposta in ('padrao', 'sempre', 'nunca')),
   da_agenda     boolean not null default false,     -- veio da agenda do WhatsApp (o botão "apagar a agenda" mexe só nelas)
   criado_em     timestamptz not null default now(),
@@ -41,9 +41,10 @@ language sql immutable as $$ select true $$;
 -- ---------------------------------------------------------------------
 -- Em que grupo esse telefone cai? (v72 + a escolha do contato)
 -- ---------------------------------------------------------------------
-create or replace function public.whatsapp_pessoal_grupo(p_tel text, p_cfg jsonb default null) returns jsonb
+-- p_cli: já se sabe se o telefone é de cliente do cadastro? (a lista da tela confere todos de uma vez; null = o banco confere)
+create or replace function public.whatsapp_pessoal_grupo(p_tel text, p_cfg jsonb, p_cli boolean) returns jsonb
 language plpgsql stable security definer set search_path = public as $$
-declare c jsonb := coalesce(p_cfg, public.whatsapp_pessoal_cfg()); g jsonb; k text; e_cliente boolean := null;
+declare c jsonb := coalesce(p_cfg, public.whatsapp_pessoal_cfg()); g jsonb; k text; e_cliente boolean := p_cli;
         ct record; v_tem boolean; v jsonb := null;
 begin
   k := public.whatsapp_chave_tel(p_tel);
@@ -51,6 +52,7 @@ begin
   -- 1) o grupo que o Danilo escolheu para ESTE contato (se o grupo ainda existe)
   select grupo_id, resposta into ct from public.whatsapp_pessoal_contatos where chave = k;
   v_tem := found;
+  if v_tem and ct.grupo_id = '-' then return null; end if;   -- "sem grupo" escolhido: nem o grupo automático vale
   if v_tem and ct.grupo_id is not null then
     select x.value into v from jsonb_array_elements(coalesce(c -> 'grupos', '[]'::jsonb)) x
      where x.value ->> 'id' = ct.grupo_id limit 1;
@@ -76,6 +78,12 @@ begin
   end if;
   return v;
 end $$;
+
+-- A de sempre (2 argumentos): quem já chamava continua chamando igual.
+create or replace function public.whatsapp_pessoal_grupo(p_tel text, p_cfg jsonb default null) returns jsonb
+language sql stable security definer set search_path = public as $$
+  select public.whatsapp_pessoal_grupo(p_tel, p_cfg, null::boolean)
+$$;
 
 -- ---------------------------------------------------------------------
 -- O sinal do motor (v74) + 2 coisas: a lista branca inclui os contatos postos em grupo que lê,
@@ -168,7 +176,11 @@ declare c jsonb; v jsonb; q text := lower(btrim(coalesce(p_busca, ''))); qd text
 begin
   if not public.e_admin() then raise exception 'Só o administrador vê os contatos da linha pessoal.' using errcode = '42501'; end if;
   c := public.whatsapp_pessoal_cfg();
-  with u as (
+  with cli as (
+    select distinct public.whatsapp_chave_tel(v.t) as k
+      from public.clientes cl, lateral (values (cl.telefone), (cl.telefone2), (cl.telefone3)) v(t)
+     where coalesce(v.t, '') <> ''
+  ), u as (
     select 1 as pri, ct.chave, ct.telefone, ct.nome, ct.grupo_id, ct.resposta,
            case when ct.da_agenda then 'agenda' else 'manual' end as origem
       from public.whatsapp_pessoal_contatos ct
@@ -185,16 +197,21 @@ begin
   ), w as (
     select distinct on (chave) chave, telefone, nome, grupo_id, resposta, origem from u order by chave, pri
   ), f as (
-    select w.*, public.whatsapp_pessoal_grupo(w.telefone, c) as g
-      from w
+    select w.* from w
      where not public.whatsapp_pessoal_excluido(w.telefone)
        and (q = '' or lower(w.nome) like '%' || q || '%' or (qd <> '' and w.telefone like '%' || qd || '%'))
   ), s as (
+    -- o grupo de cada pessoa é conta cara (confere cliente por cliente): só se calcula para todos quando o filtro é por grupo;
+    -- sem filtro, só para as linhas da página
     select f.*, count(*) over () as total
       from f
-     where coalesce(p_grupo, '') = '' or (p_grupo = '-' and f.g is null) or f.g ->> 'id' = p_grupo
+     where case when coalesce(p_grupo, '') = '' then true
+                else (case when p_grupo = '-' then public.whatsapp_pessoal_grupo(f.telefone, c, f.chave in (select k from cli)) is null
+                           else public.whatsapp_pessoal_grupo(f.telefone, c, f.chave in (select k from cli)) ->> 'id' = p_grupo end) end
      order by (f.nome = ''), lower(f.nome), f.telefone
      limit least(greatest(coalesce(p_limite, 100), 1), 300) offset greatest(coalesce(p_pular, 0), 0)
+  ), pg as (
+    select s.*, public.whatsapp_pessoal_grupo(s.telefone, c, s.chave in (select k from cli)) as g from s
   )
   select jsonb_build_object('total', coalesce(max(s.total), 0), 'itens', coalesce(jsonb_agg(jsonb_build_object(
            'chave', s.chave, 'telefone', s.telefone, 'nome', s.nome, 'origem', s.origem,
@@ -202,7 +219,7 @@ begin
            'efetivo_id', s.g ->> 'id', 'efetivo_nome', s.g ->> 'nome',
            'ultimo', (select max(mm.em) from public.whatsapp_pessoal_mensagens mm where mm.chave_tel = s.chave))
          order by (s.nome = ''), lower(s.nome), s.telefone), '[]'::jsonb))
-    into v from s;
+    into v from pg s;
   return v;
 end $$;
 
@@ -220,7 +237,7 @@ begin
   if coalesce(v_k, '') = '' then raise exception 'Número inválido (use DDD + número).'; end if;
   if v_resp not in ('padrao', 'sempre', 'nunca') then raise exception 'Resposta inválida.'; end if;
   if public.whatsapp_pessoal_excluido(v_tel) then raise exception 'Este número é do próprio sistema.'; end if;
-  if v_grupo is not null and not exists (
+  if v_grupo is not null and v_grupo <> '-' and not exists (
        select 1 from jsonb_array_elements(coalesce(public.whatsapp_pessoal_cfg() -> 'grupos', '[]'::jsonb)) g
         where g.value ->> 'id' = v_grupo) then
     raise exception 'Esse grupo não existe mais.';
@@ -250,7 +267,7 @@ end $$;
 -- ---------------------------------------------------------------------
 -- Permissões: as internas fechadas (lição do v72); a do motor aberta para a chave do motor; as da tela, só logado
 -- ---------------------------------------------------------------------
-revoke all on function public.whatsapp_pessoal_grupo(text, jsonb) from public, anon, authenticated;
+revoke all on function public.whatsapp_pessoal_grupo(text, jsonb), public.whatsapp_pessoal_grupo(text, jsonb, boolean) from public, anon, authenticated;
 revoke all on function public.whatsapp_pessoal_motor_contatos(text, jsonb) from public;
 grant execute on function public.whatsapp_pessoal_motor_contatos(text, jsonb) to anon, authenticated;
 revoke all on function public.whatsapp_pessoal_tem_contatos(), public.whatsapp_pessoal_contatos_lista(text, text, int, int),

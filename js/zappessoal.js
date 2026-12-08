@@ -70,6 +70,8 @@ export const PADRAO = {
   sem_resposta_h: 2,        // avisar mensagem sem resposta há mais de X horas
   espera_resposta_h: 12,    // não repetir a resposta automática para o mesmo contato antes disso
   por_dia: 40,              // teto de respostas automáticas por dia
+  guardar_dias: 30,         // quanto tempo o sistema guarda as mensagens e os áudios (1 a 90 dias)
+  regras: [],               // regras da Central (v78): a primeira ligada que combina decide
   idade_max_min: 30,        // mensagem mais velha que isso não é respondida (motor parado, histórico do celular)
   horario: HORARIO_PADRAO,
   silencio: SILENCIO_PADRAO,
@@ -99,7 +101,9 @@ export function cfgPessoal(cfg) {
   const ligacao = { responder: l0.responder !== false, so_fora_horario: !!l0.so_fora_horario,
     recusada: l0.recusada !== false, recusada_min: num(l0.recusada_min, LIGACAO_PADRAO.recusada_min, 1, 30),
     texto: String(l0.texto || "").slice(0, 1200) };
-  return { ...PADRAO, ...p, horario: h, silencio: s, ligacao, grupos,
+  const regras = (Array.isArray(p.regras) ? p.regras : []).filter((r) => r && typeof r === "object").map(regraLimpa);
+  return { ...PADRAO, ...p, horario: h, silencio: s, ligacao, grupos, regras,
+    guardar_dias: num(p.guardar_dias, PADRAO.guardar_dias, 1, 90),
     sem_resposta_h: num(p.sem_resposta_h, PADRAO.sem_resposta_h, 1, 48),
     espera_resposta_h: num(p.espera_resposta_h, PADRAO.espera_resposta_h, 1, 72),
     por_dia: num(p.por_dia, PADRAO.por_dia, 1, 200),
@@ -269,4 +273,101 @@ export function resumoPessoal(cfg) {
     : "nenhum grupo marcado para responder";
   const lig = c.responder && c.ligacao.responder && resp.length ? " Responde ligação não atendida." : "";
   return `Lê ${lidos.map((g) => g.nome).join(", ")} · ${quando}.${lig}`;
+}
+
+
+// ---------------------------------------------------------------------------------------------------------------
+// REGRAS DA CENTRAL (v78). ESTAS FUNÇÕES TÊM CÓPIA EM SQL (whatsapp_pessoal_regra_achar / _expandir / _pergunta):
+// mudou uma, mude a outra. O teste teste/teste_v78.sh compara as duas.
+// ---------------------------------------------------------------------------------------------------------------
+
+export const REGRA_EVENTOS = { mensagem: "Chegou mensagem", perdida: "Ligação não atendida", recusada: "Ligação recusada" };
+export const REGRA_QUANDO = { qualquer: "A qualquer hora", dentro: "Dentro do expediente", fora: "Fora do expediente",
+  almoco: "No almoço", depois: "Depois do expediente", custom: "Horário personalizado" };
+export const REGRA_ACOES = { responder: "Responder", coletar: "Responder e coletar", avisar: "Só avisar o Danilo", ignorar: "Ignorar" };
+export const REGRA_COLETA = { placa: "A placa do carro", problema: "O que está acontecendo", intencao: "Se é orçamento ou agendamento" };
+
+/** Regra do jeito que fica gravada (campos desconhecidos saem; valores fora da lista caem no padrão). */
+export function regraLimpa(r) {
+  const em = (v, lista, d) => (Object.prototype.hasOwnProperty.call(lista, v) ? v : d);
+  const num = (v, d, min, max) => { const n = Number(v); return Number.isFinite(n) && n >= min && n <= max ? n : d; };
+  const hhmm = (v) => (/^\d{1,2}:\d{2}$/.test(String(v || "")) ? String(v) : "");
+  return { id: String(r.id || "r" + Date.now().toString(36)).slice(0, 24), nome: String(r.nome || "").slice(0, 60),
+    on: r.on === true, evento: em(r.evento, REGRA_EVENTOS, "mensagem"),
+    grupo: r.grupo === undefined || r.grupo === null || r.grupo === "" ? "*" : String(r.grupo).slice(0, 24),
+    quando: em(r.quando, REGRA_QUANDO, "qualquer"), de: hhmm(r.de), ate: hhmm(r.ate),
+    palavras: String(r.palavras || "").slice(0, 300), acao: em(r.acao, REGRA_ACOES, "responder"),
+    texto: String(r.texto || "").slice(0, 1200),
+    col: (Array.isArray(r.col) ? r.col : []).filter((k) => Object.prototype.hasOwnProperty.call(REGRA_COLETA, k)),
+    atraso: num(r.atraso, 0, 0, 600), espera: num(r.espera, 12, 1, 72) };
+}
+
+/** A primeira regra LIGADA que combina com o evento, o grupo, a hora e (nas mensagens) as palavras. Null se nenhuma.
+ *  `gid` é o id do grupo do contato (sem grupo, nenhuma regra vale). */
+export function regraAchar(evento, gid, texto, cfg, agora = new Date()) {
+  if (!gid) return null;
+  const c = cfgPessoal(cfg), h = c.horario, t = agoraBrasilia(agora);
+  const dia = t.dow === 0 ? 7 : t.dow, m = t.minuto;
+  const ini = minutos(h.inicio, 480);
+  const fim = dia === 6 && h.sabado_fim ? minutos(h.sabado_fim, 720) : minutos(h.fim, 1080);
+  const pausa = pausaValida(h.pausa), pa = pausa ? minutos(pausa.de, 0) : -1, pb = pausa ? minutos(pausa.ate, 0) : -1;
+  const diasOk = (h.dias || []).includes(dia);
+  const emPausa = !!pausa && diasOk && m >= pa && m < pb;
+  const dentro = diasOk && m >= ini && m < fim && !(pausa && m >= pa && m < pb);
+  const sd = minutos(c.silencio.de, 1320), sa = minutos(c.silencio.ate, 420);
+  const sil = sd <= sa ? m >= sd && m < sa : m >= sd || m < sa;
+  const depois = !dentro && !emPausa && !sil && diasOk && m >= fim;
+  const tx = String(texto || "").toLowerCase();
+  for (const r of c.regras) {
+    if (!r.on || r.evento !== evento) continue;
+    if (r.grupo !== "*" && r.grupo !== gid) continue;
+    let ok;
+    if (r.quando === "dentro") ok = dentro;
+    else if (r.quando === "fora") ok = !dentro;
+    else if (r.quando === "almoco") ok = emPausa;
+    else if (r.quando === "depois") ok = depois;
+    else if (r.quando === "custom") {
+      if (!r.de || !r.ate) ok = false;
+      else { const de = minutos(r.de, -1), ate = minutos(r.ate, -1); ok = de > ate ? m >= de || m < ate : m >= de && m < ate; }
+    } else ok = true;
+    if (!ok) continue;
+    if (evento === "mensagem" && r.palavras.trim()) {
+      const tem = r.palavras.split(",").map((w) => w.trim().toLowerCase()).some((w) => w && tx.includes(w));
+      if (!tem) continue;
+    }
+    return r;
+  }
+  return null;
+}
+
+/** {nome} {saudacao} {hora} {oficina}. Sem nome, a vírgula antes de {nome} some ("Oi, {nome}!" vira "Oi!"). */
+export function expandirTexto(texto, nome, quando = new Date()) {
+  let primeiro = String(nome || "").trim().split(/[ (]/)[0] || "";
+  primeiro = /^\+?[0-9]/.test(primeiro) ? "" : primeiro.toLowerCase().replace(/(^|[^\p{L}])(\p{L})/gu, (_, a, b) => a + b.toUpperCase());
+  const t = agoraBrasilia(quando), hh = String(Math.floor(t.minuto / 60)).padStart(2, "0"), mm = String(t.minuto % 60).padStart(2, "0");
+  const sa = t.minuto < 720 ? "Bom dia" : t.minuto < 1080 ? "Boa tarde" : "Boa noite";
+  let r = String(texto || "");
+  if (!primeiro) r = r.replace(/,?\s*\{nome\}/g, "").replace(/^[,\s]+/, "");
+  r = r.split("{nome}").join(primeiro).split("{saudacao}").join(sa).split("{hora}").join(`${hh}:${mm}`)
+    .split("{oficina}").join("DTCar Centro Automotivo");
+  return r.trim().slice(0, 1200);
+}
+
+/** A pergunta que o robô faz depois do texto da regra "responder e coletar". Null se não há o que perguntar. */
+export function perguntaDados(col) {
+  const nomes = { placa: "a placa do carro", problema: "o que está acontecendo", intencao: "se é orçamento ou agendamento" };
+  const v = [];
+  for (const k of Array.isArray(col) ? col : []) if (nomes[k] && !v.includes(nomes[k])) v.push(nomes[k]);
+  if (!v.length) return null;
+  return "Para adiantar o seu atendimento, me diga: " + (v.length === 1 ? v[0] : v.slice(0, -1).join(", ") + " e " + v[v.length - 1]) + ".";
+}
+
+/** O que o robô faz HOJE com esse contato, escrito para a ficha da aba Conversas.
+ *  `marca` = { resposta: "padrao"|"sempre"|"nunca", parar }. Devolve { tom, texto } (tom: nao | sim | so). */
+export function efeitoContato(cfg, marca = {}, grupo = null) {
+  const c = cfgPessoal(cfg);
+  if (marca.parar) return { tom: "nao", texto: "PARAR — não responde" };
+  if (marca.resposta === "nunca") return { tom: "nao", texto: "Nunca responde" };
+  if (marca.resposta === "sempre") return c.responder ? { tom: "sim", texto: "Responde" } : { tom: "nao", texto: "Geral desligado" };
+  return grupo && grupo.responder && c.responder ? { tom: "sim", texto: "Responde" } : { tom: "so", texto: "Só lê" };
 }

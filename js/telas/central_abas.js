@@ -280,28 +280,23 @@ export function AbaContatos({ ctx }) {
 }
 
 // ---------------------------------------------------------------------------------------------------------------
-export function AbaLidas({ ctx, aberto, setAberto }) {
-  const { c, temCentral, setErro, irParaConversa } = ctx;
+export function AbaLidas({ ctx }) {
+  const { c, temCentral, setErro } = ctx;
   const [lista, setLista] = useState(null), [filtro, setFiltro] = useState("todas");
   useEffect(() => {
-    if (!aberto || !temCentral) { setLista(null); return; }
+    if (!temCentral) { setLista(null); return; }
     let vivo = true; const ler = () => api.zapPessoal.lidas().then(r => vivo && setLista(r || [])).catch(e => vivo && setErro(e.message));
-    ler(); const t = setInterval(() => { if (!document.hidden) ler(); }, 15000); return () => { vivo = false; clearInterval(t); }; }, [aberto, temCentral]);
+    ler(); const t = setInterval(() => { if (!document.hidden) ler(); }, 15000); return () => { vivo = false; clearInterval(t); }; }, [temCentral]);
   if (!temCentral) return html`<${AvisoSemV78} />`;
-  if (!aberto) return html`<div class="card"><h2>Conversas lidas</h2>
-    <p class="sub">Ficam fechadas por padrão: a sua conversa não aparece para quem passa na recepção e nada é buscado do servidor enquanto estiver fechado.
-      Aparecem só os contatos dos grupos marcados para o robô ler, guardados por ${c.guardar_dias} dias.</p>
-    <div><button type="button" class="btn btn-pri" onClick=${() => setAberto(true)}>Mostrar as conversas</button></div></div>`;
   const STATUS = { sem: m => ["Sem resposta há " + (m.horas >= 1 ? m.horas + " h" : "menos de 1 h"), "r"], robo: m => [m.tipo_in === "ligacao" || m.tipo_in === "ligacao_recusada" ? "Ligação perdida · robô respondeu" : "Robô respondeu", "b"], voce: () => ["Você respondeu", "c"] };
   const itens = (lista || []).filter(m => filtro === "todas" || m.k === filtro);
   return html`<div class="card"><h2>Conversas lidas (últimos ${c.guardar_dias} dias)</h2>
-    <div class="ce-fichas">${[["todas", "Todas"], ["sem", "Sem resposta"], ["robo", "Robô respondeu"]].map(([k, n]) => html`<${Ficha} key=${k} nome=${n} on=${filtro === k} onClick=${() => setFiltro(k)} />`)}
-      <button type="button" class="btn" onClick=${() => setAberto(false)}>Esconder</button></div>
+    <div class="ce-fichas">${[["todas", "Todas"], ["sem", "Sem resposta"], ["robo", "Robô respondeu"]].map(([k, n]) => html`<${Ficha} key=${k} nome=${n} on=${filtro === k} onClick=${() => setFiltro(k)} />`)}</div>
     ${!lista ? html`<p class="sub">Carregando…</p>` : null}
     ${itens.map(m => { const [txt, cor] = STATUS[m.k](m);
       return html`<div class="ce-msg" key=${m.chave_tel}><p><b>${m.nome || fmtTel(String(m.telefone).replace(/^55/, ""))}</b>${m.grupo ? " · " + m.grupo : ""}<span>“${m.tipo_in === "ligacao" ? "Ligação perdida" : m.tipo_in === "ligacao_recusada" ? "Ligação recusada" : (m.trecho || "").slice(0, 120)}” — ${dataHoraCurta(m.quando)}</span></p>
         <span class=${"ce-st " + cor}>${txt}</span>
-        <button type="button" class="btn" onClick=${() => irParaConversa({ telefone: m.telefone, nome: m.nome, grupo: m.grupo })}>Abrir</button></div>`; })}
+        </div>`; })}
     ${lista && !itens.length ? html`<p class="sub">Nada com esse filtro.</p>` : null}
   </div>`;
 }

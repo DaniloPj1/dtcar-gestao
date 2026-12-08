@@ -3444,10 +3444,7 @@ button.kpi{text-align:left;font:inherit;color:inherit;cursor:pointer}
 .ce-ph-t{flex:1;min-width:0;display:flex;flex-direction:column;align-items:flex-start;text-align:left}
 .ce-ph-t b{font-size:17px}.ce-ph-t em{font-style:normal;font-size:13px;opacity:.85}
 .ce-ph-back{background:none;border:0;color:#fff;font-size:30px;line-height:1;min-width:36px;min-height:44px;cursor:pointer}
-.ce-ph-esc{background:none;border:1px solid rgba(255,255,255,.6);color:#fff;border-radius:8px;padding:6px 10px;font:600 14px var(--f-body);cursor:pointer;min-height:36px}
 .ce-av{width:42px;height:42px;border-radius:50%;background:var(--cel-av);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:18px;flex:0 0 auto}
-.ce-ph-novo{display:flex;gap:6px;padding:8px 12px;border-bottom:1px solid var(--line);background:var(--surface)}
-.ce-ph-novo .inp{flex:1;min-width:0}
 .ce-ph-list{flex:1;overflow-y:auto;background:var(--surface)}
 .ce-ph-row{width:100%;display:flex;gap:12px;align-items:center;padding:10px 14px;min-height:64px;background:var(--surface);border:0;border-bottom:1px solid var(--line);cursor:pointer;font-family:var(--f-body);color:var(--ink)}
 .ce-ph-row:hover{background:var(--surface-2)}

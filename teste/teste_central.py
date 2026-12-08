@@ -29,7 +29,7 @@ MSGS = {
   {"id": 4, "texto": "Chegou o pedido de filtros", "tipo": "texto", "de_mim": False, "em": "2026-12-08T12:42:00Z", "nome": "Pedro (peças)", "robo": False}],
  "5527944445555": [
   {"id": 5, "texto": "[ligação perdida]", "tipo": "ligacao", "de_mim": False, "em": "2026-12-08T11:55:00Z", "nome": "Luan", "robo": False}]}
-FILA_ROBO = [{"id": 11, "texto": "Boa tarde, Marcos! Sou o assistente do Danilo, da DTCar Centro Automotivo.", "situacao": "enviada", "erro": None, "em": "2026-12-08T15:11:30Z", "enviada_em": "2026-12-08T15:11:40Z", "origem": "auto", "liberar_em": None}]
+FILA_ROBO = [{"id": 11, "texto": "Boa tarde, Marcos! Sou o assistente do Danilo, da DTCar Centro Automotivo.", "situacao": "enviada", "erro": None, "em": "2026-12-08T15:11:30Z", "enviada_em": "2026-12-08T15:11:40Z", "origem": "auto", "liberar_em": None, "esperou_min": 3}]
 CONTATOS = [{"chave": "2793334444", "telefone": "5527933334444", "nome": "Marcos A.", "origem": "mensagem", "grupo_id": None, "resposta": "padrao", "parar": False}]
 INI = ("window.__ZP = { situacao: 'conectado', numero: '5527997696545', detalhe: '', qr_svg: null, pedido: null, motor_chave_em: new Date().toISOString(), motor_visto: new Date().toISOString(),"
        " respostas_dia: 1, respostas_data: null, motor_info: { versao: '1.4', aparelho: 'Tablet' }, alertas: {}, atualizado_em: new Date().toISOString() };"
@@ -51,14 +51,15 @@ try:
         chk(T("#/meu-numero cai na Central"), pg.url.endswith("#/central"), pg.url)
         tabs = pg.eval_on_selector_all(".ce-tab", "e => e.map(x => x.innerText)")
         chk(T("as 10 abas, na ordem"), tabs == ["Conversas", "Resumo", "Regras", "Robô", "Horários", "Ligações", "Grupos", "Contatos", "Lidas", "Conexão"], tabs)
-        chk(T("fechada por padrão: nada buscado do servidor"), pg.evaluate("window.__ZP_LEU || 0") == 0 and "Mostrar as conversas" in texto())
-        pg.click("button:has-text('Mostrar as conversas')"); pg.wait_for_timeout(900)
+        chk(T("a aba Conversas abre já mostrando (sem trava)"), "Mostrar as conversas" not in texto() and pg.locator(".ce-ph-list").count() == 1)
+        chk(T("sem 'Nova conversa por número' nem 'Esconder'"), pg.locator(".ce-ph-novo").count() == 0 and pg.locator("button:has-text('Esconder')").count() == 0)
         lista = pg.inner_text(".ce-ph-list")
         chk(T("lista as conversas reais no 'celular'"), "Marcos A." in lista and "Pedro (peças)" in lista and "Luan" in lista, lista[:200])
         chk(T("o número vinculado aparece no cabeçalho"), "5527997696545".replace("55", "") in pg.inner_text(".ce-ph-head").replace(" ", "").replace("-", "") or "27" in pg.inner_text(".ce-ph-head"))
         pg.click(".ce-ph-row:has-text('Marcos A.')"); pg.wait_for_timeout(900)
         msgs = pg.inner_text(".ce-ph-msgs")
         chk(T("abre a conversa com texto, áudio e resposta do robô"), "barulho na roda" in msgs and "Sou o assistente do Danilo" in msgs and "enviada pelo robô" in msgs, msgs[:300])
+        chk(T("marcação do robô traz '· esperou 3 min'"), "enviada pelo robô · esperou 3 min" in msgs, msgs[:300])
         chk(T("áudio com duração e botão de tocar"), pg.locator(".ce-apl").count() == 1 and "0:09" in msgs)
         chk(T("áudio apagado diz por quê"), "Áudio apagado (prazo de guarda)" in msgs)
         # tocar o áudio: pede o link temporário ao servidor
@@ -118,16 +119,16 @@ try:
           env = pg.evaluate("window.__ZP_ENVIADAS || []")
           chk(T("a resposta foi para a fila do robô UMA vez"), len(env) == 1 and env[0] == ["5527933334444", "Pode trazer amanhã às 8h"], env)
           chk(T("a mensagem aparece com a situação escrita"), "Na fila" in pg.inner_text(".ce-ph-msgs"), pg.inner_text(".ce-ph-msgs")[-120:])
-          # esconder fecha tudo
-          pg.click(".ce-ph-back"); pg.click("button:has-text('Esconder')"); pg.wait_for_timeout(300)
-          chk(T("Esconder fecha as conversas"), "Mostrar as conversas" in texto() and pg.locator(".ce-ph-list").count() == 0)
+          pg.evaluate("window.__ZP_LIDAS = [{chave_tel:'2793334444',telefone:'5527933334444',nome:'Marcos A.',grupo:'Clientes',trecho:'oi',tipo:'texto',tipo_in:'texto',quando:'2026-12-08T15:10:00Z',k:'sem',horas:2}]")
+          pg.click(".ce-tab:has-text('Lidas')"); pg.wait_for_timeout(900)
+          chk(T("Lidas abre já mostrando, sem trava e sem botão Abrir"), "Marcos A." in texto() and "Mostrar as conversas" not in texto() and pg.locator(".tela button:has-text('Abrir')").count() == 0 and pg.locator(".tela button:has-text('Esconder')").count() == 0, texto()[:200])
         ctx.close()
     # SEM o v78: avisa, ficha desligada, mas as conversas continuam (v72/v77)
     ctx = b.new_context(viewport={"width": 1400, "height": 950}); pg = ctx.new_page()
     pg.on("pageerror", lambda e: erros.append("PAGEERR " + str(e)))
     pg.add_init_script(path=os.path.join(RAIZ, "teste", "mock.js")); pg.add_init_script("window.__ZP_V78 = false;" + INI)
     pg.goto(U + "#/central"); pg.wait_for_timeout(2200)
-    pg.click("button:has-text('Mostrar as conversas')"); pg.wait_for_timeout(900)
+    pg.wait_for_timeout(900)
     chk("sem v78: as conversas continuam aparecendo", "Marcos A." in pg.inner_text(".ce-ph-list"))
     pg.click(".ce-ph-row:has-text('Marcos A.')"); pg.wait_for_timeout(800)
     chk("sem v78: avisa que falta rodar o v78", "supabase/v78.sql" in pg.inner_text(".tela"))
@@ -142,7 +143,7 @@ try:
     pg.on("pageerror", lambda e: erros.append("PAGEERR " + str(e)))
     pg.add_init_script(path=os.path.join(RAIZ, "teste", "mock.js")); pg.add_init_script("window.__ZP_V77 = false;" + INI)
     pg.goto(U + "#/central"); pg.wait_for_timeout(2000)
-    pg.click("button:has-text('Mostrar as conversas')"); pg.wait_for_timeout(600)
+    pg.wait_for_timeout(600)
     pg.click(".ce-ph-row:has-text('Marcos A.')"); pg.wait_for_timeout(600)
     chk("sem v77: o envio fica travado", pg.is_disabled(".ce-ph-in"))
     b.close()

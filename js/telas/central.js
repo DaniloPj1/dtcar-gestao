@@ -35,7 +35,7 @@ export function juntarConversa(msgs, fila) {
       return !minhas.some(m => m.texto === f.texto && Math.abs(new Date(m.em).getTime() - t) < 180000);
     }
     return true;
-  }).map(f => ({ k: "f" + f.id, de_mim: true, texto: f.texto, tipo: "texto", em: f.enviada_em || f.em, robo: f.origem === "auto" || f.origem === "ligacao", fila: f.situacao, erro: f.erro, liberar_em: f.liberar_em }));
+  }).map(f => ({ k: "f" + f.id, de_mim: true, texto: f.texto, tipo: "texto", em: f.enviada_em || f.em, robo: f.origem === "auto" || f.origem === "ligacao", fila: f.situacao, erro: f.erro, liberar_em: f.liberar_em, esperou: f.esperou_min }));
   return [...base, ...extra].sort((a, b) => new Date(a.em) - new Date(b.em));
 }
 
@@ -61,12 +61,12 @@ function Audio({ m }) {
     ${erro ? html`<small class="ce-aud-erro">${erro}</small>` : null}</span>`;
 }
 
-function AbaConversas({ ctx, aberto, setAberto, ini }) {
+function AbaConversas({ ctx }) {
   const { c, st, temCentral, temEnviar, avisar, setErro, fone } = ctx;
-  const [conv, setConv] = useState(null), [sel, setSel] = useState(ini || null), [msgs, setMsgs] = useState([]), [fila, setFila] = useState([]);
-  const [ficha, setFicha] = useState(null), [texto, setTexto] = useState(""), [enviando, setEnviando] = useState(""), [novoTel, setNovoTel] = useState(""), [ocupada, setOcupada] = useState(false);
-  const vivo = useRef(true), fim = useRef(null), selRef = useRef(null), abertoRef = useRef(false);
-  selRef.current = sel; abertoRef.current = aberto;
+  const [conv, setConv] = useState(null), [sel, setSel] = useState(null), [msgs, setMsgs] = useState([]), [fila, setFila] = useState([]);
+  const [ficha, setFicha] = useState(null), [texto, setTexto] = useState(""), [enviando, setEnviando] = useState(""), [ocupada, setOcupada] = useState(false);
+  const vivo = useRef(true), fim = useRef(null), selRef = useRef(null), abertoRef = useRef(true);
+  selRef.current = sel;
 
   const lerLista = async () => { if (!abertoRef.current) return;
     try { const r = temCentral ? await api.zapPessoal.conversas() : ((await api.zapPessoal.resumo()) || {}).conversas;
@@ -77,14 +77,12 @@ function AbaConversas({ ctx, aberto, setAberto, ini }) {
       if (vivo.current && abertoRef.current && selRef.current && selRef.current.tel === s.tel) { setMsgs(m || []); setFila(f || []); setFicha(fi); } }
     catch (e) { if (vivo.current) setErro(e.message); } };
   useEffect(() => { const t = setInterval(() => { if (document.hidden) return; lerLista(); lerConversa(); }, 7000); return () => { vivo.current = false; clearInterval(t); }; }, []);
-  useEffect(() => { if (aberto) lerLista(); else { setConv(null); setSel(null); setMsgs([]); setFila([]); setFicha(null); } }, [aberto]);
+  useEffect(() => { lerLista(); }, []);
   useEffect(() => { setMsgs([]); setFila([]); setFicha(null); setTexto(""); if (sel) lerConversa(); }, [sel && sel.tel]);
   const linhas = juntarConversa(msgs, fila);
   useEffect(() => { if (fim.current) fim.current.scrollTop = fim.current.scrollHeight; }, [linhas.length, sel && sel.tel]);
 
   const abrir = x => setSel({ tel: x.telefone, nome: x.nome, grupo: x.grupo });
-  const novaConversa = () => { const d = soDigitos(novoTel); if (d.length < 10) { setErro("Digite o DDD e o número."); return; }
-    setErro(""); setSel({ tel: d.length <= 11 ? "55" + d : d, nome: "", grupo: "" }); setNovoTel(""); };
   const enviar = async () => {
     const t = texto.trim(); if (!t || !sel || enviando === sel.tel) return; const tel = sel.tel;
     setEnviando(tel); setErro("");
@@ -103,20 +101,13 @@ function AbaConversas({ ctx, aberto, setAberto, ini }) {
     const atual = ficha.grupo_id || ficha.efetivo_id; gravarFicha(() => api.zapPessoal.contatoSalvar(sel.tel, nomeFicha, ids[(ids.indexOf(atual) + 1) % ids.length], ficha.resposta)); };
   const alternarParar = () => gravarFicha(() => api.zapPessoal.contatoParar(sel.tel, nomeFicha, !ficha.parar));
 
-  if (!aberto) return html`<div class="card"><h2>Conversas do meu número</h2>
-    <p class="sub">Ficam fechadas por padrão: a sua conversa não aparece para quem passa na recepção e nada é buscado do servidor enquanto estiver fechado.
-      Aparecem só os contatos dos grupos marcados para o robô ler (aba Grupos), guardados por ${c.guardar_dias} dias.</p>
-    <div><button type="button" class="btn btn-pri" onClick=${() => setAberto(true)}>Mostrar as conversas</button></div></div>`;
-
   const fusoHora = new Date().toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit", timeZone: FUSO });
   const subCab = ficha ? (ficha.parar ? "pediu PARAR" : "grupo " + (ficha.efetivo_nome || "nenhum")) : (sel && sel.grupo ? "grupo " + sel.grupo : "");
   return html`<div class=${"ce-cel-wrap" + (sel ? " ce-com-chat" : "")}>
     <div class="ce-phone" role="group" aria-label="Conversas do seu número, como no celular">
       <div class="ce-ph-status"><span>${fusoHora}</span><span>WhatsApp</span></div>
       ${!sel ? html`
-        <div class="ce-ph-head"><span class="ce-ph-t"><b>Conversas</b><em>${fone}</em></span><button type="button" class="ce-ph-esc" onClick=${() => setAberto(false)}>Esconder</button></div>
-        <div class="ce-ph-novo"><input class="inp" placeholder="Nova conversa: DDD + número" inputmode="tel" aria-label="Número para uma conversa nova" value=${novoTel}
-          onInput=${e => setNovoTel(e.target.value)} onKeyDown=${e => e.key === "Enter" && novaConversa()} /><button type="button" class="btn" onClick=${novaConversa}>Abrir</button></div>
+        <div class="ce-ph-head"><span class="ce-ph-t"><b>Conversas</b><em>${fone}</em></span></div>
         <div class="ce-ph-list">${!conv ? html`<p class="sub ce-pad">Carregando…</p>` : !conv.length ? html`<p class="sub ce-pad">Nada guardado ainda.</p>` : conv.map(x => html`<button type="button" class="ce-ph-row" key=${x.chave_tel} onClick=${() => abrir(x)}>
           <span class="ce-av">${inicial(x.nome || x.telefone)}</span>
           <span class="ce-ph-t"><b>${x.nome || fmtTel(String(x.telefone).replace(/^55/, ""))}</b><em>${x.de_mim ? "✓✓ " : ""}${x.tipo === "audio" ? "Áudio" : x.tipo === "ligacao" || x.tipo === "ligacao_recusada" ? "Ligação" : (x.texto || "").slice(0, 60)}</em></span>
@@ -128,7 +119,7 @@ function AbaConversas({ ctx, aberto, setAberto, ini }) {
           ${linhas.map(m => m.tipo === "ligacao" || m.tipo === "ligacao_recusada"
             ? html`<div key=${m.k} class="ce-wsis">📞 Chamada de voz ${m.tipo === "ligacao" ? "perdida" : "recusada"} · ${hora(m.em)}</div>`
             : html`<div key=${m.k} class=${"ce-wb " + (m.de_mim ? "out" : "in")}>
-              ${m.robo && m.de_mim ? html`<small class="ce-rot">🤖 enviada pelo robô</small>` : null}
+              ${m.robo && m.de_mim ? html`<small class="ce-rot">🤖 enviada pelo robô${m.esperou >= 1 ? " · esperou " + m.esperou + " min" : ""}</small>` : null}
               ${m.tipo === "audio" ? html`<${Audio} m=${m} />` : m.tipo && m.tipo !== "texto" ? html`<span class="ce-tipo">[${m.tipo}]</span>` : html`<span>${m.texto}</span>`}
               <i>${hora(m.em)} ${m.de_mim ? "✓✓" : ""}${m.fila ? " · " + (SIT[m.fila] || m.fila) : ""}${m.erro ? " · " + m.erro : ""}</i></div>`)}
         </div>
@@ -158,7 +149,7 @@ export function Central() {
   const { avisar, confirmar } = useApp();
   const [tab, setTab] = useState("conversas"), [st, setSt] = useState(null), [cfg, setCfg] = useState(null), [erro, setErro] = useState(""), [fazendo, setFazendo] = useState("");
   const [temCentral, setTemCentral] = useState(true), [temEnviar, setTemEnviar] = useState(true), [temPausa, setTemPausa] = useState(true), [temLigacao, setTemLigacao] = useState(true), [temContatos, setTemContatos] = useState(true);
-  const [resumoN, setResumoN] = useState(null), [aberto, setAberto] = useState(false), [ini, setIni] = useState(null);
+  const [resumoN, setResumoN] = useState(null);
   const vivo = useRef(true), filaGravar = useRef(Promise.resolve());
 
   const lerSt = async () => { try { const s = await api.zapPessoal.situacao(); if (vivo.current) { setSt(s); } } catch (e) { if (vivo.current) setErro(e.message); } };
@@ -192,8 +183,7 @@ export function Central() {
 
   const c = cfg || cfgPessoal({});
   const fone = st && st.numero ? "+" + String(st.numero).replace(/^(\d{2})(\d{2})(\d{4,5})(\d{4})$/, "$1 $2 $3-$4") : "";
-  const irParaConversa = x => { setIni({ tel: x.telefone, nome: x.nome, grupo: x.grupo }); setAberto(true); setTab("conversas"); };
-  const ctx = { c, st, gravar, fazendo, acao, avisar, confirmar, setErro, lerSt, temCentral, temEnviar, temPausa, temLigacao, temContatos, resumoN, fone, irParaConversa };
+  const ctx = { c, st, gravar, fazendo, acao, avisar, confirmar, setErro, lerSt, temCentral, temEnviar, temPausa, temLigacao, temContatos, resumoN, fone };
   const temV72 = !!st && !erro.includes("v72");
 
   return html`<div class="tela central ce">
@@ -201,10 +191,10 @@ export function Central() {
     ${erro && temV72 ? html`<div class="aviso aviso-erro" role="alert"><p>${erro}</p></div>` : null}
     ${temV72 && !temCentral && tab !== "regras" && tab !== "lidas" && tab !== "conversas" ? html`<${AvisoSemV78} />` : null}
     <div class="ce-tabs" role="tablist">${TABS.map(([k, n]) => html`<button type="button" key=${k} role="tab" class=${"ce-tab" + (tab === k ? " on" : "")} aria-selected=${tab === k ? "true" : "false"}
-      onClick=${() => { setTab(k); if (k !== "conversas") setIni(null); }}>${n}</button>`)}</div>
-    ${tab === "conversas" ? html`<${AbaConversas} ctx=${ctx} aberto=${aberto} setAberto=${setAberto} ini=${ini} key=${ini ? ini.tel : "x"} />`
+      onClick=${() => setTab(k)}>${n}</button>`)}</div>
+    ${tab === "conversas" ? html`<${AbaConversas} ctx=${ctx} />`
       : tab === "resumo" ? html`<${AbaResumo} ctx=${ctx} />` : tab === "regras" ? html`<${AbaRegras} ctx=${ctx} />` : tab === "robo" ? html`<${AbaRobo} ctx=${ctx} />`
       : tab === "horarios" ? html`<${AbaHorarios} ctx=${ctx} />` : tab === "ligacoes" ? html`<${AbaLigacoes} ctx=${ctx} />` : tab === "grupos" ? html`<${AbaGrupos} ctx=${ctx} />`
-      : tab === "contatos" ? html`<${AbaContatos} ctx=${ctx} />` : tab === "lidas" ? html`<${AbaLidas} ctx=${ctx} aberto=${aberto} setAberto=${setAberto} />` : html`<${AbaConexao} ctx=${ctx} />`}
+      : tab === "contatos" ? html`<${AbaContatos} ctx=${ctx} />` : tab === "lidas" ? html`<${AbaLidas} ctx=${ctx} />` : html`<${AbaConexao} ctx=${ctx} />`}
   </div>`;
 }

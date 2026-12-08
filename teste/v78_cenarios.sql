@@ -45,6 +45,7 @@ begin
   -- a primeira ligada que combina vale (ordem), mesmo havendo outra depois
   if public.whatsapp_pessoal_regra_achar('mensagem', 'g1', 'URGENTE: guincho', c, seg_almoco) ->> 'id' <> 'r1' then raise exception 'FALHOU 1a: palavra (sem diferença de maiúscula) não valeu'; end if;
   if public.whatsapp_pessoal_regra_achar('mensagem', 'g1', 'oi', c, seg_almoco) ->> 'id' <> 'r2' then raise exception 'FALHOU 1b: almoço'; end if;
+  if public.whatsapp_pessoal_regra_achar('mensagem', 'g1', 'oi', c, '2026-12-13 15:30:00+00') ->> 'id' is distinct from 'r2' then raise exception 'FALHOU 1b2: almoço vale só pela faixa da pausa (domingo também)'; end if;
   if public.whatsapp_pessoal_regra_achar('mensagem', 'g1', 'oi', c, ter_noite) ->> 'id' <> 'r3' then raise exception 'FALHOU 1c: depois do expediente'; end if;
   -- grupo da regra diferente: cai na regra "fora" (r7); r4 está desligada e nunca vale
   if public.whatsapp_pessoal_regra_achar('mensagem', 'g2', 'oi', c, ter_noite) ->> 'id' <> 'r7' then raise exception 'FALHOU 1d: grupo / regra desligada'; end if;
@@ -307,6 +308,11 @@ begin
   j := public.whatsapp_pessoal_lidas();
   if (select e ->> 'k' from jsonb_array_elements(j) e where e ->> 'nome' = 'MARCOS') <> 'voce' then raise exception 'FALHOU 5k: você respondeu'; end if;
   if (select e ->> 'k' from jsonb_array_elements(j) e where e ->> 'nome' = 'LUAN') <> 'robo' then raise exception 'FALHOU 5l: robô respondeu'; end if;
+  -- "esperou N min": enviada_em - criado_em da resposta do robô (guardado na própria fila)
+  insert into public.whatsapp_pessoal_fila (telefone, texto, origem, situacao, criado_em, enviada_em) values ('5527966667777', 'esperada', 'auto', 'enviada', now() - interval '10 minutes', now() - interval '7 minutes');
+  j := public.whatsapp_pessoal_fila_de('5527966667777');
+  if (j -> 0 ->> 'esperou_min')::int <> 3 then raise exception 'FALHOU 5k2: esperou_min: %', j; end if;
+  delete from public.whatsapp_pessoal_fila where telefone = '5527966667777';
   -- guardar N dias vale na limpeza
   update public.whatsapp_pessoal_mensagens set em = now() - interval '10 days' where msg_id = 'L2';
   update public.config set dados = jsonb_set(dados, '{zapPessoal,guardar_dias}', '7'::jsonb) where id = 1;

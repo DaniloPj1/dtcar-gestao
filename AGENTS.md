@@ -339,7 +339,7 @@ Tudo o que aparece na tela, nos textos e nos comentários do código fica em **p
   mesmo número, 20 s) devolve a mesma linha; PARAR continua barrando no envio (`motor_proxima`). `whatsapp_pessoal_fila_de(tel)` mostra a
   situação ("Na fila", "Enviando", "Enviada", "Não saiu", "Cancelada") embaixo da bolha. Nunca para o número da oficina, dos avisos ou da própria linha; freio de 20 na fila e 60 por hora; o que não saiu em 10 minutos expira (`motor_proxima` recriada no v77). Não conta no teto de respostas do robô e, como a
   mensagem volta como "de mim", o robô para de responder aquele contato sozinho. Só aparecem conversas de contatos em grupo que o robô lê:
-  quem está em "Sem grupo" não é guardado. Privacidade como em Meu número: fechada por padrão, nada buscado do servidor enquanto fechada.
+  quem está em "Sem grupo" não é guardado. (v78: a trava "Mostrar as conversas" saiu — as abas Conversas e Lidas abrem já mostrando; nada é buscado enquanto a aba não está aberta e o polling pausa com a página escondida.)
   Não mexe no motor (sem etiqueta `motor-v*`). `whatsapp_pessoal_tem_enviar()` é a marca do v77 para a tela. Fora do backup (como o resto
   da linha). Testes: `bash teste/teste_v77.sh` e `python3 teste/teste_central.py`. **Atualizado no v78 (abaixo).**
   **Central do número COMPLETA (v78, 08/12/2026, motor 1.4, PR claude/central-meu-numero-v2):** a tela "Meu número" (`whatsapppessoal.js`) foi

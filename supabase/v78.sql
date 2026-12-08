@@ -195,11 +195,11 @@ begin
     pausa_ok := pa >= 0 and pb > pa;
   end if;
   dias_ok := coalesce(h -> 'dias', '[]'::jsonb) @> to_jsonb(dia);
-  em_pausa := pausa_ok and dias_ok and t >= pa and t < pb;
+  em_pausa := pausa_ok and t >= pa and t < pb;   -- só a faixa da pausa (igual ao protótipo), sem exigir dia útil
   dentro := dias_ok and t >= ini and t < fimn and not (pausa_ok and t >= pa and t < pb);
   sd := public.whatsapp_pessoal_min(s ->> 'de', 1320); sa := public.whatsapp_pessoal_min(s ->> 'ate', 420);
   sil := case when sd <= sa then t >= sd and t < sa else t >= sd or t < sa end;
-  depois := not dentro and not em_pausa and not sil and dias_ok and t >= fimn;
+  depois := not dentro and not (pausa_ok and dias_ok and t >= pa and t < pb) and not sil and dias_ok and t >= fimn;
   for r in select e.value from jsonb_array_elements(case when jsonb_typeof(c -> 'regras') = 'array' then c -> 'regras' else '[]'::jsonb end) e loop
     if jsonb_typeof(r) <> 'object' then continue; end if;
     if not (jsonb_typeof(r -> 'on') = 'boolean' and (r ->> 'on')::boolean) then continue; end if;
@@ -887,7 +887,8 @@ begin
   if not public.e_admin() then raise exception 'Só o administrador vê a linha pessoal.' using errcode = '42501'; end if;
   -- o robô não guarda o que ele mesmo enviou como mensagem: a conversa mostra a fila pelo mesmo prazo de guarda das mensagens
   select coalesce(jsonb_agg(x order by x.id), '[]'::jsonb) into v from (
-    select f.id, f.texto, f.situacao, f.erro, f.criado_em as em, f.enviada_em, f.origem, f.liberar_em
+    select f.id, f.texto, f.situacao, f.erro, f.criado_em as em, f.enviada_em, f.origem, f.liberar_em,
+           case when f.enviada_em is not null and f.origem in ('auto', 'ligacao') then greatest(0, round(extract(epoch from (f.enviada_em - f.criado_em)) / 60)::int) end as esperou_min
       from public.whatsapp_pessoal_fila f
      where public.whatsapp_chave_tel(f.telefone) = public.whatsapp_chave_tel(p_tel)
        and (f.criado_em > now() - make_interval(days => v_dias) or f.situacao in ('pendente', 'enviando'))

@@ -312,11 +312,11 @@ export function regraAchar(evento, gid, texto, cfg, agora = new Date()) {
   const fim = dia === 6 && h.sabado_fim ? minutos(h.sabado_fim, 720) : minutos(h.fim, 1080);
   const pausa = pausaValida(h.pausa), pa = pausa ? minutos(pausa.de, 0) : -1, pb = pausa ? minutos(pausa.ate, 0) : -1;
   const diasOk = (h.dias || []).includes(dia);
-  const emPausa = !!pausa && diasOk && m >= pa && m < pb;
+  const emPausa = !!pausa && m >= pa && m < pb;   // só a faixa da pausa (igual ao protótipo e ao SQL)
   const dentro = diasOk && m >= ini && m < fim && !(pausa && m >= pa && m < pb);
   const sd = minutos(c.silencio.de, 1320), sa = minutos(c.silencio.ate, 420);
   const sil = sd <= sa ? m >= sd && m < sa : m >= sd || m < sa;
-  const depois = !dentro && !emPausa && !sil && diasOk && m >= fim;
+  const depois = !dentro && !(pausa && diasOk && m >= pa && m < pb) && !sil && diasOk && m >= fim;
   const tx = String(texto || "").toLowerCase();
   for (const r of c.regras) {
     if (!r.on || r.evento !== evento) continue;

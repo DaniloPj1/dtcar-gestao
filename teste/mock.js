@@ -105,6 +105,10 @@
         else db.push({ chave: telefone.slice(-10), telefone, nome: nome || "", origem: "manual", grupo_id: grupoId || null, resposta: resposta || "padrao" }); },
       limparAgenda: async () => { const db = window.__ZP_CONTATOS || []; const n = db.filter(c => c.origem === "agenda" && !c.grupo_id && c.resposta === "padrao").length;
         window.__ZP_CONTATOS = db.filter(c => !(c.origem === "agenda" && !c.grupo_id && c.resposta === "padrao")); return n; },
+      temEnviar: async () => window.__ZP_V77 !== false,
+      enviar: async (tel, texto) => { (window.__ZP_ENVIADAS = window.__ZP_ENVIADAS || []).push([tel, texto]);
+        const f = (window.__ZP_FILA_DE = window.__ZP_FILA_DE || []); f.push({ id: f.length + 1, texto, situacao: "pendente", erro: null, em: now(), enviada_em: null }); return { id: f.length, repetida: false }; },
+      filaDe: async tel => (window.__ZP_FILA_DE || []).slice(),
       pedir: async pedido => { (window.__ZP_PEDIDOS = window.__ZP_PEDIDOS || []).push(pedido);
         window.__ZP.pedido = pedido;
         if (pedido === "parear") { window.__ZP.situacao = "pareando"; window.__ZP.qr_svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 4 4"><rect width="2" height="2"/></svg>'; }

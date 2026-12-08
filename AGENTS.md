@@ -332,6 +332,17 @@ Tudo o que aparece na tela, nos textos e nos comentários do código fica em **p
   serve com `phoneNumber`); `enviarAgenda` manda até 500 por sinal e não repete. O código só chega ao tablet com a etiqueta **`motor-v3.14`**.
   `whatsapp_pessoal_tem_contatos()` é a marca do v76 para a tela. Testes: `bash teste/teste_v76.sh`, `node teste/teste_pessoal.mjs`,
   `python3 teste/teste_zap_pessoal.py`.
+  **Central do número (v77, 08/12/2026) — aba Conversas:** primeira aba da "Central" (`#/central`, `js/telas/central.js`, só administrador, ao lado de
+  Meu número). Mostra as conversas REAIS que o robô já guarda (`whatsapp_pessoal_resumo`/`_mensagens_de`, v72) em estilo de aplicativo (lista +
+  bolhas; no celular, uma tela por vez) e deixa o Danilo ESCREVER por ele: `whatsapp_pessoal_enviar(tel, texto)` (admin, só texto, até 1200
+  letras) põe na fila que o motor já esvazia (`whatsapp_pessoal_fila`, origem `danilo`, já permitida desde o v72); o duplo clique (mesmo texto,
+  mesmo número, 20 s) devolve a mesma linha; PARAR continua barrando no envio (`motor_proxima`). `whatsapp_pessoal_fila_de(tel)` mostra a
+  situação ("Na fila", "Enviando", "Enviada", "Não saiu", "Cancelada") embaixo da bolha. Nunca para o número da oficina, dos avisos ou da própria linha; freio de 20 na fila e 60 por hora; o que não saiu em 10 minutos expira (`motor_proxima` recriada no v77). Não conta no teto de respostas do robô e, como a
+  mensagem volta como "de mim", o robô para de responder aquele contato sozinho. Só aparecem conversas de contatos em grupo que o robô lê:
+  quem está em "Sem grupo" não é guardado. Privacidade como em Meu número: fechada por padrão, nada buscado do servidor enquanto fechada.
+  Não mexe no motor (sem etiqueta `motor-v*`). `whatsapp_pessoal_tem_enviar()` é a marca do v77 para a tela. Fora do backup (como o resto
+  da linha). Testes: `bash teste/teste_v77.sh` e `python3 teste/teste_central.py`. **Ainda não feito na Central:** as outras abas do
+  protótipo (regras programáveis, simulador "o que o robô faria?", PIN para gerar nova chave).
   **Ainda não feito (etapa 2):** a IA conversando no lugar do texto gravado (pegar placa, reclamação e agendamento e gravar
   na Agenda, como o v69 faz com o grupo), transcrição do áudio recebido nesta linha (hoje o áudio entra como "[audio]", como
   na linha da oficina antes do v32; a chave `transcrever` já existe no `cfg.zapPessoal` e no sinal do motor, mas ainda não

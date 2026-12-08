@@ -634,6 +634,28 @@ function criarApiSupabase() {
         return !(r.error && /whatsapp_pessoal_tem_enviar|schema cache|404/i.test(r.error.message)); },
       enviar: async (telefone, texto) => ok(await sb.rpc("whatsapp_pessoal_enviar", { p_telefone: telefone, p_texto: texto })),
       filaDe: async tel => ok(await sb.rpc("whatsapp_pessoal_fila_de", { p_tel: tel })),
+      // v78 (Central do meu número). Sem o SQL rodado a tela avisa e deixa os recursos novos desligados (como api.temV12()).
+      temCentral: async () => { const r = await sb.rpc("whatsapp_pessoal_tem_central");
+        return !(r.error && /whatsapp_pessoal_tem_central|schema cache|404/i.test(r.error.message)); },
+      centralResumo: async () => ok(await sb.rpc("whatsapp_pessoal_central_resumo")),
+      conversas: async (limite = 60) => ok(await sb.rpc("whatsapp_pessoal_conversas", { p_limite: limite })),
+      lidas: async (limite = 100) => ok(await sb.rpc("whatsapp_pessoal_lidas", { p_limite: limite })),
+      contatosResumo: async () => ok(await sb.rpc("whatsapp_pessoal_contatos_resumo")),
+      /** ficha do contato: marcas gravadas (grupo, Padrão/Sempre/Nunca, PARAR) e o grupo que vale hoje */
+      contatoFicha: async tel => ok(await sb.rpc("whatsapp_pessoal_contato_ficha", { p_tel: tel })),
+      /** PARAR só da linha pessoal (não mexe no PARAR da oficina) */
+      contatoParar: async (telefone, nome, parar) => ok(await sb.rpc("whatsapp_pessoal_contato_parar", { p_telefone: telefone, p_nome: nome || "", p_parar: !!parar })),
+      contatoTirar: async telefone => ok(await sb.rpc("whatsapp_pessoal_contato_tirar", { p_telefone: telefone })),
+      pinEstado: async () => ok(await sb.rpc("whatsapp_pessoal_pin_estado")),
+      pinCriar: async pin => ok(await sb.rpc("whatsapp_pessoal_pin_criar", { p_pin: pin })),
+      pinAlterar: async (atual, novo) => ok(await sb.rpc("whatsapp_pessoal_pin_alterar", { p_atual: atual, p_novo: novo })),
+      /** nova chave do robô, SÓ com o PIN certo (a contagem de erros e o bloqueio de 5 min ficam no servidor) */
+      novaChavePin: async pin => ok(await sb.rpc("whatsapp_pessoal_nova_chave_pin", { p_pin: pin })),
+      /** link temporário (10 min) para tocar o áudio guardado no servidor; lança "Áudio apagado (prazo de guarda)." se já saiu */
+      audioUrl: async path => { const { data, error } = await sb.functions.invoke("zap", { body: { acao: "audio_pessoal", path } });
+        if (error) { let m = error.message; try { const j = await error.context.json(); if (j && j.erro) m = j.erro; } catch (e) {} throw new Error(m); }
+        if (data && data.erro) throw new Error(data.erro);
+        return data.url; },
     },
     // Documentos do RH (supabase/v30.sql): PDFs da contabilidade na pasta privada "rh" (só administrador)
     rh: {

@@ -14,7 +14,7 @@ export const FITA = [
   ["Equipe", [["/funcionarios", "Folha", "pessoas", "financeiro", ["funcionario"]], ["/comissao", "Comissão", "dinheiro", "financeiro"], ["/rh", "Docs RH", "nota", "financeiro"], ["/equipe", "Equipe e app", "pessoas", "ajustes", ["app-mecanico"]]]],
 ];
 export const ANALISES = [["/painel-financeiro", "Painel Financeiro", "grafico", "financeiro"], ["/caixa", "Previsão de caixa", "grafico", "financeiro"], ["/fluxo-diario", "Fluxo de Caixa Diário", "grafico", "financeiro"], ["/dre", "DRE gerencial", "grafico", "financeiro"], ["/inteligencia", "Inteligência do Negócio", "grafico", "financeiro"], ["/relatorios", "Relatórios", "grafico", "verValores"]];
-export const CONFIG = [["/ajustes", "Ajustes", "ajuste", "ajustes", ["backup", "importar"]], ["/whatsapp", "WhatsApp e e-mail", "whats", "ajustes", ["email", "robo", "meu-numero", "central"]], ["/dados-locais", "Dados no computador", "caixa"]];
+export const CONFIG = [["/ajustes", "Ajustes", "ajuste", "ajustes", ["backup", "importar"]], ["/whatsapp", "WhatsApp e e-mail", "whats", "ajustes", ["email", "robo"]], ["/central", "Central do número", "central", "ajustes", ["meu-numero"]], ["/dados-locais", "Dados no computador", "caixa"]];
 
 /** a tela atual (rota/base/qs) é a deste item? */
 export function itemAtivo([r, , , , outras], base, rota, qs) {

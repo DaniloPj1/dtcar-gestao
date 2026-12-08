@@ -38,7 +38,6 @@ import { Agenda, ligarPendentes } from "./telas/agenda.js";
 import { Backup, montarBackup } from "./telas/backup.js";
 import { NotasSefaz } from "./telas/sefaz.js";
 import { WhatsApp } from "./telas/whatsapp.js";
-import { WhatsAppPessoal } from "./telas/whatsapppessoal.js";
 import { Central } from "./telas/central.js";
 import { Email } from "./telas/email.js";
 import { Robo } from "./telas/robo.js";
@@ -60,6 +59,8 @@ try { localStorage.removeItem("dtcar-modo"); } catch (e) {} // o visual "modo ba
 // Pedido do Danilo em 12/11/2026: a virada foi em 02/11 e a faixa ainda piscava a cada abertura (antes de os Ajustes carregarem)
 // e ficava na tela quando os Ajustes não podiam ser lidos. Sem a informação, não mostra.
 const lerRota = () => { const h = (location.hash || "").replace(/^#/, "") || "/painel"; return h.startsWith("/") ? h : "/" + h; };
+// A tela antiga "Meu número" virou a Central (v78): quem abrir o endereço antigo cai na nova.
+function VaiParaCentral() { useEffect(() => { location.replace("#/central"); }, []); return null; }
 const TITULOS = { compras: "Compras", pecas: "Peças por catálogo", historico: "Histórico de serviços", "app-mecanico": "Equipe e app", "oleo-filtros": "Óleo e filtros", agenda: "Agenda", orcamentos: "Orçamentos", orcamento: "Orçamento", painel: "Painel", entrada: "Nova O.S.", ordens: "Ordens de serviço", os: "Ordem de serviço", cadastros: "Cadastros", cliente: "Cliente", veiculo: "Veículo", mais: "Mais", equipe: "Equipe e app", ajustes: "Ajustes", recibos: "Recibos", importar: "Importar do OS Oficina", balcao: "Venda de balcão", nfe: "Entrada de nota fiscal", relatorios: "Relatórios", financeiro: "Contas a pagar", pedidos: "Pedidos de compra", receber: "Contas a receber", boletos: "Boletos Sicredi", caixa: "Previsão de caixa", "painel-financeiro": "Painel Financeiro", dre: "DRE gerencial", "fluxo-diario": "Fluxo de Caixa Diário", inteligencia: "Inteligência do Negócio", backup: "Backup", sefaz: "Notas da SEFAZ", funcionarios: "Funcionários", funcionario: "Funcionário", comissao: "Comissão", rh: "Documentos do RH", "dados-locais": "Dados neste computador", whatsapp: "WhatsApp", "meu-numero": "Meu número no WhatsApp", central: "Central do número", email: "E-mail da oficina", robo: "Robô do e-mail" };
 const SINC = ["ordens", "clientes", "veiculos", "produtos", "fornecedores"];
 // menu do celular (barra inferior) e menu lateral do computador
@@ -469,7 +470,7 @@ function App() {
     "dados-locais": () => html`<${DadosLocais} />`, "oleo-filtros": () => html`<${OleoFiltros} />`, pecas: () => html`<${PecasCatalogo} />`, historico: () => html`<${Historico} />`, compras: () => html`<${Compras} params=${params} key=${qs || ""} />`,
     mais: () => html`<${Mais} />`, equipe: () => html`<${EquipeEApp} aba="pessoas"><${Equipe} /></${EquipeEApp}>`, ajustes: () => html`<${Ajustes} params=${params} key=${qs || ""} />`, "app-mecanico": () => html`<${EquipeEApp} aba="app"><${AppMecanico} /></${EquipeEApp}>`,
     recibos: () => html`<${Recibos} />`, importar: () => html`<${Importar} />`,
-    balcao: () => html`<${Balcao} params=${params} key=${qs || ""} />`, nfe: () => html`<${EntradaNFe} params=${params} key=${qs || ""} />`, sefaz: () => html`<${NotasSefaz} />`, whatsapp: () => html`<${WhatsApp} />`, "meu-numero": () => html`<${WhatsAppPessoal} />`, central: () => html`<${Central} />`, email: () => html`<${Email} params=${params} key=${qs || ""} />`, robo: () => html`<${Robo} />`, relatorios: () => html`<${Relatorios} params=${params} key=${qs || ""} />`,
+    balcao: () => html`<${Balcao} params=${params} key=${qs || ""} />`, nfe: () => html`<${EntradaNFe} params=${params} key=${qs || ""} />`, sefaz: () => html`<${NotasSefaz} />`, whatsapp: () => html`<${WhatsApp} />`, "meu-numero": () => html`<${VaiParaCentral} />`, central: () => html`<${Central} />`, email: () => html`<${Email} params=${params} key=${qs || ""} />`, robo: () => html`<${Robo} />`, relatorios: () => html`<${Relatorios} params=${params} key=${qs || ""} />`,
     financeiro: () => html`<${Financeiro} params=${params} key=${qs || ""} />`, pedidos: () => html`<${PedidosCompra} />`, agenda: () => html`<${Agenda} params=${params} key=${qs || ""} />`, orcamentos: () => html`<${Orcamentos} />`, orcamento: () => html`<${Orcamento} id=${param} key=${param} />`, receber: () => html`<${ContasReceber} />`, boletos: () => html`<${Boletos} />`, caixa: () => html`<${PrevisaoCaixa} />`, "painel-financeiro": () => html`<${PainelFinanceiro} />`, dre: () => html`<${DRE} />`, "fluxo-diario": () => html`<${FluxoDiario} />`, inteligencia: () => html`<${Inteligencia} />`, backup: () => html`<${Backup} />`,
     funcionarios: () => html`<${Funcionarios} params=${params} key=${qs || ""} />`, comissao: () => html`<${Comissao} key=${qs || ""} />`, rh: () => html`<${DocumentosRH} />`, funcionario: () => html`<${FuncionarioTela} id=${param} params=${params} key=${param + (qs || "")} />`,
   }[base]?.() || html`<${Painel} />`;

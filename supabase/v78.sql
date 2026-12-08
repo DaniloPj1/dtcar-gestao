@@ -880,17 +880,18 @@ begin
 end $$;
 
 -- o que saiu (ou vai sair) por esse número: o que o Danilo escreveu na Central E as respostas do robô
-create or replace function public.whatsapp_pessoal_fila_de(p_tel text, p_limite int default 20) returns jsonb
+create or replace function public.whatsapp_pessoal_fila_de(p_tel text, p_limite int default 60) returns jsonb
 language plpgsql stable security definer set search_path = public as $$
-declare v jsonb;
+declare v jsonb; v_dias int := public.whatsapp_pessoal_num(public.whatsapp_pessoal_cfg() -> 'guardar_dias', 30, 1, 90);
 begin
   if not public.e_admin() then raise exception 'Só o administrador vê a linha pessoal.' using errcode = '42501'; end if;
+  -- o robô não guarda o que ele mesmo enviou como mensagem: a conversa mostra a fila pelo mesmo prazo de guarda das mensagens
   select coalesce(jsonb_agg(x order by x.id), '[]'::jsonb) into v from (
     select f.id, f.texto, f.situacao, f.erro, f.criado_em as em, f.enviada_em, f.origem, f.liberar_em
       from public.whatsapp_pessoal_fila f
      where public.whatsapp_chave_tel(f.telefone) = public.whatsapp_chave_tel(p_tel)
-       and (f.criado_em > now() - interval '2 days' or f.situacao in ('pendente', 'enviando'))
-     order by f.id desc limit least(greatest(coalesce(p_limite, 20), 1), 50)) x;
+       and (f.criado_em > now() - make_interval(days => v_dias) or f.situacao in ('pendente', 'enviando'))
+     order by f.id desc limit least(greatest(coalesce(p_limite, 60), 1), 100)) x;
   return v;
 end $$;
 

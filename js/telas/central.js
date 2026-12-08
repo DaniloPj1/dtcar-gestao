@@ -34,17 +34,17 @@ export function Central() {
   const { avisar } = useApp();
   const [aberto, setAberto] = useState(false), [resumo, setResumo] = useState(null), [erro, setErro] = useState("");
   const [sel, setSel] = useState(null), [msgs, setMsgs] = useState([]), [fila, setFila] = useState([]);
-  const [texto, setTexto] = useState(""), [enviando, setEnviando] = useState(false), [novoTel, setNovoTel] = useState("");
+  const [texto, setTexto] = useState(""), [enviando, setEnviando] = useState(""), [novoTel, setNovoTel] = useState("");
   const [temV77, setTemV77] = useState(true);
   const vivo = useRef(true), fim = useRef(null), selRef = useRef(null), abertoRef = useRef(false);
   selRef.current = sel; abertoRef.current = aberto;
 
   const lerResumo = async () => { if (!abertoRef.current) return;
-    try { const r = await api.zapPessoal.resumo(); if (vivo.current) { setResumo(r); setErro(""); } }
+    try { const r = await api.zapPessoal.resumo(); if (vivo.current && abertoRef.current) { setResumo(r); setErro(""); } }
     catch (e) { if (vivo.current) setErro(e.message); } };
   const lerConversa = async () => { const s = selRef.current; if (!s || !abertoRef.current) return;
     try { const [m, f] = await Promise.all([api.zapPessoal.mensagensDe(s.tel), temV77 ? api.zapPessoal.filaDe(s.tel).catch(() => []) : []]);
-      if (vivo.current && selRef.current && selRef.current.tel === s.tel) { setMsgs(m || []); setFila(f || []); } }
+      if (vivo.current && abertoRef.current && selRef.current && selRef.current.tel === s.tel) { setMsgs(m || []); setFila(f || []); } }
     catch (e) { if (vivo.current) setErro(e.message); } };
 
   useEffect(() => {
@@ -61,10 +61,13 @@ export function Central() {
   const novaConversa = () => { const d = soDigitos(novoTel); if (d.length < 10) { setErro("Digite o DDD e o número."); return; }
     setErro(""); setSel({ tel: d.length <= 11 ? "55" + d : d, nome: "", grupo: "" }); setNovoTel(""); };
   const enviar = async () => {
-    const t = texto.trim(); if (!t || enviando || !sel) return;
-    setEnviando(true); setErro("");
-    try { await api.zapPessoal.enviar(sel.tel, t); setTexto(""); await lerConversa(); lerResumo(); }
-    catch (e) { setErro(e.message); } finally { setEnviando(false); }
+    const t = texto.trim(); if (!t || !sel || enviando === sel.tel) return;
+    const tel = sel.tel;
+    setEnviando(tel); setErro("");
+    try { await api.zapPessoal.enviar(tel, t);
+      if (selRef.current && selRef.current.tel === tel) setTexto("");   // só limpa se ainda é a mesma conversa
+      await lerConversa(); lerResumo(); }
+    catch (e) { setErro(e.message); } finally { setEnviando(""); }
   };
 
   const conv = (resumo && resumo.conversas) || [];
@@ -106,10 +109,10 @@ export function Central() {
             <span class="cn-rodape">${m.robo ? "Robô · " : ""}${hora(m.em)}${m.fila ? " · " + (SIT[m.fila] || m.fila) : ""}${m.erro ? " · " + m.erro : ""}</span></div>`)}
         </div>
         <div class="cn-escrever">
-          <textarea class="inp" rows="2" maxlength="1200" placeholder=${temV77 ? "Escreva por você…" : "Falta rodar o v77 para responder"} aria-label="Mensagem"
+          <textarea key=${sel.tel} class="inp" rows="2" maxlength="1200" placeholder=${temV77 ? "Escreva por você…" : "Falta rodar o v77 para responder"} aria-label="Mensagem"
             disabled=${!temV77} value=${texto} onInput=${e => setTexto(e.target.value)}
             onKeyDown=${e => { if (e.key === "Enter" && !e.shiftKey && window.innerWidth > 640) { e.preventDefault(); enviar(); } }}></textarea>
-          <button type="button" class="btn btn-pri" disabled=${!temV77 || enviando || !texto.trim()} onClick=${enviar}>${enviando ? "Enviando…" : "Enviar"}</button>
+          <button type="button" class="btn btn-pri" disabled=${!temV77 || enviando === sel.tel || !texto.trim()} onClick=${enviar}>${enviando === sel.tel ? "Enviando…" : "Enviar"}</button>
         </div>
         <p class="sub cn-nota">Sai pelo seu número, só texto, em poucos segundos, pelo robô do tablet. Quem pediu PARAR não recebe. Atualiza sozinho a cada 7 s.</p>`}
       </section>

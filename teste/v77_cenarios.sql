@@ -25,6 +25,21 @@ begin
   if not ok then raise exception 'FALHOU 4b: texto de 1201 aceito'; end if;
   begin perform public.whatsapp_pessoal_enviar('123', 'oi'); ok := false; exception when others then ok := true; end;
   if not ok then raise exception 'FALHOU 4c: número curto aceito'; end if;
+  begin perform public.whatsapp_pessoal_enviar('5527992470140', 'oi'); ok := false; exception when others then ok := true; end;
+  if not ok then raise exception 'FALHOU 4d: número da oficina aceito'; end if;
+  begin perform public.whatsapp_pessoal_enviar('120363025246125486', 'oi'); ok := false; exception when others then ok := true; end;
+  if not ok then raise exception 'FALHOU 4e: id de grupo aceito'; end if;
+  -- 4f. expira: pendente antiga vira cancelada ao o motor pedir a próxima
+  update public.whatsapp_pessoal_fila set criado_em = now() - interval '11 minutes' where texto = 'Outra';
+  perform public.whatsapp_pessoal_motor_proxima('chave-de-teste-do-motor-pessoal-v72-com-mais-de-40-caracteres', 'motor-p1');
+  if (select situacao from public.whatsapp_pessoal_fila where texto = 'Outra') <> 'cancelada' then raise exception 'FALHOU 4f: não expirou'; end if;
+  -- 4g. freio: 20 na fila
+  delete from public.whatsapp_pessoal_fila;
+  for i in 1..20 loop perform public.whatsapp_pessoal_enviar('27911112222', 'msg ' || i); end loop;
+  begin perform public.whatsapp_pessoal_enviar('27911112222', 'msg 21'); ok := false; exception when others then ok := true; end;
+  if not ok then raise exception 'FALHOU 4g: sem freio'; end if;
+  delete from public.whatsapp_pessoal_fila;
+  r := public.whatsapp_pessoal_enviar('(27) 91111-2222', 'Oi, já vou aí'); perform public.whatsapp_pessoal_enviar('27911112222', 'Outra');
   -- 5. a lista da conversa traz o que ele escreveu e o estado
   if jsonb_array_length(public.whatsapp_pessoal_fila_de('27911112222')) <> 2 then raise exception 'FALHOU 5: fila_de'; end if;
   if jsonb_array_length(public.whatsapp_pessoal_fila_de('27900000000')) <> 0 then raise exception 'FALHOU 5b: fila_de de outro número'; end if;

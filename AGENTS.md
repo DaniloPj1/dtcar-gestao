@@ -337,7 +337,7 @@ Tudo o que aparece na tela, nos textos e nos comentários do código fica em **p
   bolhas; no celular, uma tela por vez) e deixa o Danilo ESCREVER por ele: `whatsapp_pessoal_enviar(tel, texto)` (admin, só texto, até 1200
   letras) põe na fila que o motor já esvazia (`whatsapp_pessoal_fila`, origem `danilo`, já permitida desde o v72); o duplo clique (mesmo texto,
   mesmo número, 20 s) devolve a mesma linha; PARAR continua barrando no envio (`motor_proxima`). `whatsapp_pessoal_fila_de(tel)` mostra a
-  situação ("Na fila", "Enviando", "Enviada", "Não saiu", "Cancelada") embaixo da bolha. Não conta no teto de respostas do robô e, como a
+  situação ("Na fila", "Enviando", "Enviada", "Não saiu", "Cancelada") embaixo da bolha. Nunca para o número da oficina, dos avisos ou da própria linha; freio de 20 na fila e 60 por hora; o que não saiu em 10 minutos expira (`motor_proxima` recriada no v77). Não conta no teto de respostas do robô e, como a
   mensagem volta como "de mim", o robô para de responder aquele contato sozinho. Só aparecem conversas de contatos em grupo que o robô lê:
   quem está em "Sem grupo" não é guardado. Privacidade como em Meu número: fechada por padrão, nada buscado do servidor enquanto fechada.
   Não mexe no motor (sem etiqueta `motor-v*`). `whatsapp_pessoal_tem_enviar()` é a marca do v77 para a tela. Fora do backup (como o resto

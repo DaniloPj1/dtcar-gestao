@@ -109,7 +109,14 @@ function banco() {
     guardadas: [], fila: [], resultados: [], fora: false, info: null };
   const erro = (msg, code) => ({ ok: false, status: 400, text: async () => JSON.stringify({ message: msg, code }) });
   const resp = (v) => ({ ok: true, status: 200, text: async () => (v === undefined ? "" : JSON.stringify(v)) });
+  b.audiosSubidos = [];
   b.buscar = async (url, op) => {
+    if (/\/functions\/v1\/zap$/.test(url)) {       // v78: o áudio sobe pela função zap com o cabeçalho x-dtcar-pessoal
+      const c = JSON.parse(op.body); b.chamadas.push("zap:" + c.acao);
+      if (op.headers["x-dtcar-pessoal"] !== b.chaveValida) return { ok: false, status: 401, text: async () => JSON.stringify({ erro: "Chave inválida" }) };
+      if (b.zapFalha) return { ok: false, status: 500, text: async () => JSON.stringify({ erro: "falhou" }) };
+      b.audiosSubidos.push(c); return resp({ ok: true });
+    }
     const nome = url.split("/rpc/")[1]; const a = JSON.parse(op.body); b.chamadas.push(nome);
     if (op.headers.apikey !== "pub" || op.headers.authorization) return erro("cabeçalho errado");
     if (b.fora) throw new TypeError("fetch failed");
@@ -127,7 +134,7 @@ function banco() {
       }
       const pedido = vez ? b.con.pedido : null;
       if (vez && b.con.pedido) b.con.pedido = null;
-      return resp({ vez, pedido, ligado: b.ligado, responder: b.responder, transcrever: true,
+      return resp({ vez, pedido, ligado: b.ligado, responder: b.responder, transcrever: true, audio: b.audio !== false,
         chaves: b.chaves, clientes: b.clientes, contatos: !!b.contatos, clientes_hash: b.clientes ? b.clientesHash : null });
     }
     if (nome === "whatsapp_pessoal_motor_contatos") {
@@ -582,6 +589,44 @@ const recebida = (id, tel, texto = "oi", extra = {}) => ({
   confere("nome mudou: manda só esse", (b.agenda || []).length === n + 1 && b.agenda[n].nome === "Maria S. Oficina");
   b.contatos = false; await m.volta(); b.contatos = true; await m.volta(); await espera();
   confere("desligou e ligou de novo: manda tudo outra vez", (b.agenda || []).length === n + 1 + 2);
+}
+
+// 3) v78: áudio recebido sobe pela função zap (pasta privada do servidor); só de contato liberado; duração vai junto do texto
+{
+  const b = banco(), f = fabrica(); sessaoVinculada(b);
+  const m = novo(b, f, { baixarMidia: async () => Buffer.from("OggS-audio-de-teste") });
+  await m.volta(); await espera();
+  const s = f.sockets[0];
+  await s.emitir("connection.update", { connection: "open" }); await espera();
+  const audio = (id, tel, seg = 12, extra = {}) => ({ key: { id, remoteJid: tel + "@s.whatsapp.net", fromMe: false, ...extra }, pushName: "Contato",
+    messageTimestamp: 1764700000, message: { audioMessage: { mimetype: "audio/ogg; codecs=opus", seconds: seg, fileLength: 20000, ptt: true } } });
+  await s.emitir("messages.upsert", { type: "notify", messages: [audio("AU1", "5527933334444"), audio("AU2", "5527911112222")] });
+  await espera(60); await m.volta(); await espera(60);
+  confere("áudio de contato liberado sobe com o id, o tipo e o arquivo em base64",
+    b.audiosSubidos.length === 1 && b.audiosSubidos[0].msg_id === "AU1" && b.audiosSubidos[0].acao === "audio"
+    && Buffer.from(b.audiosSubidos[0].base64, "base64").toString() === "OggS-audio-de-teste" && b.audiosSubidos[0].mime === "audio/ogg", JSON.stringify(b.audiosSubidos.map((x) => x.msg_id)));
+  confere("áudio de contato FORA do filtro não sai do tablet", !JSON.stringify(b.audiosSubidos).includes("AU2") && !b.guardadas.some((x) => x.msg_id === "AU2"));
+  confere("a duração do áudio vai junto da mensagem para o banco", (b.guardadas.find((x) => x.msg_id === "AU1") || {}).audio_seg === 12, JSON.stringify(b.guardadas));
+  confere("a mensagem do próprio Danilo (de_mim) não sobe como áudio do contato", (await (async () => {
+    const antes = b.audiosSubidos.length;
+    await s.emitir("messages.upsert", { type: "notify", messages: [audio("AU3", "5527933334444", 5, { fromMe: true })] }); await espera(60); await m.volta(); await espera(40);
+    return b.audiosSubidos.length === antes; })()));
+  // sem o v78 no banco (o sinal não traz "audio"): nada sobe e a fila não passa de 50
+  const b2 = banco(), f2 = fabrica(); sessaoVinculada(b2); b2.audio = false;
+  const m2 = novo(b2, f2, { baixarMidia: async () => Buffer.from("x") });
+  await m2.volta(); await espera(); const s2 = f2.sockets[0];
+  await s2.emitir("connection.update", { connection: "open" }); await espera();
+  await s2.emitir("messages.upsert", { type: "notify", messages: [audio("AU9", "5527933334444")] }); await espera(60); await m2.volta(); await espera(40);
+  confere("sem o v78 no banco nenhum áudio sobe (e a mensagem continua guardada)", b2.audiosSubidos.length === 0 && b2.guardadas.length === 1);
+  // falha do servidor: tenta de novo no próximo sinal, até 3 vezes, e desiste sem travar o resto
+  const b3 = banco(), f3 = fabrica(); sessaoVinculada(b3); b3.zapFalha = true;
+  const m3 = novo(b3, f3, { baixarMidia: async () => Buffer.from("x") });
+  await m3.volta(); await espera(); const s3 = f3.sockets[0];
+  await s3.emitir("connection.update", { connection: "open" }); await espera();
+  await s3.emitir("messages.upsert", { type: "notify", messages: [audio("AU7", "5527933334444")] }); await espera(60);
+  for (let i = 0; i < 4; i++) { await m3.volta(); await espera(40); }
+  confere("servidor falhando: 3 tentativas e desiste (fila vazia, erro contado)", m3.estado.audios.length === 0 && m3.estado.audiosErro === 1
+    && b3.chamadas.filter((c) => c === "zap:audio").length === 3, JSON.stringify([m3.estado.audios.length, m3.estado.audiosErro, b3.chamadas.filter((c) => c === "zap:audio").length]));
 }
 
 console.log(ok.map((x) => "OK " + x).join("\n")); console.log("FALHAS", JSON.stringify(falhas));

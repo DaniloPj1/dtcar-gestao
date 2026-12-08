@@ -18,17 +18,17 @@
 // em Sistema › WhatsApp › Meu número. Essa chave só abre as funções whatsapp_pessoal_*, nunca os dados da oficina.
 // Fica em ~/.dtcar-pessoal.json. A chave do motor da oficina não serve aqui, e nem a desta serve lá.
 // Biblioteca: SOMENTE o pacote oficial "baileys" (WhiskeySockets), a mesma versão travada do package.json.
-import makeWASocket, { BufferJSON, Browsers, DisconnectReason, initAuthCreds, makeCacheableSignalKeyStore, proto } from "baileys";
+import makeWASocket, { BufferJSON, Browsers, DisconnectReason, initAuthCreds, makeCacheableSignalKeyStore, proto, downloadMediaMessage } from "baileys";
 import { readFileSync } from "node:fs";
 import { homedir, hostname, platform, release } from "node:os";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { randomUUID } from "node:crypto";
-import { paraGuardar, jidParaEnvio, enviarTexto, chaveTel, conversaIndividual, numeroDoSock, telefoneDaChave, conteudo } from "./whats.js";
+import { paraGuardar, jidParaEnvio, enviarTexto, chaveTel, conversaIndividual, numeroDoSock, telefoneDaChave, conteudo, midiaParaBaixar } from "./whats.js";
 import { versaoWaWeb } from "./motor.js";
 import { qrMatriz } from "../js/qr.js";
 
-export const VERSAO = "1.3";
+export const VERSAO = "1.4";
 export const PULSO_MS = 30000;          // sinal ao banco
 export const SEM_PULSO_MS = 70000;      // sem sinal aceito há isso: larga a conexão (a vez vence em 90 s)
 export const CLIENTES_MS = 30 * 60000;  // de quanto em quanto tempo conferir a lista de clientes (pelo hash)
@@ -75,7 +75,7 @@ function registro(saida) {
 
 export function criarMotorPessoal({ config, buscar = globalThis.fetch, criarSocket = makeWASocket, saida = console,
                                     agora = Date.now, relogio = { iniciar: setTimeout, parar: clearTimeout },
-                                    versaoWa = versaoWaWeb, desenharQr = qrSvg,
+                                    versaoWa = versaoWaWeb, desenharQr = qrSvg, baixarMidia = downloadMediaMessage,
                                     esperar = (ms) => new Promise((r) => setTimeout(r, ms)) } = {}) {
   const id = randomUUID();
   const log = (...a) => saida.log(hora(), ...a);
@@ -87,6 +87,8 @@ export function criarMotorPessoal({ config, buscar = globalThis.fetch, criarSock
     recebidas: 0, guardadas: 0, fora: 0, ultimaRecebida: null, enviadas: 0, erros: 0,
     aGuardar: [], guardando: false, enviando: false, inicio: agora(),
     ligacoes: new Map(), ligPerdidas: 0, ligRecusadas: 0,
+    // v78 (Central): áudio recebido sobe para a pasta privada do servidor (só se o banco avisar que está pronto no sinal)
+    audio: false, audios: [], audiosFeitos: 0, audiosErro: 0,
     // v76: agenda do WhatsApp. Fica SÓ na memória do tablet; só sobe (nome e número, nunca mensagem) quando o Danilo
     // liga "sincronizar contatos" na tela — o banco confere de novo e ignora se estiver desligado.
     contatos: false, agenda: new Map(), agendaEnviada: new Map() };
@@ -257,6 +259,9 @@ export function criarMotorPessoal({ config, buscar = globalThis.fetch, criarSock
           if (!m.key.fromMe) { st.recebidas++; st.ultimaRecebida = new Date().toISOString(); }
           // A PORTA: contato fora da lista branca não sai do tablet
           if (!liberado(g.telefone)) { st.fora++; continue; }
+          // áudio de contato liberado: guarda a duração junto da mensagem e põe o arquivo na fila de subida (v78)
+          const md = !m.key.fromMe ? midiaParaBaixar(m) : null;
+          if (md && md.tipo === "audio") { g.audio_seg = md.segundos || null; if (st.audios.length < 50) st.audios.push({ ...md, m, tentativas: 0 }); }
           if (st.aGuardar.length < 500) st.aGuardar.push(g);
         }
         if (st.aGuardar.length) guardarMensagens();
@@ -343,7 +348,8 @@ export function criarMotorPessoal({ config, buscar = globalThis.fetch, criarSock
     try {
       while (st.aGuardar.length) {
         const lote = st.aGuardar.splice(0, 20).map((m) => ({ msg_id: m.msg_id, telefone: m.telefone, nome: m.nome,
-          de_mim: m.de_mim, texto: m.texto, tipo: m.tipo, em: m.em, responde_a: m.responde_a || null }));
+          de_mim: m.de_mim, texto: m.texto, tipo: m.tipo, em: m.em, responde_a: m.responde_a || null,
+          ...(m.audio_seg ? { audio_seg: m.audio_seg } : {}) }));
         const r = await rpc("whatsapp_pessoal_motor_guardar", { ...base(), p_msgs: lote });
         st.guardadas += Number((r && r.guardadas) || 0);
         if (r && Number(r.respostas || 0) > 0) enviarFila();
@@ -352,6 +358,44 @@ export function criarMotorPessoal({ config, buscar = globalThis.fetch, criarSock
       st.erros++;
       if (chaveInvalida(e)) pararPorChave(e); else log("não guardou as mensagens:", e.message);
     } finally { st.guardando = false; }
+  }
+
+  // ---------- áudio recebido (v78) ----------
+  // Baixa o áudio e manda à função zap (cabeçalho x-dtcar-pessoal), que guarda na pasta PRIVADA do servidor.
+  // Uma por vez, até 3 tentativas; sem o v78 no banco (st.audio falso) nada sobe e a fila não cresce além de 50.
+  let subindoAudio = null;
+  async function chamarZapAudio(corpo) {
+    const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 120000);
+    try {
+      const r = await buscar(`${config.url}/functions/v1/zap`, { method: "POST", signal: ctl.signal,
+        headers: { apikey: config.publica, "content-type": "application/json", "x-dtcar-pessoal": config.chave }, body: JSON.stringify(corpo) });
+      const txt = await r.text(); let j = null; try { j = txt ? JSON.parse(txt) : null; } catch (_) { j = null; }
+      if (!r.ok) throw new Error((j && (j.erro || j.detalhe)) || `HTTP ${r.status}`);
+      return j || {};
+    } catch (e) { if (e.name === "AbortError") throw new Error("a função zap não respondeu a tempo"); throw e; }
+    finally { clearTimeout(t); }
+  }
+  function subirAudios() {
+    if (subindoAudio || !st.audio || !st.audios.length || st.aGuardar.length || !st.sock || !st.aberto) return subindoAudio || Promise.resolve();
+    const s = st.sock;
+    subindoAudio = (async () => {
+      while (st.audios.length && st.sock === s && st.aberto && !st.aGuardar.length) {
+        const md = st.audios[0];
+        try {
+          if (md.pular) { st.audios.shift(); continue; }        // áudio longo demais: fica só o texto "[áudio]"
+          const buf = await baixarMidia(md.m, "buffer", {}, { logger: blog, reuploadRequest: s.updateMediaMessage });
+          await chamarZapAudio({ acao: "audio", msg_id: md.msg_id, mime: md.mime, segundos: md.segundos, base64: Buffer.from(buf).toString("base64") });
+          st.audios.shift(); st.audiosFeitos++;
+        } catch (e) {
+          if (chaveInvalida(e) || /chave do rob/i.test(e.message || "")) { st.audios.shift(); break; }
+          md.tentativas++;
+          log(`áudio ${md.msg_id} não subiu, tentativa ${md.tentativas}:`, e.message);
+          if (md.tentativas >= 3) { st.audios.shift(); st.audiosErro++; }
+          break;     // tenta de novo no próximo sinal
+        }
+      }
+    })().finally(() => { subindoAudio = null; });
+    return subindoAudio;
   }
 
   // ---------- fila das respostas ----------
@@ -422,6 +466,7 @@ export function criarMotorPessoal({ config, buscar = globalThis.fetch, criarSock
       sistema: `${platform()} ${release()}`, desde: st.desde, recebidas: st.recebidas, guardadas: st.guardadas,
       fora_do_filtro: st.fora, enviadas: st.enviadas, erros: st.erros,
       ligacoes_perdidas: st.ligPerdidas, ligacoes_recusadas: st.ligRecusadas,
+      audios_feitos: st.audiosFeitos, audios_com_erro: st.audiosErro, audios_na_fila: st.audios.length,
       ligado_em: new Date(st.inicio).toISOString() };
     const r = await rpc("whatsapp_pessoal_motor_pulso", { ...base(), p_info: info,
       p_situacao: situacao, p_numero: st.numero || null, p_detalhe: detalhe,
@@ -430,6 +475,7 @@ export function criarMotorPessoal({ config, buscar = globalThis.fetch, criarSock
     st.ultimoPulsoOk = agora();
     st.ligado = !!(r && r.ligado); st.responder = !!(r && r.responder);
     st.clientes = !!(r && r.clientes);
+    st.audio = !!(r && r.audio);
     const contatosAntes = st.contatos; st.contatos = !!(r && r.contatos);
     if (st.contatos && !contatosAntes) st.agendaEnviada.clear();   // acabou de ligar: manda tudo de novo
     st.chaves = new Set(((r && r.chaves) || []).filter(Boolean));
@@ -468,7 +514,7 @@ export function criarMotorPessoal({ config, buscar = globalThis.fetch, criarSock
       return;
     }
     if (!st.sock && agora() >= st.proximaTentativa) await conectar(false);
-    if (st.aberto) { await guardarMensagens(); await enviarFila(); }
+    if (st.aberto) { await guardarMensagens(); await enviarFila(); subirAudios(); }
   }
 
   let timer = null;

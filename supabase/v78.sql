@@ -235,14 +235,17 @@ end $$;
 -- Quando o Danilo falou por último com este contato: mensagem dele no celular (reação não conta) OU o que ele escreveu pela
 -- Central (o motor descarta o "append": a mensagem da Central NÃO volta como "de mim", só existe como linha da fila de origem
 -- 'danilo' enviada/enviando). O `em` da mensagem vem do relógio do TABLET: vale o MENOR entre ele e o recebimento no banco
--- (como o v74), para um tablet adiantado não fazer mensagem antiga parecer nova.
-create or replace function public.whatsapp_pessoal_danilo_ultima(p_tel text) returns timestamptz
+-- (como o v74), para um tablet adiantado não fazer mensagem antiga parecer nova. p_envio = a conferência na hora de ENVIAR: vale só o
+-- horário do BANCO (um tablet atrasado não fura o cancelamento) e a mensagem da Central ainda 'pendente' também conta.
+drop function if exists public.whatsapp_pessoal_danilo_ultima(text);
+create or replace function public.whatsapp_pessoal_danilo_ultima(p_tel text, p_envio boolean default false) returns timestamptz
 language sql stable security definer set search_path = public as $$
   select greatest(
-    (select max(least(m.em, m.criado_em)) from public.whatsapp_pessoal_mensagens m
+    (select max(case when p_envio then m.criado_em else least(m.em, m.criado_em) end) from public.whatsapp_pessoal_mensagens m
       where m.chave_tel = public.whatsapp_chave_tel(p_tel) and m.de_mim and m.tipo <> 'reacao'),
     (select max(f.criado_em) from public.whatsapp_pessoal_fila f
-      where public.whatsapp_chave_tel(f.telefone) = public.whatsapp_chave_tel(p_tel) and f.origem = 'danilo' and f.situacao in ('enviada', 'enviando')));
+      where public.whatsapp_chave_tel(f.telefone) = public.whatsapp_chave_tel(p_tel) and f.origem = 'danilo'
+        and f.situacao in (case when p_envio then 'pendente' else 'enviada' end, 'enviada', 'enviando')));
 $$;
 
 create or replace function public.whatsapp_pessoal_decidir_regra(p_tel text, p_em timestamptz, p_regra jsonb, p_nome text, p_cfg jsonb default null) returns jsonb
@@ -731,7 +734,7 @@ begin
       when public.whatsapp_pessoal_contato_resposta(v.telefone) = 'nunca' then 'você marcou "Nunca responde" para este contato'
       when now() > v.liberar_em + interval '10 minutes' then 'expirou: o robô ficou parado'
       when public.whatsapp_pessoal_no_silencio(c) then 'caiu no silêncio da madrugada'
-      when public.whatsapp_pessoal_danilo_ultima(v.telefone) > v.criado_em then 'o Danilo respondeu antes' end;
+      when public.whatsapp_pessoal_danilo_ultima(v.telefone, true) > v.criado_em then 'o Danilo respondeu antes' end;
     if v_m is not null then
       perform public.whatsapp_pessoal_fila_cancelar(v.id, v_m);
       v_ult := 'cancelada: ' || v_m; continue;
@@ -1090,7 +1093,7 @@ revoke all on function public.whatsapp_pessoal_cfg(), public.whatsapp_pessoal_ex
   public.whatsapp_pessoal_decidir_regra(text, timestamptz, jsonb, text, jsonb),
   public.whatsapp_pessoal_pin_conferir(text),
   public.whatsapp_pessoal_coleta_fechar(text, text, text, text, text, timestamptz, text),
-  public.whatsapp_pessoal_contatos_base()
+  public.whatsapp_pessoal_contatos_base(), public.whatsapp_pessoal_danilo_ultima(text, boolean)
   from public, anon, authenticated;
 revoke all on function public.whatsapp_pessoal_audio_registrar(text, text, text, int, bigint), public.whatsapp_pessoal_audio_vencido(int),
   public.whatsapp_pessoal_audio_apagado(text[]), public.whatsapp_pessoal_limpar(), public.whatsapp_pessoal_vigiar()
@@ -1107,14 +1110,14 @@ revoke all on function public.whatsapp_pessoal_pin_estado(), public.whatsapp_pes
   public.whatsapp_pessoal_contato_parar(text, text, boolean), public.whatsapp_pessoal_contato_tirar(text),
   public.whatsapp_pessoal_contato_ficha(text), public.whatsapp_pessoal_conversas(int), public.whatsapp_pessoal_mensagens_de(text, int),
   public.whatsapp_pessoal_fila_de(text, int), public.whatsapp_pessoal_lidas(int), public.whatsapp_pessoal_central_resumo(),
-  public.whatsapp_pessoal_tem_central() from public, anon;
+  public.whatsapp_pessoal_tem_central(), public.whatsapp_pessoal_tem_enviar() from public, anon;
 grant execute on function public.whatsapp_pessoal_pin_estado(), public.whatsapp_pessoal_pin_criar(text), public.whatsapp_pessoal_pin_alterar(text, text),
   public.whatsapp_pessoal_nova_chave_pin(text), public.whatsapp_pessoal_nova_chave(), public.whatsapp_pessoal_contatos_lista(text, text, int, int),
   public.whatsapp_pessoal_contatos_resumo(), public.whatsapp_pessoal_contato_salvar(text, text, text, text),
   public.whatsapp_pessoal_contato_parar(text, text, boolean), public.whatsapp_pessoal_contato_tirar(text),
   public.whatsapp_pessoal_contato_ficha(text), public.whatsapp_pessoal_conversas(int), public.whatsapp_pessoal_mensagens_de(text, int),
   public.whatsapp_pessoal_fila_de(text, int), public.whatsapp_pessoal_lidas(int), public.whatsapp_pessoal_central_resumo(),
-  public.whatsapp_pessoal_tem_central() to authenticated;
+  public.whatsapp_pessoal_tem_central(), public.whatsapp_pessoal_tem_enviar() to authenticated;
 revoke all on function public.whatsapp_pessoal_fila_cancelar(bigint, text) from public, anon, authenticated;
 revoke all on function public.whatsapp_pessoal_motor_guardar(text, text, jsonb), public.whatsapp_pessoal_motor_proxima(text, text),
   public.whatsapp_pessoal_motor_pulso(text, text, jsonb, text, text, text, text) from public;

@@ -312,6 +312,19 @@ begin
   update public.whatsapp_pessoal_mensagens set criado_em = now() - interval '5 minutes' where msg_id = 'V1';
   insert into public.whatsapp_pessoal_fila (telefone, texto, origem, liberar_em, criado_em, msg_recebida) values ('5527933334444', 'resposta', 'auto', now() - interval '1 second', now() - interval '1 minute', 'V0');
   if not (public.whatsapp_pessoal_motor_proxima(ch, 'motor-p1') ->> 'tem')::boolean then raise exception 'FALHOU 2v: relógio adiantado do tablet calou a resposta'; end if;
+  -- v2) relógio do tablet ATRASADO: a mensagem do Danilo diz ter horas de idade (em), mas o banco a recebeu agora: cancela a resposta
+  delete from public.whatsapp_pessoal_fila; delete from public.whatsapp_pessoal_mensagens where msg_id like 'V%';
+  perform public.whatsapp_pessoal_motor_guardar(ch, 'motor-p1', jsonb_build_array(jsonb_build_object('msg_id','V2','telefone','5527933334444','texto','já respondi','tipo','texto','de_mim',true,'em',now() - interval '2 hours')));
+  insert into public.whatsapp_pessoal_fila (telefone, texto, origem, liberar_em, criado_em, msg_recebida) values ('5527933334444', 'resposta', 'auto', now() - interval '1 second', now() - interval '3 minutes', 'V3');
+  r := public.whatsapp_pessoal_motor_proxima(ch, 'motor-p1');
+  if (r ->> 'tem')::boolean or (select erro from public.whatsapp_pessoal_fila) <> 'o Danilo respondeu antes' then raise exception 'FALHOU 2v2: tablet atrasado furou o cancelamento: %', r; end if;
+  -- x) mensagem do Danilo pela Central ainda PENDENTE (criada depois da resposta do robô) também cancela a resposta
+  delete from public.whatsapp_pessoal_fila; delete from public.whatsapp_pessoal_mensagens where msg_id like 'V%';
+  insert into public.whatsapp_pessoal_fila (telefone, texto, origem, liberar_em, criado_em, msg_recebida) values ('5527933334444', 'resposta', 'auto', now() - interval '1 second', now() - interval '3 minutes', 'X9');
+  insert into public.whatsapp_pessoal_fila (telefone, texto, origem, situacao, liberar_em, criado_em) values ('5527933334444', 'pela Central', 'danilo', 'pendente', now() + interval '1 hour', now() - interval '1 minute');
+  r := public.whatsapp_pessoal_motor_proxima(ch, 'motor-p1');
+  if (r ->> 'tem')::boolean or (select erro from public.whatsapp_pessoal_fila where msg_recebida = 'X9') <> 'o Danilo respondeu antes' then raise exception 'FALHOU 2x: pendente da Central não cancelou a resposta do robô: %', r; end if;
+  delete from public.whatsapp_pessoal_fila;
   -- w) as canceladas são puladas na MESMA chamada: a terceira linha sai
   delete from public.whatsapp_pessoal_fila; delete from public.whatsapp_pessoal_mensagens where msg_id like 'V%';
   perform public.whatsapp_pessoal_contato_parar('27955556666', 'PEDRO', true);
@@ -517,5 +530,23 @@ begin
   begin perform 1 from public.whatsapp_pessoal_coletas; ok := false; exception when insufficient_privilege then ok := true; end;
   if not ok then raise exception 'FALHOU P5: leu as coletas'; end if;
   perform set_config('role', 'postgres', true);
+    -- TODAS as funções whatsapp_pessoal_* (novas, recriadas e as de antes): só as *_motor_* abertas a anon; as da tela só para authenticated com e_admin() por dentro;
+  -- o resto (internas, security definer que leem config e cadastro) fechado para anon e authenticated
+  declare fx record; tela text[] := array['central_resumo','contato_ficha','contato_parar','contato_salvar','contato_tirar','contatos_limpar_agenda','contatos_lista','contatos_resumo',
+    'conversas','enviar','fila_de','lidas','mensagens_de','nova_chave','nova_chave_pin','pedir','pin_alterar','pin_criar','pin_estado','resumo','revogar',
+    'tem_central','tem_contatos','tem_enviar','tem_ligacao','tem_pausa']; nm text;
+  begin
+    for fx in select p.oid, p.proname, p.prosecdef, p.prosrc from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname like 'whatsapp\_pessoal\_%' loop
+      nm := substr(fx.proname, length('whatsapp_pessoal_') + 1);
+      if nm like 'motor\_%' then
+        if not has_function_privilege('anon', fx.oid, 'execute') then raise exception 'FALHOU 6x: % deveria estar aberta ao motor (anon)', fx.proname; end if;
+      elsif nm = any (tela) then
+        if has_function_privilege('anon', fx.oid, 'execute') or not has_function_privilege('authenticated', fx.oid, 'execute') then raise exception 'FALHOU 6y: % da tela: anon fechado e authenticated aberto', fx.proname; end if;
+        if fx.prosecdef and nm not like 'tem\_%' and fx.prosrc not like '%e_admin()%' then raise exception 'FALHOU 6y2: % não confere e_admin() por dentro', fx.proname; end if;
+      else
+        if has_function_privilege('anon', fx.oid, 'execute') or has_function_privilege('authenticated', fx.oid, 'execute') then raise exception 'FALHOU 6z: % interna está aberta (anon/authenticated)', fx.proname; end if;
+      end if;
+    end loop;
+  end;
   raise notice 'v78 OK — permissões';
 end $$;

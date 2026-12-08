@@ -232,6 +232,19 @@ end $$;
 
 -- Decide a resposta de uma regra "responder" ou "coletar". Vale o que manda sobre as regras (PARAR, Nunca, silêncio,
 -- robô desligado, idade máxima, "o Danilo já respondeu", teto do dia). A espera da REGRA substitui a geral.
+-- Quando o Danilo falou por último com este contato: mensagem dele no celular (reação não conta) OU o que ele escreveu pela
+-- Central (o motor descarta o "append": a mensagem da Central NÃO volta como "de mim", só existe como linha da fila de origem
+-- 'danilo' enviada/enviando). O `em` da mensagem vem do relógio do TABLET: vale o MENOR entre ele e o recebimento no banco
+-- (como o v74), para um tablet adiantado não fazer mensagem antiga parecer nova.
+create or replace function public.whatsapp_pessoal_danilo_ultima(p_tel text) returns timestamptz
+language sql stable security definer set search_path = public as $$
+  select greatest(
+    (select max(least(m.em, m.criado_em)) from public.whatsapp_pessoal_mensagens m
+      where m.chave_tel = public.whatsapp_chave_tel(p_tel) and m.de_mim and m.tipo <> 'reacao'),
+    (select max(f.criado_em) from public.whatsapp_pessoal_fila f
+      where public.whatsapp_chave_tel(f.telefone) = public.whatsapp_chave_tel(p_tel) and f.origem = 'danilo' and f.situacao in ('enviada', 'enviando')));
+$$;
+
 create or replace function public.whatsapp_pessoal_decidir_regra(p_tel text, p_em timestamptz, p_regra jsonb, p_nome text, p_cfg jsonb default null) returns jsonb
 language plpgsql stable security definer set search_path = public as $$
 declare c jsonb := coalesce(p_cfg, public.whatsapp_pessoal_cfg()); v_espera int; v_ultima timestamptz; v_dele timestamptz; v_hoje int;
@@ -253,8 +266,7 @@ begin
   if v_ultima is not null and v_ultima > now() - make_interval(hours => v_espera) then
     return jsonb_build_object('responder', false, 'motivo', 'já respondeu a esse contato há pouco');
   end if;
-  select max(m.em) into v_dele from public.whatsapp_pessoal_mensagens m
-   where m.chave_tel = public.whatsapp_chave_tel(p_tel) and m.de_mim and m.tipo <> 'reacao';
+  v_dele := public.whatsapp_pessoal_danilo_ultima(p_tel);
   if v_dele is not null and v_dele > now() - make_interval(hours => v_espera) then
     return jsonb_build_object('responder', false, 'motivo', 'o Danilo já respondeu esse contato');
   end if;
@@ -383,12 +395,12 @@ begin
   update public.whatsapp_pessoal_coletas c set estado = 'expirada'
     from public.whatsapp_pessoal_fila f
    where f.id = c.fila_id and c.chave_tel = p_k and c.estado = 'aberta' and f.situacao = 'enviada' and f.enviada_em is not null
-     and exists (select 1 from public.whatsapp_pessoal_mensagens d where d.chave_tel = p_k and d.de_mim and d.tipo <> 'reacao' and d.em > f.enviada_em);
+     and public.whatsapp_pessoal_danilo_ultima(c.telefone) > f.enviada_em;
   -- só fecha com mensagem que chegou DEPOIS de a PERGUNTA sair (situação 'enviada')
   select c.* into v_col from public.whatsapp_pessoal_coletas c
     join public.whatsapp_pessoal_fila f on f.id = c.fila_id
    where c.chave_tel = p_k and c.estado = 'aberta' and c.expira_em > now() and c.msg_origem <> p_msg_id
-     and f.situacao = 'enviada' and f.enviada_em is not null and f.enviada_em < p_em
+     and f.situacao = 'enviada' and f.enviada_em is not null and f.enviada_em < least(p_em, now())   -- relógio do tablet: vale o menor com o recebimento no banco
    order by c.id desc limit 1 for update of c;
   if not found then return null; end if;
   -- reserva a coleta ANTES de gravar a Agenda: mensagem repetida ou duas gravações ao mesmo tempo não duplicam
@@ -680,7 +692,7 @@ end $$;
 
 create or replace function public.whatsapp_pessoal_motor_proxima(p_chave text, p_id text) returns jsonb
 language plpgsql security definer set search_path = public as $$
-declare v record; v_lig_em timestamptz; c jsonb; v_m text;
+declare v record; v_lig_em timestamptz; c jsonb; v_m text; v_ult text;
 begin
   perform public.whatsapp_pessoal_conferir(p_chave);
   if not exists (select 1 from public.whatsapp_pessoal_conexao where id = 1 and dono_id = p_id and dono_ate > now()) then
@@ -695,18 +707,20 @@ begin
   if exists (select 1 from public.whatsapp_pessoal_fila where situacao = 'enviando') then
     return jsonb_build_object('tem', false, 'motivo', 'uma resposta já está saindo');
   end if;
+  -- pula as canceladas na MESMA chamada: o laço só termina numa linha que pode sair ou quando a fila de hoje acaba
+  loop
   select * into v from public.whatsapp_pessoal_fila
    where situacao = 'pendente' and liberar_em <= now() order by id limit 1 for update skip locked;
-  if not found then return jsonb_build_object('tem', false); end if;
+  if not found then return case when v_ult is null then jsonb_build_object('tem', false) else jsonb_build_object('tem', false, 'motivo', v_ult) end; end if;
   -- o contato pediu PARAR entre a hora da fila e agora
   if exists (select 1 from public.whatsapp_optout o where o.telefone = public.whatsapp_chave_tel(v.telefone)) then
     perform public.whatsapp_pessoal_fila_cancelar(v.id, 'o contato pediu PARAR');
-    return jsonb_build_object('tem', false, 'motivo', 'cancelada: o contato pediu PARAR');
+    v_ult := 'cancelada: o contato pediu PARAR'; continue;
   end if;
   -- v78: o PARAR marcado só para a linha pessoal (Central › Contatos) também barra o envio
   if exists (select 1 from public.whatsapp_pessoal_contatos ct where ct.chave = public.whatsapp_chave_tel(v.telefone) and ct.parar) then
     perform public.whatsapp_pessoal_fila_cancelar(v.id, 'o contato está marcado como PARAR');
-    return jsonb_build_object('tem', false, 'motivo', 'cancelada: o contato está marcado como PARAR');
+    v_ult := 'cancelada: o contato está marcado como PARAR'; continue;
   end if;
   -- resposta do ROBÔ (texto, ligação ou pergunta): confere de novo na hora de enviar, porque o atraso pode ser de até 60 min
   if v.origem in ('auto', 'ligacao') then
@@ -717,12 +731,10 @@ begin
       when public.whatsapp_pessoal_contato_resposta(v.telefone) = 'nunca' then 'você marcou "Nunca responde" para este contato'
       when now() > v.liberar_em + interval '10 minutes' then 'expirou: o robô ficou parado'
       when public.whatsapp_pessoal_no_silencio(c) then 'caiu no silêncio da madrugada'
-      when exists (select 1 from public.whatsapp_pessoal_mensagens m
-                    where m.chave_tel = public.whatsapp_chave_tel(v.telefone) and m.de_mim and m.tipo <> 'reacao' and m.em > v.criado_em)
-        then 'o Danilo respondeu antes' end;
+      when public.whatsapp_pessoal_danilo_ultima(v.telefone) > v.criado_em then 'o Danilo respondeu antes' end;
     if v_m is not null then
       perform public.whatsapp_pessoal_fila_cancelar(v.id, v_m);
-      return jsonb_build_object('tem', false, 'motivo', 'cancelada: ' || v_m);
+      v_ult := 'cancelada: ' || v_m; continue;
     end if;
   end if;
   -- resposta de ligação: se o Danilo falou com a pessoa DEPOIS da chamada (mensagem ou reação dele), o robô não se mete
@@ -732,11 +744,15 @@ begin
     -- tablet adiantado, a mensagem que o Danilo mandou depois da chamada ainda conta (errar para o lado de calar).
     if exists (select 1 from public.whatsapp_pessoal_mensagens m
                 where m.chave_tel = public.whatsapp_chave_tel(v.telefone) and m.de_mim
-                  and m.em >= least(coalesce(v_lig_em, v.criado_em), v.criado_em)) then
+                  and least(m.em, m.criado_em) >= least(coalesce(v_lig_em, v.criado_em), v.criado_em))
+       or exists (select 1 from public.whatsapp_pessoal_fila d where public.whatsapp_chave_tel(d.telefone) = public.whatsapp_chave_tel(v.telefone)
+                   and d.origem = 'danilo' and d.situacao in ('enviada', 'enviando') and d.criado_em >= least(coalesce(v_lig_em, v.criado_em), v.criado_em)) then
       perform public.whatsapp_pessoal_fila_cancelar(v.id, 'o Danilo falou com a pessoa');   -- devolve UMA vaga no teto do dia
-      return jsonb_build_object('tem', false, 'motivo', 'cancelada: o Danilo falou com a pessoa');
+      v_ult := 'cancelada: o Danilo falou com a pessoa'; continue;
     end if;
   end if;
+  exit;
+  end loop;
   update public.whatsapp_pessoal_fila set situacao = 'enviando', tentativas = tentativas + 1 where id = v.id;
   return jsonb_build_object('tem', true, 'id', v.id, 'telefone', v.telefone, 'texto', v.texto);
 end $$;

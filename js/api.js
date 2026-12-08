@@ -629,6 +629,11 @@ function criarApiSupabase() {
         ok(await sb.rpc("whatsapp_pessoal_contato_salvar", { p_telefone: telefone, p_nome: nome || "", p_grupo_id: grupoId || null, p_resposta: resposta || "padrao" })),
       limparAgenda: async () => ok(await sb.rpc("whatsapp_pessoal_contatos_limpar_agenda")),
       pedir: async pedido => ok(await sb.rpc("whatsapp_pessoal_pedir", { p_pedido: pedido })),
+      // v77 (Central do número): responder pelo número pessoal, pela fila que o robô do tablet já esvazia
+      temEnviar: async () => { const r = await sb.rpc("whatsapp_pessoal_tem_enviar");
+        return !(r.error && /whatsapp_pessoal_tem_enviar|schema cache|404/i.test(r.error.message)); },
+      enviar: async (telefone, texto) => ok(await sb.rpc("whatsapp_pessoal_enviar", { p_telefone: telefone, p_texto: texto })),
+      filaDe: async tel => ok(await sb.rpc("whatsapp_pessoal_fila_de", { p_tel: tel })),
     },
     // Documentos do RH (supabase/v30.sql): PDFs da contabilidade na pasta privada "rh" (só administrador)
     rh: {

@@ -305,7 +305,7 @@ Tudo o que aparece na tela, nos textos e nos comentários do código fica em **p
   motores** (`iniciar.sh` pega a `motor-v*` mais nova): o `VERSAO = "1.0"` do `pessoal.js` é só o número que aparece na
   tela, e o código dele só chega ao tablet quando sai uma etiqueta `motor-vX.Y` nova — a primeira com este PR é a
   **`motor-v3.11`**. Antes dela, `instalar_pessoal.sh` guarda a chave e avisa que o código ainda não chegou.
-  **Tela:** Sistema › WhatsApp › **Meu número** (`#/meu-numero`, `js/telas/whatsapppessoal.js`, só administrador; 4ª aba de
+  **Tela (até o v77; hoje é a Central, ver v78):** Sistema › WhatsApp › **Meu número** (`#/meu-numero`, `js/telas/whatsapppessoal.js`, só administrador; 4ª aba de
   `AbasMensagens`). O quadro das mensagens começa FECHADO e, fechado, nada é buscado do servidor — conversa do número pessoal
   dele não fica à vista de quem passa na recepção.
   **Risco que ficou escrito na tela:** a conexão não é oficial e aqui o número exposto é o DELE. Por isso: só responde quem
@@ -341,8 +341,26 @@ Tudo o que aparece na tela, nos textos e nos comentários do código fica em **p
   mensagem volta como "de mim", o robô para de responder aquele contato sozinho. Só aparecem conversas de contatos em grupo que o robô lê:
   quem está em "Sem grupo" não é guardado. Privacidade como em Meu número: fechada por padrão, nada buscado do servidor enquanto fechada.
   Não mexe no motor (sem etiqueta `motor-v*`). `whatsapp_pessoal_tem_enviar()` é a marca do v77 para a tela. Fora do backup (como o resto
-  da linha). Testes: `bash teste/teste_v77.sh` e `python3 teste/teste_central.py`. **Ainda não feito na Central:** as outras abas do
-  protótipo (regras programáveis, simulador "o que o robô faria?", PIN para gerar nova chave).
+  da linha). Testes: `bash teste/teste_v77.sh` e `python3 teste/teste_central.py`. **Atualizado no v78 (abaixo).**
+  **Central do número COMPLETA (v78, 08/12/2026, motor 1.4, PR claude/central-meu-numero-v2):** a tela "Meu número" (`whatsapppessoal.js`) foi
+  APAGADA; `#/meu-numero` redireciona para `#/central` (ícone próprio em Configurações, permissão `ajustes`). Dez abas, nesta ordem: Conversas,
+  Resumo, Regras, Robô, Horários, Ligações, Grupos, Contatos, Lidas, Conexão (`js/telas/central.js` = casca + Conversas; `central_abas.js` = as
+  outras; `central_ui.js` = chave, ficha, campos que gravam ao sair). Nada é simulado (sem painel "o que o robô faria?"), sem TTS e sem
+  transcrição: o áudio recebido só TOCA. **Conversas:** "celular" com bolhas + ficha do contato ao lado (embaixo no celular): número, grupo
+  ("Trocar grupo"), última mensagem, "Hoje o robô" (`efeitoContato` em `js/zappessoal.js`), e "Como o robô responde este contato" (Padrão/Sempre/
+  Nunca + Marcar/Tirar PARAR) — gravam as MESMAS marcas da aba Contatos (contato sem registro ganha um). A mensagem que o ROBÔ mandou não é
+  guardada pelo motor: a conversa junta `whatsapp_pessoal_fila_de` (janela de `guardar_dias`) com as guardadas (`juntarConversa`).
+  **Motor de regras novo** (`cfg.zapPessoal.regras`, ordem = prioridade; eventos, quando, ações avisar/ignorar/responder/coletar): cópia em JS
+  (`js/zappessoal.js`) e em SQL (v78) — **mudou uma, mude a outra**; `node teste/teste_regras_js_sql.mjs` compara as duas (322 casos). A coleta
+  (placa, problema, intenção) vira agendamento na Agenda, uma vez só (`whatsapp_pessoal_coletas`, índice único por mensagem de origem).
+  **PIN no servidor** (`whatsapp_pessoal_pin`, bcrypt; 3 erros bloqueiam 5 min): quem gera chave nova do robô precisa dele
+  (`whatsapp_pessoal_nova_chave_pin`). **Áudio:** o motor 1.4 baixa e manda à função `zap` (cabeçalho `x-dtcar-pessoal` com a chave `dtp_`,
+  ação `audio`) → pasta privada `whatsapp-pessoal-audio`; a tela pede o link assinado (`audio_pessoal`, 10 min). Prazo "Guardar N dias" e teto
+  do plano (passou de ~900 MB apaga os mais antigos até ~800 MB; áudio apagado mostra "Áudio apagado (prazo de guarda)"). PARAR vale só para a
+  linha pessoal. `whatsapp_pessoal_tem_central()` é a marca do v78: **sem o v78 a tela abre com aviso e os recursos novos ficam desligados**.
+  Tabelas novas (`_pin`, `_coletas`) fora do backup, do banco do PC e da restauração (log operacional) e em `BLOQUEADAS` do conector. Depende do
+  Danilo: rodar `supabase/v78.sql`, etiqueta **`motor-v3.15`**, reiniciar o tablet, publicar `zap` e `agente` (BLOQUEADAS mudou). Testes:
+  `bash teste/teste_v78.sh`, `node teste/teste_pessoal.mjs`, `python3 teste/teste_central.py`, `python3 teste/teste_zap_pessoal.py`.
   **Ainda não feito (etapa 2):** a IA conversando no lugar do texto gravado (pegar placa, reclamação e agendamento e gravar
   na Agenda, como o v69 faz com o grupo), transcrição do áudio recebido nesta linha (hoje o áudio entra como "[audio]", como
   na linha da oficina antes do v32; a chave `transcrever` já existe no `cfg.zapPessoal` e no sinal do motor, mas ainda não

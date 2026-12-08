@@ -358,6 +358,12 @@ Tudo o que aparece na tela, nos textos e nos comentários do código fica em **p
   ação `audio`) → pasta privada `whatsapp-pessoal-audio`; a tela pede o link assinado (`audio_pessoal`, 10 min). Prazo "Guardar N dias" e teto
   do plano (passou de ~900 MB apaga os mais antigos até ~800 MB; áudio apagado mostra "Áudio apagado (prazo de guarda)"). PARAR vale só para a
   linha pessoal. `whatsapp_pessoal_tem_central()` é a marca do v78: **sem o v78 a tela abre com aviso e os recursos novos ficam desligados**.
+  **Conferido de novo no envio (revisão do PR #285):** `whatsapp_pessoal_motor_proxima` cancela, com o motivo escrito em `erro`, a resposta do robô
+  (origem `auto`/`ligacao`, inclusive a pergunta) se: o Danilo mandou mensagem (reação não conta) depois do `criado_em`; robô ou resposta automática
+  desligados; contato em "Nunca" ou PARAR; passou de 10 min do `liberar_em`; caiu no silêncio. `whatsapp_pessoal_fila_cancelar` devolve UMA vaga do teto
+  por resposta contada (texto + pergunta contam uma). A coleta guarda a linha da fila da PERGUNTA (`coletas.fila_id`) e só fecha com mensagem do contato
+  DEPOIS do `enviada_em` dela, sem mensagem do Danilo depois, e com robô ligado/contato fora de PARAR e "Nunca"; pergunta cancelada = coleta `expirada`.
+  PIN: bloqueio progressivo (3 erros = 5 min, depois 10, 20… até 24 h; só acerto zera). A fila é guardada por no mínimo 3 dias (maior espera = 72 h).
   Tabelas novas (`_pin`, `_coletas`) fora do backup, do banco do PC e da restauração (log operacional) e em `BLOQUEADAS` do conector. Depende do
   Danilo: rodar `supabase/v78.sql`, etiqueta **`motor-v3.15`**, reiniciar o tablet, publicar `zap` e `agente` (BLOQUEADAS mudou). Testes:
   `bash teste/teste_v78.sh`, `node teste/teste_pessoal.mjs`, `python3 teste/teste_central.py`, `python3 teste/teste_zap_pessoal.py`.

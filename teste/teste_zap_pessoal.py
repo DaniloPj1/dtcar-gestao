@@ -87,7 +87,13 @@ try:
           pg.fill("[role=dialog] input", "1234"); pg.click("[role=dialog] button:has-text('Confirmar')"); pg.wait_for_timeout(700)
           chk(T("PIN criado"), pg.locator("[role=dialog]").count() == 0)
           pg.click("button:has-text('Gerar nova chave')"); pg.wait_for_timeout(500)
-          for _ in range(3):
+          # Enter + clique no mesmo instante mandam UMA tentativa só (regressão da revisão)
+          pg.fill("[role=dialog] input", "0000")
+          pg.evaluate("""() => { const i = document.querySelector('[role=dialog] input'); i.dispatchEvent(new KeyboardEvent('keydown', {key: 'Enter', bubbles: true}));
+            [...document.querySelectorAll('[role=dialog] button')].find(b => b.textContent.trim() === 'Confirmar').click(); }""")
+          pg.wait_for_timeout(700)
+          chk(T("Enter + Confirmar mandam uma tentativa só"), pg.evaluate("window.__ZP_PIN.erros") == 1, pg.evaluate("window.__ZP_PIN.erros"))
+          for _ in range(2):
             pg.fill("[role=dialog] input", "0000"); pg.click("[role=dialog] button:has-text('Confirmar')"); pg.wait_for_timeout(500)
           chk(T("PIN errado mostra erro"), pg.inner_text(".ce-pin-erro").strip() != "")
           pg.click("[role=dialog] button:has-text('Cancelar')"); pg.wait_for_timeout(300)

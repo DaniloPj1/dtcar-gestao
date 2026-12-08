@@ -304,6 +304,7 @@ export function AbaLidas({ ctx }) {
 // ---------------------------------------------------------------------------------------------------------------
 export function AbaConexao({ ctx }) {
   const { st, avisar, confirmar, fazendo, acao, temCentral, setErro, lerSt } = ctx;
+  const trava = useRef(false);
   const [chave, setChave] = useState(""), [pin, setPin] = useState(null), [modal, setModal] = useState(""), [p1, setP1] = useState(""), [p2, setP2] = useState(""), [pErr, setPErr] = useState(""), [confDesc, setConfDesc] = useState(false), [ocupado, setOcupado] = useState(false);
   const roboVivo = !!(st && st.motor_visto && seg(st.motor_visto) < 180);
   const sit = (st && st.situacao) || "desligado", conectado = sit === "conectado", pareando = sit === "pareando";
@@ -315,6 +316,7 @@ export function AbaConexao({ ctx }) {
   const gerarSemPin = async () => { const k = await acao(() => api.zapPessoal.novaChave(), "", "chave"); if (k) setChave(k); };
   const pedirChave = () => { if (!temCentral) return gerarSemPin(); abrirModal(pin && pin.tem ? "pedir" : "criar"); };
   const confirmarPin = async () => {
+    if (trava.current) return; trava.current = true;   // Enter + clique não mandam duas tentativas
     const bom = v => /^\d{4,6}$/.test(v); setOcupado(true); setPErr("");
     try {
       if (modal === "criar") { if (!bom(p1)) { setPErr("Use de 4 a 6 números."); return; }
@@ -326,7 +328,7 @@ export function AbaConexao({ ctx }) {
       const r = await api.zapPessoal.novaChavePin(p1);
       if (!r.ok) { setPErr(r.erro || "PIN errado."); if (r.bloqueado) setPin(await api.zapPessoal.pinEstado()); return; }
       fechar(); setChave(r.chave); await lerSt(); avisar("Chave nova gerada. Cole no tablet.");
-    } catch (e) { setPErr(e.message); } finally { setOcupado(false); }
+    } catch (e) { setPErr(e.message); } finally { trava.current = false; setOcupado(false); }
   };
   const mTit = { criar: "Criar o PIN", pedir: "Digite o PIN", alterar: "Alterar o PIN" }[modal] || "";
   return html`<div class="card"><h2>Conexão do número</h2>
@@ -353,7 +355,7 @@ export function AbaConexao({ ctx }) {
         ${temCentral ? html`<button type="button" class="btn" onClick=${() => abrirModal(pin && pin.tem ? "alterar" : "criar")}>Alterar PIN</button>` : null}
         ${st && st.motor_chave_em ? html`<button type="button" class="btn btn-perigo" disabled=${!!fazendo} onClick=${async () => { if (await confirmar({ titulo: "Revogar a chave do robô?", botao: "Revogar",
           texto: "O robô do tablet para na hora. Para voltar, gere outra chave e rode a instalação de novo." })) { await acao(() => api.zapPessoal.revogar(), "Chave revogada.", "revogar"); setChave(""); } }}>Revogar a chave</button>` : null}</div>
-      <p class="sub">${!temCentral ? "Sem o v78 a chave sai sem PIN (como antes)." : pin && pin.bloqueado ? "Bloqueado por 5 minutos (errou 3 vezes)." : pin && pin.tem ? "PIN criado. Errar 3 vezes bloqueia a geração de chave por 5 minutos." : "Ainda sem PIN: o primeiro toque em “Gerar nova chave” pede para criar um."}</p>
+      <p class="sub">${!temCentral ? "Sem o v78 a chave sai sem PIN (como antes)." : pin && pin.bloqueado ? "Bloqueado: tente de novo em " + (pin.minutos || 5) + " min (errou 3 vezes)." : pin && pin.tem ? "PIN criado. Errar 3 vezes bloqueia a geração de chave por 5 minutos." : "Ainda sem PIN: o primeiro toque em “Gerar nova chave” pede para criar um."}</p>
       <details class="motor-instalar"><summary>Como instalar no tablet (uns 5 minutos)</summary>
         <ol><li>Gere a chave e toque em <b>Copiar chave</b>.</li><li>No tablet, abra o <b>Termux</b>, cole o comando abaixo e toque Enter.</li>
           <li>Quando pedir, cole a chave. O robô liga sozinho quando o tablet reinicia.</li><li>Volte aqui e toque em <b>Vincular o meu número</b>.</li></ol>

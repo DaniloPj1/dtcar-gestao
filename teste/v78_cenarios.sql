@@ -108,7 +108,15 @@ begin
   if f.texto <> 'Para adiantar o seu atendimento, me diga: a placa do carro, o que está acontecendo e se é orçamento ou agendamento.' then raise exception 'FALHOU 2c4: pergunta: %', f.texto; end if;
   if (select count(*) from public.whatsapp_pessoal_coletas where estado = 'aberta') <> 1 then raise exception 'FALHOU 2c5: coleta não abriu'; end if;
   if (select respostas_dia from public.whatsapp_pessoal_conexao where id = 1) <> 1 then raise exception 'FALHOU 2c6: a coleta contou 2 respostas no teto'; end if;
-  -- d) a PRÓXIMA mensagem vira pedido pendente na Agenda, uma vez só
+  -- d0) REGRESSÃO (revisão do PR #285): "boa noite" que chega ANTES de a pergunta sair não pode virar pedido
+  r := public.whatsapp_pessoal_motor_guardar(ch, 'motor-p1', jsonb_build_array(jsonb_build_object('msg_id','C0','telefone','5527955556666','nome','PEDRO PECAS','texto','boa noite','tipo','texto','em',now() + interval '5 seconds')));
+  if exists (select 1 from public.agendamentos where criado_em is not null and criado_por_nome = 'Sistema (WhatsApp do meu número)') then raise exception 'FALHOU 2d0: "boa noite" antes da pergunta virou pedido'; end if;
+  if (select estado from public.whatsapp_pessoal_coletas) <> 'aberta' then raise exception 'FALHOU 2d0b: a coleta não devia ter fechado'; end if;
+  -- a pergunta sai (situação enviada); mensagem com hora ANTERIOR ao envio dela também não fecha
+  update public.whatsapp_pessoal_fila set situacao = 'enviada', enviada_em = now();
+  perform public.whatsapp_pessoal_motor_guardar(ch, 'motor-p1', jsonb_build_array(jsonb_build_object('msg_id','C0b','telefone','5527955556666','texto','ok','tipo','texto','em',now() - interval '2 seconds')));
+  if exists (select 1 from public.agendamentos where criado_por_nome = 'Sistema (WhatsApp do meu número)') then raise exception 'FALHOU 2d0c: mensagem anterior ao envio da pergunta fechou a coleta'; end if;
+  -- d) a PRÓXIMA mensagem (depois da pergunta) vira pedido pendente na Agenda, uma vez só
   r := public.whatsapp_pessoal_motor_guardar(ch, 'motor-p1', jsonb_build_array(jsonb_build_object('msg_id','C2','telefone','5527955556666','nome','PEDRO PECAS',
         'texto','abc-1d23 fazendo barulho na roda, quero um orçamento','tipo','texto','em',now() + interval '1 minute')));
   select * into ag from public.agendamentos where criado_por_nome = 'Sistema (WhatsApp do meu número)';
@@ -123,13 +131,15 @@ begin
   if exists (select 1 from public.ordens where false) then null; end if;
   -- e) coleta vencida (12 h): a resposta tardia não vira pedido
   delete from public.agendamentos where criado_por_nome = 'Sistema (WhatsApp do meu número)'; delete from public.whatsapp_pessoal_fila; delete from public.whatsapp_pessoal_coletas;
-  insert into public.whatsapp_pessoal_coletas (chave_tel, telefone, msg_origem, origem_em, aberta_em, expira_em)
-  values (public.whatsapp_chave_tel('27933334444'), '5527933334444', 'X0', now() - interval '13 hours', now() - interval '13 hours', now() - interval '1 hour');
+  insert into public.whatsapp_pessoal_fila (telefone, texto, origem, situacao, criado_em, enviada_em) values ('5527933334444', 'pergunta', 'auto', 'enviada', now() - interval '13 hours', now() - interval '13 hours') returning id into n;
+  insert into public.whatsapp_pessoal_coletas (chave_tel, telefone, msg_origem, origem_em, aberta_em, expira_em, fila_id)
+  values (public.whatsapp_chave_tel('27933334444'), '5527933334444', 'X0', now() - interval '13 hours', now() - interval '13 hours', now() - interval '1 hour', n);
   perform public.whatsapp_pessoal_motor_guardar(ch, 'motor-p1', jsonb_build_array(jsonb_build_object('msg_id','E1','telefone','5527933334444','texto','agora sim: ABC1234','tipo','texto','em',now())));
   if exists (select 1 from public.agendamentos where criado_por_nome = 'Sistema (WhatsApp do meu número)') then raise exception 'FALHOU 2e: coleta vencida virou pedido'; end if;
   -- f) resposta por ÁUDIO também fecha a coleta (sem placa, "ouvir na Central")
   delete from public.whatsapp_pessoal_coletas; delete from public.whatsapp_pessoal_fila;
-  insert into public.whatsapp_pessoal_coletas (chave_tel, telefone, msg_origem, origem_em) values (public.whatsapp_chave_tel('27922223333'), '5527922223333', 'X1', now() - interval '1 minute');
+  insert into public.whatsapp_pessoal_fila (telefone, texto, origem, situacao, criado_em, enviada_em) values ('5527922223333', 'pergunta', 'auto', 'enviada', now() - interval '1 minute', now() - interval '30 seconds') returning id into n;
+  insert into public.whatsapp_pessoal_coletas (chave_tel, telefone, msg_origem, origem_em, fila_id) values (public.whatsapp_chave_tel('27922223333'), '5527922223333', 'X1', now() - interval '1 minute', n);
   perform public.whatsapp_pessoal_motor_guardar(ch, 'motor-p1', jsonb_build_array(jsonb_build_object('msg_id','F1','telefone','5527922223333','texto','[áudio 0:12]','tipo','audio','audio_seg',12,'em',now())));
   select * into ag from public.agendamentos where criado_por_nome = 'Sistema (WhatsApp do meu número)';
   if ag.id is null or ag.servico not like '%áudio do cliente%' then raise exception 'FALHOU 2f: áudio não fechou a coleta: %', to_jsonb(ag); end if;
@@ -178,7 +188,109 @@ begin
   r := public.whatsapp_pessoal_motor_proxima(ch, 'motor-p1');
   if (r ->> 'tem')::boolean or (select situacao from public.whatsapp_pessoal_fila) <> 'cancelada' then raise exception 'FALHOU 2l: enviou para PARAR: %', r; end if;
   perform public.whatsapp_pessoal_contato_parar('27933334444', '', false);
+  -- ===== a resposta do robô é conferida DE NOVO na hora de enviar (revisão do PR #285) =====
+  update public.config set dados = jsonb_set(dados, '{zapPessoal,silencio}', '{"de":"00:00","ate":"00:00"}'::jsonb) where id = 1;   -- sem silêncio: o teste não depende da hora
+  -- m) o Danilo respondeu no meio do atraso: cancela com o motivo e devolve UMA vaga
+  delete from public.whatsapp_pessoal_fila; delete from public.whatsapp_pessoal_mensagens where msg_id like 'M%';
+  update public.whatsapp_pessoal_conexao set respostas_dia = 5, respostas_data = (now() at time zone 'America/Sao_Paulo')::date where id = 1;
+  insert into public.whatsapp_pessoal_fila (telefone, texto, origem, liberar_em, msg_recebida) values ('5527933334444', 'resposta atrasada', 'auto', now() - interval '1 second', 'M0');
+  perform public.whatsapp_pessoal_motor_guardar(ch, 'motor-p1', jsonb_build_array(jsonb_build_object('msg_id','M1','telefone','5527933334444','texto','já te falo','tipo','texto','de_mim',true,'em',now() + interval '1 second')));
+  r := public.whatsapp_pessoal_motor_proxima(ch, 'motor-p1');
+  if (r ->> 'tem')::boolean or (select situacao || '|' || erro from public.whatsapp_pessoal_fila) <> 'cancelada|o Danilo respondeu antes' then raise exception 'FALHOU 2m: enviou depois de o Danilo responder: % %', r, (select erro from public.whatsapp_pessoal_fila); end if;
+  if (select respostas_dia from public.whatsapp_pessoal_conexao where id = 1) <> 4 then raise exception 'FALHOU 2m2: vaga do teto não voltou (uma)'; end if;
+  -- reação do Danilo NÃO conta (só mensagem)
+  delete from public.whatsapp_pessoal_fila; delete from public.whatsapp_pessoal_mensagens where msg_id like 'M%';
+  insert into public.whatsapp_pessoal_fila (telefone, texto, origem, liberar_em, msg_recebida) values ('5527933334444', 'resposta', 'auto', now() - interval '1 second', 'M0');
+  perform public.whatsapp_pessoal_motor_guardar(ch, 'motor-p1', jsonb_build_array(jsonb_build_object('msg_id','M2','telefone','5527933334444','texto','👍','tipo','reacao','de_mim',true,'em',now() + interval '1 second')));
+  r := public.whatsapp_pessoal_motor_proxima(ch, 'motor-p1');
+  if not (r ->> 'tem')::boolean then raise exception 'FALHOU 2m3: reação do Danilo cancelou a resposta: %', r; end if;
+  -- n) o atraso cai no silêncio da madrugada: não envia
+  delete from public.whatsapp_pessoal_fila;
+  update public.config set dados = jsonb_set(dados, '{zapPessoal,silencio}', '{"de":"00:00","ate":"23:59"}'::jsonb) where id = 1;
+  insert into public.whatsapp_pessoal_fila (telefone, texto, origem, liberar_em, msg_recebida) values ('5527933334444', 'resposta', 'auto', now() - interval '1 second', 'N0');
+  r := public.whatsapp_pessoal_motor_proxima(ch, 'motor-p1');
+  if (r ->> 'tem')::boolean or (select erro from public.whatsapp_pessoal_fila) <> 'caiu no silêncio da madrugada' then raise exception 'FALHOU 2n: enviou no silêncio: %', r; end if;
+  update public.config set dados = jsonb_set(dados, '{zapPessoal,silencio}', '{"de":"00:00","ate":"00:00"}'::jsonb) where id = 1;
+  -- o) robô desligado com fila pendente: cancela; religado depois, o que entra novo sai
+  delete from public.whatsapp_pessoal_fila;
+  update public.config set dados = jsonb_set(dados, '{zapPessoal,ligado}', 'false'::jsonb) where id = 1;
+  insert into public.whatsapp_pessoal_fila (telefone, texto, origem, liberar_em, msg_recebida) values ('5527933334444', 'resposta', 'auto', now() - interval '1 second', 'O0');
+  r := public.whatsapp_pessoal_motor_proxima(ch, 'motor-p1');
+  if (r ->> 'tem')::boolean or (select erro from public.whatsapp_pessoal_fila) <> 'robô desligado' then raise exception 'FALHOU 2o: enviou com o robô desligado: %', r; end if;
+  update public.config set dados = jsonb_set(dados, '{zapPessoal,ligado}', 'true'::jsonb) where id = 1;
+  if (public.whatsapp_pessoal_motor_proxima(ch, 'motor-p1') ->> 'tem')::boolean then raise exception 'FALHOU 2o2: a cancelada voltou a sair ao religar'; end if;
+  update public.config set dados = jsonb_set(dados, '{zapPessoal,responder}', 'false'::jsonb) where id = 1;
+  insert into public.whatsapp_pessoal_fila (telefone, texto, origem, liberar_em, msg_recebida) values ('5527933334444', 'resposta2', 'auto', now() - interval '1 second', 'O1');
+  r := public.whatsapp_pessoal_motor_proxima(ch, 'motor-p1');
+  if (r ->> 'tem')::boolean or (select erro from public.whatsapp_pessoal_fila where msg_recebida = 'O1') <> 'resposta automática desligada' then raise exception 'FALHOU 2o3: enviou com a resposta automática desligada: %', r; end if;
+  update public.config set dados = jsonb_set(dados, '{zapPessoal,responder}', 'true'::jsonb) where id = 1;
+  insert into public.whatsapp_pessoal_fila (telefone, texto, origem, liberar_em, msg_recebida) values ('5527933334444', 'resposta3', 'auto', now() - interval '1 second', 'O2');
+  if not (public.whatsapp_pessoal_motor_proxima(ch, 'motor-p1') ->> 'tem')::boolean then raise exception 'FALHOU 2o4: religado, a resposta nova não saiu'; end if;
+  -- p) "Nunca" marcado depois de a resposta entrar na fila
+  delete from public.whatsapp_pessoal_fila;
+  insert into public.whatsapp_pessoal_fila (telefone, texto, origem, liberar_em, msg_recebida) values ('5527933334444', 'resposta', 'auto', now() - interval '1 second', 'P0');
+  perform public.whatsapp_pessoal_contato_salvar('27933334444', 'MARCOS', 'g1', 'nunca');
+  r := public.whatsapp_pessoal_motor_proxima(ch, 'motor-p1');
+  if (r ->> 'tem')::boolean or (select erro from public.whatsapp_pessoal_fila) not like '%Nunca responde%' then raise exception 'FALHOU 2p: enviou para quem está em Nunca: %', r; end if;
+  perform public.whatsapp_pessoal_contato_salvar('27933334444', 'MARCOS', 'g1', 'padrao');
+  -- q) passou de 10 min do liberar_em: expira (como a origem danilo)
+  delete from public.whatsapp_pessoal_fila;
+  insert into public.whatsapp_pessoal_fila (telefone, texto, origem, liberar_em, msg_recebida) values ('5527933334444', 'velha', 'auto', now() - interval '11 minutes', 'Q0');
+  r := public.whatsapp_pessoal_motor_proxima(ch, 'motor-p1');
+  if (r ->> 'tem')::boolean or (select erro from public.whatsapp_pessoal_fila) not like 'expirou%' then raise exception 'FALHOU 2q: resposta vencida saiu: %', r; end if;
+  delete from public.whatsapp_pessoal_fila;
+  insert into public.whatsapp_pessoal_fila (telefone, texto, origem, liberar_em, msg_recebida) values ('5527933334444', 'nova', 'auto', now() - interval '9 minutes', 'Q1');
+  if not (public.whatsapp_pessoal_motor_proxima(ch, 'motor-p1') ->> 'tem')::boolean then raise exception 'FALHOU 2q2: resposta dentro dos 10 min não saiu'; end if;
+  -- r) texto + pergunta contam UMA vaga; cancelar devolve UMA (a pergunta cai junto e a coleta expira) — também na ligação
+  delete from public.whatsapp_pessoal_fila; delete from public.whatsapp_pessoal_coletas; delete from public.whatsapp_pessoal_mensagens where msg_id like 'R%';
+  update public.config set dados = jsonb_set(dados, '{zapPessoal,regras}', jsonb_build_array(
+    jsonb_build_object('id','rc','nome','Coleta','on',true,'evento','mensagem','grupo','*','quando','qualquer','palavras','','acao','coletar','texto','Oi, {nome}!','col',jsonb_build_array('placa'),'atraso',0,'espera',1),
+    jsonb_build_object('id','rl','nome','LigColeta','on',true,'evento','perdida','grupo','*','quando','qualquer','palavras','','acao','coletar','texto','Vi sua ligação, {nome}.','col',jsonb_build_array('placa'),'atraso',0,'espera',1))) where id = 1;
+  update public.whatsapp_pessoal_conexao set respostas_dia = 5, respostas_data = (now() at time zone 'America/Sao_Paulo')::date where id = 1;
+  perform public.whatsapp_pessoal_motor_guardar(ch, 'motor-p1', jsonb_build_array(jsonb_build_object('msg_id','R1','telefone','5527955556666','nome','PEDRO PECAS','texto','oi','tipo','texto','em',now())));
+  if (select respostas_dia from public.whatsapp_pessoal_conexao where id = 1) <> 6 or (select count(*) from public.whatsapp_pessoal_fila) <> 2 then raise exception 'FALHOU 2r: texto+pergunta deviam contar uma vaga'; end if;
+  update public.whatsapp_pessoal_fila set liberar_em = now() - interval '1 second';
+  perform public.whatsapp_pessoal_motor_guardar(ch, 'motor-p1', jsonb_build_array(jsonb_build_object('msg_id','R2','telefone','5527955556666','texto','já falo','tipo','texto','de_mim',true,'em',now() + interval '1 second')));
+  perform public.whatsapp_pessoal_motor_proxima(ch, 'motor-p1');
+  if (select respostas_dia from public.whatsapp_pessoal_conexao where id = 1) <> 5 then raise exception 'FALHOU 2r2: devolveu % vagas', 6 - (select respostas_dia from public.whatsapp_pessoal_conexao where id = 1); end if;
+  if exists (select 1 from public.whatsapp_pessoal_fila where situacao <> 'cancelada') or exists (select 1 from public.whatsapp_pessoal_coletas where estado = 'aberta') then raise exception 'FALHOU 2r3: a pergunta ou a coleta ficou viva'; end if;
+  -- ligação com regra "coletar": cancelada devolve UMA vaga (antes devolvia duas)
+  delete from public.whatsapp_pessoal_fila; delete from public.whatsapp_pessoal_coletas;
+  update public.whatsapp_pessoal_conexao set respostas_dia = 5 where id = 1;
+  perform public.whatsapp_pessoal_motor_guardar(ch, 'motor-p1', jsonb_build_array(jsonb_build_object('msg_id','R3','telefone','5527966667777','nome','LUAN','texto','[ligação perdida]','tipo','ligacao','em',now())));
+  if (select count(*) from public.whatsapp_pessoal_fila where origem = 'ligacao') <> 2 or (select respostas_dia from public.whatsapp_pessoal_conexao where id = 1) <> 6 then raise exception 'FALHOU 2r4: ligação com coleta'; end if;
+  update public.whatsapp_pessoal_fila set liberar_em = now() - interval '1 second';
+  perform public.whatsapp_pessoal_motor_guardar(ch, 'motor-p1', jsonb_build_array(jsonb_build_object('msg_id','R4','telefone','5527966667777','texto','oi, liguei sem querer','tipo','texto','de_mim',true,'em',now() + interval '1 second')));
+  perform public.whatsapp_pessoal_motor_proxima(ch, 'motor-p1'); perform public.whatsapp_pessoal_motor_proxima(ch, 'motor-p1');
+  if (select respostas_dia from public.whatsapp_pessoal_conexao where id = 1) <> 5 then raise exception 'FALHOU 2r5: ligação devolveu % vagas em vez de 1', 6 - (select respostas_dia from public.whatsapp_pessoal_conexao where id = 1); end if;
+  -- s) pergunta cancelada: a coleta expira e a resposta do contato não vira pedido
+  delete from public.whatsapp_pessoal_fila; delete from public.whatsapp_pessoal_coletas; delete from public.agendamentos where criado_por_nome = 'Sistema (WhatsApp do meu número)';
+  perform public.whatsapp_pessoal_motor_guardar(ch, 'motor-p1', jsonb_build_array(jsonb_build_object('msg_id','S1','telefone','5527955556666','nome','PEDRO PECAS','texto','oi','tipo','texto','em',now())));
+  update public.whatsapp_pessoal_fila set situacao = 'enviada', enviada_em = now() where id = (select min(id) from public.whatsapp_pessoal_fila);
+  update public.whatsapp_pessoal_fila set liberar_em = now() - interval '1 second', criado_em = now() - interval '1 minute' where situacao = 'pendente';
+  perform public.whatsapp_pessoal_contato_parar('27955556666', 'PEDRO', true);
+  perform public.whatsapp_pessoal_motor_proxima(ch, 'motor-p1');
+  perform public.whatsapp_pessoal_contato_parar('27955556666', 'PEDRO', false);
+  if (select estado from public.whatsapp_pessoal_coletas) <> 'expirada' then raise exception 'FALHOU 2s: pergunta cancelada deixou a coleta aberta'; end if;
+  perform public.whatsapp_pessoal_motor_guardar(ch, 'motor-p1', jsonb_build_array(jsonb_build_object('msg_id','S2','telefone','5527955556666','texto','ABC1D23 quero orçamento','tipo','texto','em',now() + interval '1 minute')));
+  if exists (select 1 from public.agendamentos where criado_por_nome = 'Sistema (WhatsApp do meu número)') then raise exception 'FALHOU 2s2: coleta expirada virou pedido'; end if;
+  -- t) coleta aberta não fecha com contato em PARAR / Nunca / robô desligado, nem depois de o Danilo falar
+  delete from public.whatsapp_pessoal_fila; delete from public.whatsapp_pessoal_coletas;
+  insert into public.whatsapp_pessoal_fila (telefone, texto, origem, situacao, criado_em, enviada_em) values ('5527955556666', 'pergunta', 'auto', 'enviada', now() - interval '1 minute', now() - interval '30 seconds') returning id into n;
+  insert into public.whatsapp_pessoal_coletas (chave_tel, telefone, msg_origem, origem_em, fila_id) values (public.whatsapp_chave_tel('27955556666'), '5527955556666', 'T0', now() - interval '1 minute', n);
+  perform public.whatsapp_pessoal_contato_salvar('27955556666', 'PEDRO', 'g2', 'nunca');
+  perform public.whatsapp_pessoal_motor_guardar(ch, 'motor-p1', jsonb_build_array(jsonb_build_object('msg_id','T1','telefone','5527955556666','texto','ABC1D23','tipo','texto','em',now())));
+  perform public.whatsapp_pessoal_contato_salvar('27955556666', 'PEDRO', 'g2', 'padrao');
+  update public.config set dados = jsonb_set(dados, '{zapPessoal,responder}', 'false'::jsonb) where id = 1;
+  perform public.whatsapp_pessoal_motor_guardar(ch, 'motor-p1', jsonb_build_array(jsonb_build_object('msg_id','T2','telefone','5527955556666','texto','ABC1D23','tipo','texto','em',now())));
+  update public.config set dados = jsonb_set(dados, '{zapPessoal,responder}', 'true'::jsonb) where id = 1;
+  if exists (select 1 from public.agendamentos where criado_por_nome = 'Sistema (WhatsApp do meu número)') then raise exception 'FALHOU 2t: coleta fechou com Nunca ou resposta desligada'; end if;
+  perform public.whatsapp_pessoal_motor_guardar(ch, 'motor-p1', jsonb_build_array(jsonb_build_object('msg_id','T3','telefone','5527955556666','texto','já te ligo','tipo','texto','de_mim',true,'em',now() - interval '10 seconds')));
+  perform public.whatsapp_pessoal_motor_guardar(ch, 'motor-p1', jsonb_build_array(jsonb_build_object('msg_id','T4','telefone','5527955556666','texto','ABC1D23','tipo','texto','em',now())));
+  if exists (select 1 from public.agendamentos where criado_por_nome = 'Sistema (WhatsApp do meu número)') or (select estado from public.whatsapp_pessoal_coletas) <> 'expirada' then raise exception 'FALHOU 2t2: coleta fechou depois de o Danilo falar'; end if;
+  update public.config set dados = jsonb_set(dados, '{zapPessoal,silencio}', '{"de":"22:00","ate":"07:00"}'::jsonb) where id = 1;
   raise notice 'v78 OK — regras no motor, avisar, ignorar, coleta na Agenda, Nunca e PARAR, espera, teto, padrão do grupo';
+  raise notice 'v78 OK — resposta conferida de novo no envio (Danilo, silêncio, desligado, Nunca, expira, vaga do teto) e coleta só fecha depois da pergunta';
 end $$;
 
 -- ---------- 3. PIN ----------
@@ -201,6 +313,20 @@ begin
   r := public.whatsapp_pessoal_nova_chave_pin('0002'); if not (r ->> 'bloqueado')::boolean then raise exception 'FALHOU 3g3: %', r; end if;
   r := public.whatsapp_pessoal_nova_chave_pin('4821'); if (r ->> 'ok')::boolean or not (r ->> 'bloqueado')::boolean then raise exception 'FALHOU 3h: PIN certo passou bloqueado: %', r; end if;
   if not (public.whatsapp_pessoal_pin_estado() ->> 'bloqueado')::boolean then raise exception 'FALHOU 3h2: estado'; end if;
+  if (public.whatsapp_pessoal_pin_estado() ->> 'minutos')::int not between 4 and 5 then raise exception 'FALHOU 3h2b: minutos do bloqueio no estado'; end if;
+  -- bloqueio progressivo: cada nova rodada de 3 erros dobra (5, 10, 20…); só um acerto zera
+  update public.whatsapp_pessoal_pin set bloqueado_ate = now() - interval '1 second';
+  perform public.whatsapp_pessoal_nova_chave_pin('0000'); perform public.whatsapp_pessoal_nova_chave_pin('0001'); r := public.whatsapp_pessoal_nova_chave_pin('0002');
+  if (r ->> 'minutos')::int <> 10 or r ->> 'erro' not like 'Bloqueado por 10 minutos%' then raise exception 'FALHOU 3h3: segunda rodada deveria bloquear 10 min: %', r; end if;
+  update public.whatsapp_pessoal_pin set bloqueado_ate = now() - interval '1 second';
+  perform public.whatsapp_pessoal_nova_chave_pin('0000'); perform public.whatsapp_pessoal_nova_chave_pin('0001'); r := public.whatsapp_pessoal_nova_chave_pin('0002');
+  if (r ->> 'minutos')::int <> 20 then raise exception 'FALHOU 3h4: terceira rodada deveria bloquear 20 min: %', r; end if;
+  r := public.whatsapp_pessoal_nova_chave_pin('4821'); if r ->> 'erro' not like 'Bloqueado: tente de novo em %' then raise exception 'FALHOU 3h4b: texto do bloqueio: %', r; end if;
+  update public.whatsapp_pessoal_pin set bloqueado_ate = now() - interval '1 second';
+  r := public.whatsapp_pessoal_nova_chave_pin('4821');
+  if not (r ->> 'ok')::boolean or (select rodadas from public.whatsapp_pessoal_pin) <> 0 then raise exception 'FALHOU 3h5: o acerto não zerou as rodadas'; end if;
+  perform public.whatsapp_pessoal_nova_chave_pin('0000'); perform public.whatsapp_pessoal_nova_chave_pin('0001'); r := public.whatsapp_pessoal_nova_chave_pin('0002');
+  if (r ->> 'minutos')::int <> 5 then raise exception 'FALHOU 3h6: depois do acerto volta a 5 min: %', r; end if;
   -- passados os 5 minutos o PIN certo funciona e zera
   update public.whatsapp_pessoal_pin set bloqueado_ate = now() - interval '1 second';
   r := public.whatsapp_pessoal_nova_chave_pin('4821');
@@ -228,6 +354,7 @@ begin
     jsonb_build_object('msg_id','TX1','telefone','5527933334444','texto','oi','tipo','texto','em',now())));
   if not public.whatsapp_pessoal_audio_registrar('AU1', '2026/12/AU1.ogg', 'audio/ogg', 12, 100000) then raise exception 'FALHOU 4a: não registrou'; end if;
   if public.whatsapp_pessoal_audio_registrar('AU1', 'outro.ogg', 'audio/ogg', 12, 1) then raise exception 'FALHOU 4a2: registrou duas vezes'; end if;
+  if not public.whatsapp_pessoal_audio_registrar('AU1', '2026/12/AU1.ogg', 'audio/ogg', 12, 100000) then raise exception 'FALHOU 4a3: reenvio do mesmo áudio (mesmo caminho) devia contar como sucesso'; end if;
   if public.whatsapp_pessoal_audio_registrar('TX1', 'x.ogg', 'audio/ogg', 1, 1) then raise exception 'FALHOU 4b: registrou áudio em mensagem de texto'; end if;
   if public.whatsapp_pessoal_audio_registrar('NAO_EXISTE', 'x.ogg', 'audio/ogg', 1, 1) then raise exception 'FALHOU 4c: registrou em mensagem que não existe'; end if;
   j := public.whatsapp_pessoal_mensagens_de('27933334444');
@@ -313,6 +440,13 @@ begin
   j := public.whatsapp_pessoal_fila_de('5527966667777');
   if (j -> 0 ->> 'esperou_min')::int <> 3 then raise exception 'FALHOU 5k2: esperou_min: %', j; end if;
   delete from public.whatsapp_pessoal_fila where telefone = '5527966667777';
+  -- a fila guarda no mínimo 3 dias, mesmo com guardar_dias pequeno (senão a espera de 12 h seria esquecida)
+  update public.config set dados = jsonb_set(dados, '{zapPessoal,guardar_dias}', '1'::jsonb) where id = 1;
+  insert into public.whatsapp_pessoal_fila (telefone, texto, origem, situacao, criado_em) values ('5527900001111', 'dois dias', 'auto', 'enviada', now() - interval '2 days'), ('5527900001111', 'quatro dias', 'auto', 'enviada', now() - interval '4 days');
+  perform public.whatsapp_pessoal_limpar();
+  if not exists (select 1 from public.whatsapp_pessoal_fila where texto = 'dois dias') or exists (select 1 from public.whatsapp_pessoal_fila where texto = 'quatro dias') then raise exception 'FALHOU 5k3: fila guardada por menos de 3 dias'; end if;
+  delete from public.whatsapp_pessoal_fila where telefone = '5527900001111';
+  update public.config set dados = (dados #- '{zapPessoal,guardar_dias}') where id = 1;
   -- guardar N dias vale na limpeza
   update public.whatsapp_pessoal_mensagens set em = now() - interval '10 days' where msg_id = 'L2';
   update public.config set dados = jsonb_set(dados, '{zapPessoal,guardar_dias}', '7'::jsonb) where id = 1;

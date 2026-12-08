@@ -876,6 +876,46 @@ export async function atenderMotor(req: Request, adm: any = admServidor()): Prom
   return json({ ok: true, detalhe: r.detalhe });
 }
 
+const EXT_AUDIO: Record<string, string> = { "audio/ogg": "ogg", "audio/mpeg": "mp3", "audio/mp4": "m4a", "audio/aac": "aac", "audio/webm": "webm" };
+/** v78: o robô do número pessoal manda o áudio recebido (cabeçalho x-dtcar-pessoal com a chave dtp_ da linha pessoal).
+ *  O arquivo vai para a pasta PRIVADA "whatsapp-pessoal-audio"; o banco só registra se a mensagem do contato existir
+ *  (senão o arquivo é apagado e o motor manda de novo). Sem transcrição: a Central só toca o áudio. */
+export async function atenderPessoal(req: Request, adm: any = admServidor()): Promise<Response> {
+  const chave = req.headers.get("x-dtcar-pessoal") || "";
+  if (!/^dtp_[0-9a-f]{64}$/.test(chave)) return json({ erro: "Chave do robô do número pessoal ausente." }, 401);
+  const { error: e1 } = await adm.rpc("whatsapp_pessoal_conferir", { p_chave: chave });
+  if (e1) return json({ erro: "Chave do robô do número pessoal inválida ou revogada." }, 401);
+  const c = await req.json().catch(() => ({}));
+  if (c.acao !== "audio" || typeof c.msg_id !== "string" || !c.msg_id || typeof c.base64 !== "string" || !c.base64) return json({ erro: "Pedido inválido." }, 400);
+  if (c.base64.length > Math.ceil(LIMITE_AUDIO_BYTES * 4 / 3) + 8) return json({ erro: "Arquivo grande demais." }, 413);
+  let bytes: Uint8Array;
+  try { bytes = b64(c.base64); } catch (_) { return json({ erro: "Arquivo inválido." }, 400); }
+  if (!bytes.length || bytes.length > LIMITE_AUDIO_BYTES) return json({ erro: "Arquivo inválido." }, 400);
+  const mime = EXT_AUDIO[String(c.mime || "").split(";")[0].trim()] ? String(c.mime).split(";")[0].trim() : "audio/ogg";
+  const d = new Date();
+  const path = `${d.getUTCFullYear()}/${String(d.getUTCMonth() + 1).padStart(2, "0")}/${c.msg_id.replace(/[^A-Za-z0-9_-]/g, "").slice(0, 80)}.${EXT_AUDIO[mime]}`;
+  const { error: e2 } = await adm.storage.from("whatsapp-pessoal-audio").upload(path, bytes, { contentType: mime, upsert: true });
+  if (e2) return json({ erro: "Áudio não guardado: " + e2.message }, 500);
+  const { data: g, error: e3 } = await adm.rpc("whatsapp_pessoal_audio_registrar", { p_msg_id: c.msg_id, p_path: path, p_mime: mime, p_seg: Math.round(Number(c.segundos) || 0), p_bytes: bytes.length });
+  if (e3 || g !== true) {
+    await adm.storage.from("whatsapp-pessoal-audio").remove([path]).catch(() => {});
+    return json({ erro: e3 ? e3.message : "Mensagem ainda não gravada: mande de novo." }, e3 ? 500 : 409);
+  }
+  return json({ ok: true });
+}
+
+/** v78: apaga os áudios da linha pessoal vencidos (prazo de guarda ou teto de ~900 MB do plano) e marca "áudio apagado". */
+async function limparAudiosPessoais(adm: any): Promise<number> {
+  const { data: paths, error } = await adm.rpc("whatsapp_pessoal_audio_vencido", { p_limite: 200 });
+  if (error) return 0;                      // sem o v78: segue sem isso
+  const lista = (paths || []) as string[];
+  if (!lista.length) return 0;
+  const { error: e2 } = await adm.storage.from("whatsapp-pessoal-audio").remove(lista);
+  if (e2) return 0;
+  await adm.rpc("whatsapp_pessoal_audio_apagado", { p_paths: lista });
+  return lista.length;
+}
+
 /** Agendamento do banco (v32, pg_cron + pg_net): mesmo segredo da SEFAZ (tabela segredos, chave "cron"). */
 export async function atenderAgendamento(req: Request, adm: any = admServidor()): Promise<Response> {
   const h = req.headers.get("x-dtcar-cron") || "";
@@ -905,7 +945,8 @@ export async function atenderAgendamento(req: Request, adm: any = admServidor())
       await adm.rpc("whatsapp_envio_apagado", { p_paths: pdfs });
       pdfsApagados = (pdfs as string[]).length;
     }
-    return json({ ok: true, apagadas: n, pdfs_apagados: pdfsApagados });
+    const audiosPessoais = await limparAudiosPessoais(adm);
+    return json({ ok: true, apagadas: n, pdfs_apagados: pdfsApagados, audios_pessoais_apagados: audiosPessoais });
   }
   return json({ erro: "Ação desconhecida." }, 400);
 }
@@ -1095,6 +1136,17 @@ export const atender = withSupabase({ auth: "user" }, async (req, ctx) => {
       tem_chave: !!Deno.env.get("ANTHROPIC_API_KEY") });
   }
 
+  // v78: link temporário (10 min) do áudio de uma mensagem da linha pessoal, para a Central tocar. Só o administrador.
+  if (acao === "audio_pessoal") {
+    const path = String(corpo.path || "");
+    if (!/^\d{4}\/\d{2}\/[A-Za-z0-9_-]+\.(ogg|mp3|m4a|aac|webm)$/.test(path)) return json({ erro: "Áudio inválido." }, 400);
+    const { data: m } = await adm.from("whatsapp_pessoal_mensagens").select("id").eq("audio_path", path).maybeSingle();
+    if (!m) return json({ erro: "Áudio apagado (prazo de guarda)." }, 410);
+    const { data: u, error } = await adm.storage.from("whatsapp-pessoal-audio").createSignedUrl(path, 600);
+    if (error || !u) return json({ erro: "Áudio apagado (prazo de guarda)." }, 410);
+    return json({ url: u.signedUrl });
+  }
+
   return json({ erro: "Ação desconhecida." }, 400);
 });
 
@@ -1102,6 +1154,7 @@ export const atender = withSupabase({ auth: "user" }, async (req, ctx) => {
 export function rotear(req: Request) {
   if (req.method === "POST" && req.headers.get("x-dtcar-cron")) return atenderAgendamento(req);
   if (req.method === "POST" && req.headers.get("x-dtcar-motor")) return atenderMotor(req);
+  if (req.method === "POST" && req.headers.get("x-dtcar-pessoal")) return atenderPessoal(req);
   return atender(req);
 }
 if (import.meta.main) Deno.serve((req) => rotear(req));

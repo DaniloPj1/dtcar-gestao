@@ -109,6 +109,32 @@
       enviar: async (tel, texto) => { (window.__ZP_ENVIADAS = window.__ZP_ENVIADAS || []).push([tel, texto]);
         const f = (window.__ZP_FILA_DE = window.__ZP_FILA_DE || []); f.push({ id: f.length + 1, texto, situacao: "pendente", erro: null, em: now(), enviada_em: null }); return { id: f.length, repetida: false }; },
       filaDe: async tel => (window.__ZP_FILA_DE || []).slice(),
+      // v78 (Central do meu número): tudo vem de window.__ZP_* para o teste montar a situação
+      temCentral: async () => window.__ZP_V78 !== false,
+      centralResumo: async () => { if (window.__ZP_V78 === false) throw new Error("function whatsapp_pessoal_central_resumo not found");
+        return window.__ZP_CENTRAL || { sem_resposta: 2, sem_resposta_h: 2, ligacoes_7d: 3 }; },
+      conversas: async () => { window.__ZP_LEU = (window.__ZP_LEU || 0) + 1; return ((window.__ZP_RESUMO || {}).conversas || []).slice(); },
+      lidas: async () => { window.__ZP_LEU = (window.__ZP_LEU || 0) + 1; return (window.__ZP_LIDAS || []).slice(); },
+      contatosResumo: async () => { const l = window.__ZP_CONTATOS || [];
+        return { total: l.length, responde: l.filter(c => !c.parar && c.resposta !== "nunca").length, nunca: l.filter(c => c.resposta === "nunca").length, parar: l.filter(c => c.parar).length }; },
+      contatoFicha: async tel => { const l = (window.__ZP_CONTATOS = window.__ZP_CONTATOS || []); const c = l.find(x => x.telefone === tel);
+        const cfg = ((window.__DB && window.__DB.config) || {}).zapPessoal || {}; const grupos = cfg.grupos || [];
+        const g = grupos.find(x => x.id === (c && c.grupo_id)) || grupos.find(x => (x.numeros || []).includes(tel)) || null;
+        const ms = ((window.__ZP_MSGS || {})[tel]) || [];
+        return { telefone: tel, nome: (c && c.nome) || (ms.find(m => m.nome) || {}).nome || "", grupo_id: c ? c.grupo_id : null, resposta: c ? c.resposta : "padrao",
+          parar: !!(c && c.parar), parar_global: false, efetivo_id: g ? g.id : null, efetivo_nome: g ? g.nome : null, ultimo: ms.length ? ms[ms.length - 1].em : null, na_tabela: !!c }; },
+      contatoParar: async (telefone, nome, parar) => { const l = (window.__ZP_CONTATOS = window.__ZP_CONTATOS || []); (window.__ZP_PARAR = window.__ZP_PARAR || []).push([telefone, nome, parar]);
+        const i = l.findIndex(c => c.telefone === telefone);
+        if (i >= 0) l[i] = { ...l[i], parar: !!parar }; else l.push({ chave: telefone.slice(-10), telefone, nome: nome || "", origem: "mensagem", grupo_id: null, resposta: "padrao", parar: !!parar }); },
+      contatoTirar: async telefone => { window.__ZP_CONTATOS = (window.__ZP_CONTATOS || []).filter(c => c.telefone !== telefone); },
+      pinEstado: async () => { const p = (window.__ZP_PIN = window.__ZP_PIN || { pin: "", erros: 0 }); return { tem: !!p.pin, bloqueado: p.erros >= 3 }; },
+      pinCriar: async pin => { const p = (window.__ZP_PIN = window.__ZP_PIN || { pin: "", erros: 0 }); if (!/^\d{4,6}$/.test(pin)) return { ok: false, erro: "Use de 4 a 6 números." }; if (p.pin) return { ok: false, erro: "Já existe um PIN." }; p.pin = pin; return { ok: true }; },
+      pinAlterar: async (a, n) => { const p = window.__ZP_PIN; if (!p || p.pin !== a) return { ok: false, erro: "PIN errado." }; p.pin = n; return { ok: true }; },
+      novaChavePin: async pin => { const p = (window.__ZP_PIN = window.__ZP_PIN || { pin: "", erros: 0 });
+        if (p.erros >= 3) return { ok: false, bloqueado: true, erro: "Bloqueado por 5 minutos (errou 3 vezes)." };
+        if (pin !== p.pin) { p.erros++; return p.erros >= 3 ? { ok: false, bloqueado: true, erro: "Bloqueado por 5 minutos (errou 3 vezes)." } : { ok: false, erro: "PIN errado. Tentativa " + p.erros + " de 3." }; }
+        p.erros = 0; window.__ZP.motor_chave_em = now(); return { ok: true, chave: "dtp_" + "e".repeat(64) }; },
+      audioUrl: async path => { (window.__ZP_AUDIOS = window.__ZP_AUDIOS || []).push(path); if (/apagado/.test(path)) throw new Error("Áudio apagado (prazo de guarda)."); return "data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA="; },
       pedir: async pedido => { (window.__ZP_PEDIDOS = window.__ZP_PEDIDOS || []).push(pedido);
         window.__ZP.pedido = pedido;
         if (pedido === "parear") { window.__ZP.situacao = "pareando"; window.__ZP.qr_svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 4 4"><rect width="2" height="2"/></svg>'; }

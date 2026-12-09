@@ -166,6 +166,8 @@ export async function atender(req: Request, injetar: DepsAtender = {}): Promise<
     }
     const d = { adm, chamar: injetar.chamar || chamarDoConector(adm) };
     if (tipo === "preparar_envio" || tipo === "aprovar_envio" || tipo === "enviar") {
+      // Os envios só ligam com o segredo JARVIS_ENVIOS_LIGADO=1 (depois que a tela do botão "Enviar" estiver pronta e testada).
+      if (!injetar.chamarEnvio && Deno.env.get("JARVIS_ENVIOS_LIGADO") !== "1") return json({ ok: false, erro: "Os envios do Jarvis ainda estão desligados." }, 403);
       const limite = Number(Deno.env.get("JARVIS_ENVIOS_DIA") || 20);
       const de = { adm, limiteDia: limite > 0 ? Math.floor(limite) : 20, chamar: injetar.chamarEnvio || chamarEnvioDoConector(adm) };
       return json(tipo === "preparar_envio" ? await prepararEnvio(c, de) : tipo === "aprovar_envio" ? await aprovarEnvio(c, de) : await enviar(c, de));

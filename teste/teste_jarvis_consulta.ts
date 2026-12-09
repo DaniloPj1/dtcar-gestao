@@ -1,0 +1,179 @@
+// Teste da função "jarvis-consulta" (a porta restrita do Jarvis) sem rede e sem banco: tudo falso.
+// Rodar: deno run -A teste/teste_jarvis_consulta.ts
+// (a parte das gravações — gravacoes.ts — também roda no Node 22+: node --experimental-strip-types teste/teste_jarvis_consulta.ts)
+// deno-lint-ignore-file no-explicit-any
+const ok: string[] = [], falhas: string[] = [];
+const confere = (n: string, c: boolean, x = "") => (c ? ok : falhas).push(n + (x ? " (" + x + ")" : ""));
+const G: any = await import("../supabase/functions/jarvis-consulta/gravacoes.ts");
+const { classificar, Proibido, PedidoRuim, agendar, orcamentoSalvar, orcamentoBuscar, minhasGravacoes, bancoRestrito, lerRespostaMcp } = G;
+const AGORA = new Date("2026-12-08T15:00:00Z");
+
+const lanca = (f: () => unknown) => { try { f(); return null; } catch (e) { return e; } };
+// ---------- só as ações permitidas
+for (const a of ["aprovar", "recusar", "excluir", "enviar", "orcamento_aprovar", "alterar_os", "lancar_itens_os", "receber_os", "desconto_os", "emitir_boleto", "boleto",
+  "movimentar_estoque", "produto", "whatsapp_enviar", "email_enviar", "saldo", "completa", "consultar", "transferir", ""]) {
+  confere("403 para a ação " + (a || "(vazia)"), lanca(() => classificar({ acao: a })) instanceof Proibido);
+}
+confere("placa só aceita acao e placa (forcar/completa recusados)", classificar({ acao: "placa", placa: "ABC1D23" }) === "placa"
+  && lanca(() => classificar({ acao: "placa", placa: "ABC1D23", forcar: true })) instanceof PedidoRuim
+  && lanca(() => classificar({ acao: "placa", placa: "ABC1D23", tipo: "completa" })) instanceof PedidoRuim);
+confere("cpf só aceita acao e cpf", classificar({ acao: "cpf", cpf: "1" }) === "cpf" && lanca(() => classificar({ acao: "cpf", cpf: "1", chave: "x" })) instanceof PedidoRuim);
+confere("pedido que não é objeto: 400", lanca(() => classificar(null)) instanceof PedidoRuim && lanca(() => classificar([])) instanceof PedidoRuim);
+for (const k of ["itens_fora", "motivo", "aprovado_por", "forma_aprovacao"]) confere("orcamento_salvar com " + k + ": 403", lanca(() => classificar({ acao: "orcamento_salvar", [k]: "x" })) instanceof Proibido);
+confere("orcamento_salvar com campo estranho: 400", lanca(() => classificar({ acao: "orcamento_salvar", situacao: "aprovado" })) instanceof PedidoRuim);
+confere("ações permitidas passam", classificar({ acao: "orcamento_salvar", numero: 1, itens_incluir: [] }) === "orcamento_salvar" && classificar({ acao: "agendar", data: "2026-12-10" }) === "agendar"
+  && classificar({ acao: "orcamento_buscar" }) === "orcamento_buscar" && classificar({ acao: "minhas_gravacoes" }) === "minhas_gravacoes");
+
+// ---------- banco falso
+type Linha = Record<string, any>;
+function bancoFalso(tabelas: Record<string, Linha[]>) {
+  const gravados: { tabela: string; linha: Linha }[] = [];
+  const from = (t: string) => {
+    let linhas = [...(tabelas[t] || [])], inserir: Linha | null = null;
+    const q: any = {
+      select: () => q, eq: (k: string, v: any) => { linhas = linhas.filter((l) => l[k] === v); return q; }, in: (k: string, v: any[]) => { linhas = linhas.filter((l) => v.includes(l[k])); return q; },
+      like: (k: string, p: string) => { const re = new RegExp("^" + p.replace(/%/g, ".*") + "$"); linhas = linhas.filter((l) => re.test(l[k])); return q; },
+      order: () => q, limit: (n: number) => { linhas = linhas.slice(0, n); return q; },
+      maybeSingle: () => Promise.resolve({ data: linhas[0] || null, error: null }),
+      single: () => { if (inserir) { const l = { id: "novo-" + (gravados.length), ...inserir }; gravados.push({ tabela: t, linha: l }); (tabelas[t] ||= []).push(l); return Promise.resolve({ data: l, error: null }); } return Promise.resolve({ data: linhas[0], error: null }); },
+      insert: (l: Linha) => { inserir = l; const p: any = Promise.resolve({ error: null }); p.select = () => q; if (t !== "agendamentos") { gravados.push({ tabela: t, linha: l }); (tabelas[t] ||= []).push(l); } return p; },
+      then: (r: any) => r({ data: linhas, error: null }),
+    };
+    return q;
+  };
+  return { from, gravados, rpc: (fn: string, a: any) => Promise.resolve({ data: { fn, a }, error: null }) };
+}
+const base = () => ({
+  clientes: [{ id: "c1", nome: "FULANO", telefone: "27999990000" }],
+  veiculos: [{ id: "v1", placa: "ABC1D23", marca: "Fiat", modelo: "Uno", ano: 2012, cor: "Prata", motor: "1.0" }],
+  agendamentos: [],
+  orcamentos: [{ id: "o1", numero: 1, situacao: "elaboracao" }, { id: "o2", numero: 2, situacao: "aprovado", os_numero: 900 }, { id: "o3", numero: 3, situacao: "recusado" }, { id: "o4", numero: 4, situacao: "enviado" }],
+  agente_acoes: [{ id: "a1", em: "2026-12-08", ferramenta: "jarvis:agendar", pedido: "x", tabela: "agendamentos", registro: "r" }, { id: "a2", em: "2026-12-07", ferramenta: "orcamento", pedido: "do Danilo", tabela: "orcamentos", registro: "z" }],
+});
+
+// ---------- agendar
+let adm = bancoFalso(base()), chamadas: any[] = [];
+const chamar = async (f: string, a: any) => { chamadas.push({ f, a }); return { ok: true, dados: { gravado: a.confirmar === true, eco: a } }; };
+let d: any = { adm, chamar, agora: () => AGORA };
+let r: any = await agendar({ data: "2026-12-10", hora: "09:30", cliente_id: "c1", placa: "abc-1d23", servico: "Revisão", pedido: "marcar o Fulano" }, d);
+confere("agendar sem confirmar: prévia, nada gravado", r.ok === true && r.gravado === false && r.agendamento.veiculo.placa === "ABC1D23" && r.agendamento.cliente.nome === "FULANO" && r.agendamento.situacao === "agendado"
+  && r.agendamento.criado_por_nome === "Jarvis" && adm.gravados.length === 0, JSON.stringify(r));
+r = await agendar({ data: "2026-12-10", cliente_id: "c1", servico: "Revisão", confirmar: true, pedido: "p" }, d);
+confere("agendar confirmado: grava o agendamento e o histórico com a marca do Jarvis", r.ok === true && r.gravado === true && adm.gravados.some((g) => g.tabela === "agendamentos")
+  && adm.gravados.some((g) => g.tabela === "agente_acoes" && g.linha.ferramenta === "jarvis:agendar" && /Jarvis/.test(g.linha.confirmado_por)), JSON.stringify(adm.gravados));
+confere("agendar não grava em outra tabela", adm.gravados.every((g) => ["agendamentos", "agente_acoes"].includes(g.tabela)));
+r = await agendar({ data: "2026-12-10", cliente: { nome: "beltrano", telefone: "27988887777" }, servico: "Freio", confirmar: true }, { ...d, adm: bancoFalso(base()) });
+confere("cliente digitado vai em maiúsculas, sem cliente_id", r.gravado === true && r.agendamento.cliente.nome === "BELTRANO" && r.agendamento.cliente_id === null);
+r = await agendar({ data: "2026-12-10", servico: "", confirmar: true }, { ...d, adm: bancoFalso(base()) });
+confere("faltando cliente e serviço: erros e não grava", r.ok === false && r.gravado === false && r.erros.length === 2);
+r = await agendar({ data: "2026-02-30", cliente_id: "c1", servico: "x", confirmar: true }, { ...d, adm: bancoFalso(base()) });
+confere("dia impossível: erro", r.ok === false && /dia/i.test(r.erros[0]));
+r = await agendar({ data: "2026-12-01", cliente_id: "c1", servico: "x" }, { ...d, adm: bancoFalso(base()) });
+confere("dia que já passou: só avisa", r.ok === true && r.avisos.some((a: string) => /passou/.test(a)));
+r = await agendar({ data: "2026-12-10", hora: "25:00", cliente_id: "c1", servico: "x" }, { ...d, adm: bancoFalso(base()) });
+confere("hora inválida: erro", r.ok === false && /Horário/.test(r.erros[0]));
+r = await agendar({ data: "2026-12-10", cliente_id: "nao-existe", servico: "x", confirmar: true }, { ...d, adm: bancoFalso(base()) });
+confere("cliente fora do cadastro: erro, não grava", r.ok === false && r.gravado === false);
+
+// ---------- orçamento: só enquanto é orçamento
+chamadas = []; adm = bancoFalso(base()); d = { adm, chamar, agora: () => AGORA };
+r = await orcamentoSalvar({ acao: "orcamento_salvar", cliente: { nome: "X", telefone: "27999990000" }, placa: "ABC1D23", itens_incluir: [{ tipo: "servico", descricao: "Troca de óleo", valor_unit: 100 }] }, d);
+confere("orçamento novo: usa a ferramenta orcamento com acao salvar, confirmar=false e marca o Jarvis", chamadas.length === 1 && chamadas[0].f === "orcamento" && chamadas[0].a.acao === "salvar" && chamadas[0].a.confirmar === false
+  && /criado pelo Jarvis/.test(chamadas[0].a.obs_internas) && r.ok === true);
+r = await orcamentoSalvar({ acao: "orcamento_salvar", numero: 1, confirmar: true, itens_remover: ["x"] }, d);
+confere("orçamento em elaboração: edita com confirmar=true", r.ok === true && chamadas[1].a.confirmar === true && chamadas[1].a.numero === 1 && chamadas[1].a.obs_internas === undefined);
+r = await orcamentoSalvar({ acao: "orcamento_salvar", numero: 4, confirmar: false }, d);
+confere("orçamento enviado ainda é orçamento: edita", r.ok === true);
+const n0 = chamadas.length;
+for (const n of [2, 3]) {
+  const e = await orcamentoSalvar({ acao: "orcamento_salvar", numero: n, confirmar: true }, d).then(() => null, (x: unknown) => x);
+  confere("orçamento " + n + " (aprovado/recusado): 403, só leitura", e instanceof Proibido && chamadas.length === n0, String(e));
+}
+confere("orçamento inexistente: 400", await orcamentoSalvar({ acao: "orcamento_salvar", numero: 99 }, d).then(() => null, (x: unknown) => x) instanceof PedidoRuim);
+confere("o aviso do aprovado diz que virou O.S.", /O\.S\. 900/.test(String(await orcamentoSalvar({ numero: 2 }, d).then(() => "", (x: Error) => x.message))));
+chamadas = [];
+r = await orcamentoBuscar({ acao: "orcamento_buscar", numero: 2 }, d);
+confere("buscar usa buscar_orcamento (leitura, qualquer situação)", chamadas.length === 1 && chamadas[0].f === "buscar_orcamento" && r.ok === true && chamadas[0].a.acao === undefined);
+
+// ---------- minhas gravações
+r = await minhasGravacoes({ acao: "minhas_gravacoes" }, d);
+confere("minhas_gravacoes: só as linhas jarvis:…, sem antes/depois", r.quantidade === 1 && r.gravacoes[0].ferramenta === "jarvis:agendar" && !("antes" in r.gravacoes[0]) && !("depois" in r.gravacoes[0]));
+
+// ---------- banco restrito entregue à ferramenta do conector
+const brutos: any = bancoFalso(base()), rest = bancoRestrito(brutos);
+confere("restrito: rpc agente_exige_admin passa; orcamento_salvar vira jarvis_orcamento_salvar", (await rest.rpc("agente_exige_admin")).error === null
+  && (await rest.rpc("orcamento_salvar", { p: 1 })).data.fn === "jarvis_orcamento_salvar");
+for (const fn of ["orcamento_aprovar", "agente_fazer", "receber_os", "sincronizar_alteracao_os", "abrir_os", "lancar_itens_os"]) {
+  confere("restrito: rpc " + fn + " bloqueada", (await rest.rpc(fn, {})).error !== null);
+}
+confere("restrito: leitura de orcamentos/clientes/veiculos liberada", ["orcamentos", "orcamento_itens", "clientes", "veiculos", "config"].every((t) => !lanca(() => rest.from(t).select("*"))));
+for (const t of ["ordens", "os_itens", "contas", "recibos", "boletos", "produtos", "estoque_mov", "segredos", "perfis", "funcionarios"]) confere("restrito: tabela " + t + " bloqueada", lanca(() => rest.from(t)) instanceof Proibido);
+for (const m of ["delete", "update", "insert", "upsert"]) confere("restrito: " + m + " em orcamentos bloqueado", lanca(() => rest.from("orcamentos")[m]({})) instanceof Proibido);
+await rest.from("agente_acoes").insert({ ferramenta: "orcamento", pedido: "p", tabela: "orcamentos", registro: "1", confirmado_por: "Danilo (conector)" });
+const hist = brutos.gravados.find((g: any) => g.tabela === "agente_acoes");
+confere("restrito: o histórico do conector sai como jarvis:… e com a marca do Jarvis", hist && hist.linha.ferramenta === "jarvis:orcamento" && /Jarvis/.test(hist.linha.confirmado_por) && !/conector/.test(hist.linha.confirmado_por));
+
+// ---------- resposta do servidor MCP (JSON ou fluxo)
+const corpoMcp = { jsonrpc: "2.0", id: 1, result: { content: [{ type: "text", text: JSON.stringify({ gravado: false, total: 10 }) }] } };
+confere("MCP em JSON", lerRespostaMcp(JSON.stringify(corpoMcp)).dados.total === 10);
+confere("MCP em fluxo (data:)", lerRespostaMcp("event: message\ndata: " + JSON.stringify(corpoMcp) + "\n\n").dados.total === 10);
+confere("MCP com erro da ferramenta", lerRespostaMcp(JSON.stringify({ result: { isError: true, content: [{ type: "text", text: "não pode" }] } })).ok === false);
+
+// ---------- a função inteira (só no Deno: depende do pacote do Supabase)
+if (typeof (globalThis as any).Deno !== "undefined") {
+  const Deno = (globalThis as any).Deno;
+  Deno.env.set("SUPABASE_URL", "https://vbbklawlbxznsemkgtvg.supabase.co");
+  Deno.env.set("SUPABASE_PUBLISHABLE_KEYS", JSON.stringify({ default: "sb_publishable_teste" }));
+  Deno.env.set("SUPABASE_JWKS", JSON.stringify({ keys: [] }));
+  const J: any = await import("../supabase/functions/jarvis-consulta/index.ts");
+  const CHAVE = "chave-de-teste-do-jarvis-0123456789";
+  const pedido = (corpo: unknown, chave?: string, metodo = "POST") => new Request("http://x/jarvis-consulta", { method: metodo, headers: { "content-type": "application/json", ...(chave === undefined ? {} : { "x-jarvis-chave": chave }) }, body: metodo === "POST" ? JSON.stringify(corpo) : undefined });
+  Deno.env.delete("JARVIS_CONSULTA_CHAVE");
+  confere("sem o segredo na função: 401 mesmo com chave", (await J.atender(pedido({ acao: "placa", placa: "ABC1D23" }, CHAVE))).status === 401);
+  Deno.env.set("JARVIS_CONSULTA_CHAVE", CHAVE);
+  confere("sem cabeçalho: 401", (await J.atender(pedido({ acao: "placa", placa: "ABC1D23" }))).status === 401);
+  confere("chave errada: 401", (await J.atender(pedido({ acao: "placa", placa: "ABC1D23" }, CHAVE + "x"))).status === 401);
+  confere("chave vazia: 401", (await J.atender(pedido({ acao: "placa", placa: "ABC1D23" }, ""))).status === 401);
+  Deno.env.set("JARVIS_CONSULTA_CHAVE", "curta");
+  confere("segredo curto demais: função desligada (401)", (await J.atender(pedido({ acao: "placa", placa: "ABC1D23" }, "curta"))).status === 401);
+  Deno.env.set("JARVIS_CONSULTA_CHAVE", CHAVE);
+  confere("GET: não passa", (await J.atender(pedido(null, CHAVE, "GET"))).status === 405);
+  confere("chave certa e ação proibida: 403", (await J.atender(pedido({ acao: "aprovar", numero: 1 }, CHAVE))).status === 403);
+  confere("chave certa e campo proibido: 403", (await J.atender(pedido({ acao: "orcamento_salvar", motivo: "x" }, CHAVE))).status === 403);
+  confere("chave certa e forcar na placa: 400", (await J.atender(pedido({ acao: "placa", placa: "ABC1D23", forcar: true }, CHAVE))).status === 400);
+  const fechado = bancoFalso(base());
+  const resp = await J.atender(pedido({ acao: "minhas_gravacoes" }, CHAVE), { adm: fechado });
+  const corpoResp = await resp.json();
+  confere("minhas_gravacoes pela função", resp.status === 200 && corpoResp.quantidade === 1);
+  const resp2 = await J.atender(pedido({ acao: "orcamento_salvar", numero: 2, confirmar: true }, CHAVE), { adm: fechado, chamar });
+  confere("orçamento aprovado pela função: 403", resp2.status === 403);
+
+  // ---------- consulta paga: trava do Jarvis (contador falso) e regra "cadastro primeiro"
+  let pagas = 0, reservas = 0, apiChamadas = 0;
+  const consulta = (cadastroPlaca: any, cadastroCpf: any = null) => ({
+    contar: () => Promise.resolve(pagas), reservar: () => { pagas++; reservas++; return Promise.resolve(); },
+    placaBanco: { cadastro: () => Promise.resolve(cadastroPlaca), copia: () => Promise.resolve(null), guardar: () => Promise.resolve() },
+    cpfBanco: { chave: () => Promise.resolve({ valor: "chave-cpf-falsa-0123456789", em: null }), cadastro: () => Promise.resolve(cadastroCpf) },
+  });
+  const apiFalsa = ((url: any) => { apiChamadas++; const u = String(url);
+    if (u.includes("apicpf")) return Promise.resolve(new Response(JSON.stringify({ code: 200, data: { cpf: "52998224725", nome: "Joao", data_nascimento: "1985-07-15" } }), { status: 200 }));
+    return Promise.resolve(new Response(JSON.stringify({ basico: { dados: { marca: "FIAT", modelo: "UNO", ano: 2012, cor: "PRATA", combustivel: "Flex" } } }), { status: 200 })); }) as typeof fetch;
+  Deno.env.set("API_PLACAS_TOKEN", "token-falso"); Deno.env.set("JARVIS_LIMITE_DIA", "2");
+  const cad = { id: "v1", placa: "ABC1D23", marca: "Fiat", modelo: "Uno", ano_fab: 2012, ano_mod: 2012, cor: "Prata", combustivel: "Flex", motor: "1.0", chassi: "", renavam: "" };
+  let e = await J.executarJarvis({ acao: "placa", placa: "ABC1D23" }, { fetch: apiFalsa, tokenPlaca: "t", tokenCpf: undefined, limiteDia: 2, ...consulta(cad) });
+  confere("placa já no cadastro: origem cadastro, R$ 0, nenhuma chamada paga nem reserva", e.origem === "cadastro" && e.valor_centavos === 0 && apiChamadas === 0 && reservas === 0, JSON.stringify(e));
+  e = await J.executarJarvis({ acao: "placa", placa: "XYZ1A23" }, { fetch: apiFalsa, tokenPlaca: "t", tokenCpf: undefined, limiteDia: 2, ...consulta(null) });
+  confere("placa fora do sistema: vai à API (consulta básica) e reserva a vaga", e.origem === "api" && apiChamadas >= 1 && reservas === 1, JSON.stringify(e));
+  const antes = apiChamadas;
+  e = await J.executarJarvis({ acao: "cpf", cpf: "529.982.247-25" }, { fetch: apiFalsa, tokenPlaca: "t", tokenCpf: undefined, limiteDia: 2, ...consulta(null) });
+  confere("CPF fora do cadastro: API, segunda vaga", e.origem === "api" && apiChamadas === antes + 1 && reservas === 2, JSON.stringify(e));
+  const antes2 = apiChamadas;
+  e = await J.executarJarvis({ acao: "cpf", cpf: "529.982.247-25" }, { fetch: apiFalsa, tokenPlaca: "t", tokenCpf: undefined, limiteDia: 2, ...consulta(null) });
+  confere("trava do dia: o 3º pago é recusado SEM chamar a API", e.ok === false && /Limite de 2/.test(e.erro) && apiChamadas === antes2, JSON.stringify(e));
+  e = await J.executarJarvis({ acao: "placa", placa: "XYZ1A24" }, { fetch: apiFalsa, tokenPlaca: "t", tokenCpf: undefined, limiteDia: 2, ...consulta(null) });
+  confere("trava do dia na placa também", e.ok === false && /Limite de 2/.test(e.erro) && apiChamadas === antes2);
+  e = await J.executarJarvis({ acao: "cpf", cpf: "529.982.247-25" }, { fetch: apiFalsa, tokenPlaca: "t", tokenCpf: undefined, limiteDia: 2, ...consulta(null, { id: "c1", codigo: 5, nome: "Cliente", nascimento: "1990-01-01" }) });
+  confere("CPF no cadastro com a trava cheia: ainda responde (não paga)", e.origem === "cadastro" && e.ok === true);
+}
+console.log(ok.length + " ok, " + falhas.length + " falhas");
+if (falhas.length) { console.log("FALHAS:\n - " + falhas.join("\n - ")); (globalThis as any).process?.exit?.(1); (globalThis as any).Deno?.exit?.(1); }

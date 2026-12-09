@@ -10,7 +10,7 @@ const AGORA = new Date("2026-12-08T15:00:00Z");
 
 const lanca = (f: () => unknown) => { try { f(); return null; } catch (e) { return e; } };
 // ---------- só as ações permitidas
-for (const a of ["aprovar", "recusar", "excluir", "enviar", "orcamento_aprovar", "alterar_os", "lancar_itens_os", "receber_os", "desconto_os", "emitir_boleto", "boleto",
+for (const a of ["aprovar", "recusar", "excluir", "whatsapp_enviar_direto", "orcamento_aprovar", "alterar_os", "lancar_itens_os", "receber_os", "desconto_os", "emitir_boleto", "boleto",
   "movimentar_estoque", "produto", "whatsapp_enviar", "email_enviar", "saldo", "completa", "consultar", "transferir", ""]) {
   confere("403 para a ação " + (a || "(vazia)"), lanca(() => classificar({ acao: a })) instanceof Proibido);
 }
@@ -118,6 +118,107 @@ const corpoMcp = { jsonrpc: "2.0", id: 1, result: { content: [{ type: "text", te
 confere("MCP em JSON", lerRespostaMcp(JSON.stringify(corpoMcp)).dados.total === 10);
 confere("MCP em fluxo (data:)", lerRespostaMcp("event: message\ndata: " + JSON.stringify(corpoMcp) + "\n\n").dados.total === 10);
 confere("MCP com erro da ferramenta", lerRespostaMcp(JSON.stringify({ result: { isError: true, content: [{ type: "text", text: "não pode" }] } })).ok === false);
+
+
+// ---------- envios (WhatsApp e e-mail) com a trava de aprovação
+const E: any = await import("../supabase/functions/jarvis-consulta/envios.ts");
+function tabelaFalsa() {
+  const linhas: Linha[] = []; let n = 0;
+  const from = (t: string) => {
+    if (t !== "jarvis_envios") { return { insert: (l: Linha) => { linhas.push({ __t: t, ...l }); return Promise.resolve({ error: null }); } }; }
+    let modo = "select", valores: Linha = {}, filtros: ((l: Linha) => boolean)[] = [], contar = false;
+    const alvo = () => linhas.filter((l) => !l.__t && filtros.every((f) => f(l)));
+    const q: any = {
+      select: (_c?: string, o?: any) => { if (o && o.count) contar = true; return q; },
+      insert: (v: Linha) => { modo = "insert"; valores = v; return q; }, update: (v: Linha) => { modo = "update"; valores = v; return q; },
+      eq: (k: string, v: any) => { filtros.push((l) => l[k] === v); return q; }, in: (k: string, v: any[]) => { filtros.push((l) => v.includes(l[k])); return q; },
+      gte: (k: string, v: any) => { filtros.push((l) => l[k] !== undefined && l[k] !== null && l[k] >= v); return q; },
+      single: () => { const l = { id: "00000000-0000-4000-8000-" + String(++n).padStart(12, "0"), status: "previa", tentativas: 0, ...valores }; linhas.push(l); return Promise.resolve({ data: l, error: null }); },
+      maybeSingle: () => Promise.resolve({ data: alvo()[0] || null, error: null }),
+      then: (r: any, j?: any) => { let data: any = alvo(); if (modo === "update") { data.forEach((l: Linha) => Object.assign(l, valores)); data = data.map((l: Linha) => ({ id: l.id })); } return Promise.resolve({ data, count: data.length, error: null }).then(r, j); },
+    };
+    return q;
+  };
+  return { from, linhas };
+}
+const PREV = { gravado: false, avisos: ["Fora do horário comercial: sai amanhã às 8h."], telefone: "27999990000", cliente: { id: "c1", nome: "Fulano" }, ordem_numero: 123, texto: "Olá, seu orçamento", pendentes_na_fila: 4 };
+let envChamadas: any[] = [], prev: any = PREV, enviadoOk = true;
+const chamarEnv = async (f: string, a: any) => { envChamadas.push({ f, a }); return a.confirmar ? (enviadoOk ? { ok: true, dados: { gravado: true, id: 77 } } : { ok: false, erro: "fila fora" }) : { ok: true, dados: { ...prev, pendentes_na_fila: Math.floor(Math.random() * 99) } }; };
+let T = tabelaFalsa(), de: any = { adm: T, chamar: chamarEnv, limiteDia: 2, agora: () => AGORA, gerarCodigo: () => "123456" };
+const sorte = (f: () => Promise<any>) => f().then(() => null, (x: unknown) => x);
+
+// o que pode e o que não pode
+for (const [rot, c] of [["grupo", { canal: "whatsapp", texto: "x", grupo: "financeiro" }], ["fora do horário", { canal: "whatsapp", texto: "x", telefone: "1", fora_do_horario: true }],
+  ["anexo de RH", { canal: "whatsapp", numero_os: 1, anexo: { fonte: "rh" } }], ["anexo de e-mail recebido", { canal: "email", para: ["a@b.com"], assunto: "a", texto: "b", anexos: [{ fonte: "email" }] }],
+  ["resumo de O.S.", { canal: "whatsapp", numero_os: 1, anexo: { fonte: "resumo", de: "cliente" } }], ["cc", { canal: "email", para: ["a@b.com"], cc: ["c@d.com"], assunto: "a", texto: "b" }]] as any[]) {
+  confere("envio bloqueado: " + rot, E.conferirEnvio.bind(null, c) && (await sorte(async () => E.conferirEnvio(c))) instanceof Proibido);
+}
+confere("envio: campo estranho e 4 destinatários = 400", (await sorte(async () => E.conferirEnvio({ canal: "whatsapp", texto: "x", telefone: "1", valor: 3 }))) instanceof PedidoRuim
+  && (await sorte(async () => E.conferirEnvio({ canal: "email", para: ["a@b.co", "b@b.co", "c@b.co", "d@b.co"], assunto: "a", texto: "b" }))) instanceof PedidoRuim);
+const okWhats = E.conferirEnvio({ canal: "whatsapp", modelo: "orcamento", numero_os: 123, anexo: { fonte: "os", documento: "orcamento" }, pedido: "mandar" });
+confere("whatsapp do cadastro: destino cadastro, fora_do_horario sempre falso, pedido marcado", okWhats.destino === "cadastro" && okWhats.args.fora_do_horario === false && /^\[Jarvis\]/.test(okWhats.args.pedido) && okWhats.ferramenta === "whatsapp_enviar");
+confere("número ditado: destino digitado", E.conferirEnvio({ canal: "whatsapp", texto: "oi", telefone: "27999990000" }).destino === "digitado");
+
+// preparar
+let p: any = await E.prepararEnvio({ acao: "preparar_envio", canal: "whatsapp", numero_os: 123, modelo: "orcamento" }, de);
+confere("preparar: devolve prévia, id, validade, hash e código; avisos da fila preservados", p.ok === true && p.preview_id && p.codigo_aprovacao === "123456" && p.hash.length === 64 && p.previa.texto === "Olá, seu orçamento"
+  && p.avisos.length === 1 && Date.parse(p.expira_em) - AGORA.getTime() === 600000 && envChamadas[0].a.confirmar === false, JSON.stringify(p));
+const linha = T.linhas[0];
+confere("o código nunca fica guardado, só o sha256", !JSON.stringify(T.linhas).includes("123456") && linha.codigo_hash.length === 64 && linha.status === "previa" && envChamadas.length === 1);
+confere("preparar não envia (só confirmar=false)", envChamadas.every((x) => x.a.confirmar === false));
+// enviar sem aprovação
+confere("enviar sem aprovação: 403", (await sorte(() => E.enviar({ preview_id: p.preview_id }, de))) instanceof Proibido && envChamadas.length === 1);
+// código errado
+let a: any = await E.aprovarEnvio({ preview_id: p.preview_id, codigo: "000000" }, de);
+confere("código errado: recusado e não aprova", a.ok === false && linha.status === "previa" && linha.tentativas === 1);
+confere("enviar continua barrado", (await sorte(() => E.enviar({ preview_id: p.preview_id }, de))) instanceof Proibido);
+a = await E.aprovarEnvio({ preview_id: p.preview_id, codigo: "123456" }, { ...de, agora: () => new Date(AGORA.getTime() + 11 * 60000) });
+confere("aprovar depois dos 10 minutos: expirado", a.ok === false && /venceu/.test(a.erro) && linha.status === "expirado");
+// fluxo feliz
+T = tabelaFalsa(); de = { ...de, adm: T }; envChamadas = [];
+p = await E.prepararEnvio({ acao: "preparar_envio", canal: "whatsapp", numero_os: 123, modelo: "orcamento", pedido: "orçamento do Fulano" }, de);
+a = await E.aprovarEnvio({ preview_id: p.preview_id, codigo: "123456" }, de);
+confere("código certo aprova", a.ok === true && T.linhas[0].status === "aprovado" && !!T.linhas[0].aprovado_em);
+let s: any = await E.enviar({ preview_id: p.preview_id }, de);
+confere("enviar: refaz a prévia (mesmo hash mesmo com a fila mudando) e só então manda com confirmar=true", s.ok === true && s.enviado === true && envChamadas.map((x) => x.a.confirmar).join() === "false,false,true" && T.linhas[0].status === "enviado", JSON.stringify(s));
+confere("auditoria: linha com pedido, hash, aprovação, envio e resultado + histórico jarvis:enviar", T.linhas[0].pedido.includes("orçamento do Fulano") && T.linhas[0].hash && T.linhas[0].enviado_em && T.linhas[0].resultado.id === 77
+  && T.linhas.some((l: Linha) => l.__t === "agente_acoes" && l.ferramenta === "jarvis:enviar"));
+confere("uso único: o mesmo envio não sai duas vezes", (await sorte(() => E.enviar({ preview_id: p.preview_id }, de))) instanceof Proibido && envChamadas.filter((x) => x.a.confirmar).length === 1);
+// conteúdo mudou
+T = tabelaFalsa(); de = { ...de, adm: T }; envChamadas = []; prev = PREV;
+p = await E.prepararEnvio({ acao: "preparar_envio", canal: "whatsapp", numero_os: 123, modelo: "orcamento" }, de);
+await E.aprovarEnvio({ preview_id: p.preview_id, codigo: "123456" }, de);
+prev = { ...PREV, texto: "Olá, valor mudou" };
+confere("conteúdo mudou depois da aprovação: nada sai", (await sorte(() => E.enviar({ preview_id: p.preview_id }, de))) instanceof Proibido && envChamadas.every((x) => x.a.confirmar === false) && T.linhas[0].status === "recusado");
+prev = PREV;
+// prévia com erro não vira aprovável
+const antesN = T.linhas.length; prev = { ...PREV, erros: ["O.S. não está pronta"] };
+p = await E.prepararEnvio({ acao: "preparar_envio", canal: "whatsapp", numero_os: 123, modelo: "pronto" }, de);
+confere("prévia com erros: nada é guardado", p.ok === false && p.erros.length === 1 && T.linhas.length === antesN);
+prev = PREV;
+// tentativas
+p = await E.prepararEnvio({ acao: "preparar_envio", canal: "whatsapp", telefone: "27999990000", texto: "oi" }, de);
+confere("número ditado aparece marcado na prévia", p.destino_origem === "digitado" && p.avisos.some((x: string) => /ditado/.test(x)));
+for (let i = 0; i < 3; i++) a = await E.aprovarEnvio({ preview_id: p.preview_id, codigo: "999999" }, de);
+confere("3 códigos errados cancelam a prévia", /cancelada/.test(a.erro) && (await E.aprovarEnvio({ preview_id: p.preview_id, codigo: "123456" }, de)).ok === false);
+// limite diário
+T = tabelaFalsa(); de = { ...de, adm: T, limiteDia: 1 }; envChamadas = [];
+const mand = async () => { const q: any = await E.prepararEnvio({ acao: "preparar_envio", canal: "whatsapp", numero_os: 123, modelo: "orcamento" }, de); await E.aprovarEnvio({ preview_id: q.preview_id, codigo: "123456" }, de); return E.enviar({ preview_id: q.preview_id }, de); };
+const m1: any = await mand(), m2: any = await mand();
+confere("limite diário de envios (JARVIS_ENVIOS_DIA)", m1.ok === true && m2.ok === false && /Limite de 1/.test(m2.erro) && envChamadas.filter((x) => x.a.confirmar).length === 1);
+// e-mail
+T = tabelaFalsa(); de = { ...de, adm: T, limiteDia: 5 }; envChamadas = []; prev = { gravado: false, para: ["fulano@x.com"], assunto: "Orçamento", texto: "segue", anexos: ["orcamento.pdf"], avisos: [] };
+p = await E.prepararEnvio({ acao: "preparar_envio", canal: "email", para: ["fulano@x.com"], assunto: "Orçamento", texto: "segue", anexos: [{ fonte: "os", numero: 123, documento: "orcamento" }] }, de);
+confere("e-mail: prévia com destinatário, assunto e anexos; ferramenta email_enviar", p.ok === true && p.previa.assunto === "Orçamento" && envChamadas[0].f === "email_enviar" && p.destino_origem === "digitado");
+// banco do envio
+const adminFalso: any = { rpc: (fn: string) => Promise.resolve({ data: fn, error: null }), functions: { invoke: (n: string, o: any) => Promise.resolve({ data: n + "/" + o.body.acao, error: null }) } };
+const be = E.bancoEnvio(adminFalso);
+confere("banco do envio: só whatsapp_enfileirar, email(whatsapp|enviar) e zap(processar)", (await be.rpc("whatsapp_enfileirar")).data === "whatsapp_enfileirar" && (await be.rpc("receber_os")).error !== null && (await be.rpc("orcamento_aprovar")).error !== null
+  && (await be.functions.invoke("email", { body: { acao: "enviar" } })).data === "email/enviar" && (await be.functions.invoke("email", { body: { acao: "backup_leitura" } })).error !== null
+  && (await be.functions.invoke("sicredi", { body: { acao: "emitir" } })).error !== null && (await be.functions.invoke("zap", { body: { acao: "processar" } })).error === null
+  && (await be.functions.invoke("zap", { body: { acao: "enviar" } })).error !== null && lanca(() => be.from("ordens")) instanceof Proibido);
+confere("classificar: ações de envio permitidas, campos conferidos", classificar({ acao: "preparar_envio", canal: "whatsapp" }) === "preparar_envio" && classificar({ acao: "aprovar_envio", preview_id: "x", codigo: "1" }) === "aprovar_envio"
+  && classificar({ acao: "enviar", preview_id: "x" }) === "enviar" && lanca(() => classificar({ acao: "enviar", preview_id: "x", forcar: 1 })) instanceof PedidoRuim);
 
 // ---------- a função inteira (só no Deno: depende do pacote do Supabase)
 if (typeof (globalThis as any).Deno !== "undefined") {

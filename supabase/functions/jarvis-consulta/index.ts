@@ -13,6 +13,7 @@
 //   a vaga é reservada antes de chamar a API paga.
 // GRAVAÇÕES (ver gravacoes.ts): agendar, orcamento_buscar, orcamento_salvar (só enquanto é orçamento), minhas_gravacoes.
 //   Com confirmar=false devolve a prévia e não grava. Cada gravação fica em agente_acoes (ferramenta "jarvis:…").
+// ENVIOS (ver envios.ts): preparar_envio -> aprovar_envio (código só na tela do Danilo) -> enviar. WhatsApp e e-mail, com prévia, hash e limite JARVIS_ENVIOS_DIA (padrão 20).
 //   NÃO existe aqui: aprovar/recusar/excluir orçamento, enviar a cliente, escrever em O.S., estoque, dinheiro, boleto, WhatsApp, e-mail.
 //
 // Usa a chave de servidor do Supabase só para as leituras das funções originais, a cópia da consulta de placa (placa_consultas),
@@ -26,7 +27,8 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 import * as placa from "../placa/index.ts";
 import * as cpf from "../cpf/index.ts";
-import { agendar, chamarDoConector, classificar, minhasGravacoes, orcamentoBuscar, orcamentoSalvar, PedidoRuim, Proibido, type Chamar } from "./gravacoes.ts";
+import { aprovarEnvio, bancoEnvio, enviar, prepararEnvio, type ChamarEnvio } from "./envios.ts";
+import { agendar, chamarDoConector, chamarFerramenta, classificar, minhasGravacoes, orcamentoBuscar, orcamentoSalvar, PedidoRuim, Proibido, type Chamar } from "./gravacoes.ts";
 
 // deno-lint-ignore no-explicit-any
 type Db = any;
@@ -123,7 +125,23 @@ export function depsDoBanco(adm: Db, agora = () => new Date()): Pick<DepsJarvis,
   };
 }
 
-export type DepsAtender = { chamar?: Chamar; adm?: Db; consulta?: Omit<DepsJarvis, "fetch" | "tokenPlaca" | "tokenCpf" | "limiteDia"> };
+export type DepsAtender = { chamar?: Chamar; chamarEnvio?: ChamarEnvio; adm?: Db; consulta?: Omit<DepsJarvis, "fetch" | "tokenPlaca" | "tokenCpf" | "limiteDia"> };
+
+/** Sessão de administrador só dentro desta função (nunca sai dela): as funções "email" e a fila do WhatsApp exigem login de administrador.
+ *  Gera um link de acesso do primeiro administrador ativo SEM mandar e-mail e troca por uma sessão. Só serve às ferramentas de envio de bancoEnvio(). */
+async function sessaoAdmin(adm: Db): Promise<Db> {
+  const { data: p } = await adm.from("perfis").select("email").eq("papel", "admin").eq("ativo", true).order("criado_em").limit(1).maybeSingle();
+  if (!p || !p.email) throw new Error("Não há administrador ativo para os envios.");
+  const { data: l, error: e1 } = await adm.auth.admin.generateLink({ type: "magiclink", email: p.email });
+  if (e1 || !l?.properties?.hashed_token) throw new Error("Não consegui abrir a sessão interna dos envios.");
+  const chaves = JSON.parse(Deno.env.get("SUPABASE_PUBLISHABLE_KEYS") || "{}");
+  const publica = Deno.env.get("SUPABASE_ANON_KEY") || chaves.default || (Object.values(chaves)[0] as string) || "";
+  const anon = createClient(Deno.env.get("SUPABASE_URL")!, publica, { auth: { persistSession: false } });
+  const { data: s, error: e2 } = await anon.auth.verifyOtp({ token_hash: l.properties.hashed_token, type: "magiclink" });
+  if (e2 || !s?.session) throw new Error("Não consegui abrir a sessão interna dos envios.");
+  return createClient(Deno.env.get("SUPABASE_URL")!, publica, { auth: { persistSession: false }, global: { headers: { Authorization: "Bearer " + s.session.access_token } } });
+}
+const chamarEnvioDoConector = (adm: Db): ChamarEnvio => async (ferramenta, args) => chamarFerramenta(bancoEnvio(await sessaoAdmin(adm)), ferramenta, args, ["whatsapp_enviar", "email_enviar"]);
 
 export async function atender(req: Request, injetar: DepsAtender = {}): Promise<Response> {
   if (req.method !== "POST") return json({ ok: false, erro: "Não autorizado." }, req.method === "OPTIONS" ? 401 : 405);
@@ -147,6 +165,11 @@ export async function atender(req: Request, injetar: DepsAtender = {}): Promise<
       }));
     }
     const d = { adm, chamar: injetar.chamar || chamarDoConector(adm) };
+    if (tipo === "preparar_envio" || tipo === "aprovar_envio" || tipo === "enviar") {
+      const limite = Number(Deno.env.get("JARVIS_ENVIOS_DIA") || 20);
+      const de = { adm, limiteDia: limite > 0 ? Math.floor(limite) : 20, chamar: injetar.chamarEnvio || chamarEnvioDoConector(adm) };
+      return json(tipo === "preparar_envio" ? await prepararEnvio(c, de) : tipo === "aprovar_envio" ? await aprovarEnvio(c, de) : await enviar(c, de));
+    }
     if (tipo === "agendar") return json(await agendar(c, d));
     if (tipo === "orcamento_buscar") return json(await orcamentoBuscar(c, d));
     if (tipo === "orcamento_salvar") return json(await orcamentoSalvar(c, d));

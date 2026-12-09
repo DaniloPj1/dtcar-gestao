@@ -35,7 +35,7 @@ const txt = (s: unknown) => (typeof s === "string" || typeof s === "number" ? St
 const normPlaca = (p: unknown) => String(p ?? "").toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 7);
 const soCampos = (c: Json, ok: Set<string>) => { const x = Object.keys(c).find((k) => !ok.has(k)); if (x) throw new PedidoRuim("Campo não aceito: " + x + "."); };
 
-export type Tipo = "placa" | "cpf" | "agendar" | "orcamento_buscar" | "orcamento_salvar" | "minhas_gravacoes";
+export type Tipo = "placa" | "cpf" | "agendar" | "orcamento_buscar" | "orcamento_salvar" | "minhas_gravacoes" | "preparar_envio" | "aprovar_envio" | "enviar";
 /** O pedido é de uma ação permitida? Ação desconhecida ou proibida: Proibido (403). Campo fora da lista: PedidoRuim (400). */
 export function classificar(corpo: unknown): Tipo {
   if (!corpo || typeof corpo !== "object" || Array.isArray(corpo)) throw new PedidoRuim("Pedido inválido.");
@@ -50,6 +50,9 @@ export function classificar(corpo: unknown): Tipo {
       soCampos(c, CAMPOS_ORC); return "orcamento_salvar";
     }
     case "minhas_gravacoes": soCampos(c, CAMPOS_MINHAS); return "minhas_gravacoes";
+    case "preparar_envio": return "preparar_envio";   // os campos são conferidos em envios.ts (conferirEnvio)
+    case "aprovar_envio": soCampos(c, new Set(["acao", "preview_id", "codigo"])); return "aprovar_envio";
+    case "enviar": soCampos(c, new Set(["acao", "preview_id"])); return "enviar";
     default: throw new Proibido("Ação não permitida ao Jarvis.");
   }
 }
@@ -87,21 +90,20 @@ export function lerRespostaMcp(t: string): { ok: boolean; dados?: unknown; erro?
   try { return { ok: true, dados: JSON.parse(tx) }; } catch { return { ok: true, dados: { texto: tx } }; }
 }
 
-export type Chamar = (ferramenta: "buscar_orcamento" | "orcamento", args: Json) => Promise<{ ok: boolean; dados?: unknown; erro?: string }>;
-/** Roda a ferramenta do conector "agente" aqui dentro (o MESMO código, com as mesmas validações e o fluxo prévia/confirmar) */
-export function chamarDoConector(adm: Db): Chamar {
-  return async (ferramenta, args) => {
-    if (ferramenta !== "buscar_orcamento" && ferramenta !== "orcamento") throw new Proibido("Ferramenta não permitida ao Jarvis.");
-    const { criarServidor } = await import("../agente/ferramentas.ts");
-    const { createMcpHandler } = await import("npm:@modelcontextprotocol/server@2.4.0");
-    const handler = createMcpHandler(() => criarServidor(bancoRestrito(adm)), { onerror: (e: unknown) => console.error("jarvis-consulta: conector", e) });
-    const r = await handler.fetch(new Request("http://interno/mcp", {
-      method: "POST", headers: { "content-type": "application/json", accept: "application/json, text/event-stream" },
-      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: ferramenta, arguments: args } }),
-    }));
-    return lerRespostaMcp(await r.text());
-  };
+export type Chamar = (ferramenta: "buscar_orcamento" | "orcamento", args: Json) => Promise<{ ok: boolean; dados?: any; erro?: string }>;
+/** Roda uma ferramenta do conector "agente" aqui dentro (o MESMO código, com as mesmas validações e o fluxo prévia/confirmar) com o banco dado */
+export async function chamarFerramenta(banco: Db, ferramenta: string, args: Json, permitidas: string[]) {
+  if (!permitidas.includes(ferramenta)) throw new Proibido("Ferramenta não permitida ao Jarvis.");
+  const { criarServidor } = await import("../agente/ferramentas.ts");
+  const { createMcpHandler } = await import("npm:@modelcontextprotocol/server@2.4.0");
+  const handler = createMcpHandler(() => criarServidor(banco), { onerror: (e: unknown) => console.error("jarvis-consulta: conector", e) });
+  const r = await handler.fetch(new Request("http://interno/mcp", {
+    method: "POST", headers: { "content-type": "application/json", accept: "application/json, text/event-stream" },
+    body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: ferramenta, arguments: args } }),
+  }));
+  return lerRespostaMcp(await r.text());
 }
+export const chamarDoConector = (adm: Db): Chamar => (ferramenta, args) => chamarFerramenta(bancoRestrito(adm), ferramenta, args, ["buscar_orcamento", "orcamento"]);
 
 export type DepsGravar = {
   adm: Db;

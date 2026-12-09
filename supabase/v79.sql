@@ -59,3 +59,37 @@ grant execute on function public.jarvis_orcamento_salvar(jsonb) to service_role;
 -- a função grava o agendamento e o histórico com a chave de servidor (idempotente; no Supabase o service_role já costuma ter)
 grant select, insert on public.agente_acoes to service_role;
 grant select, insert on public.agendamentos to service_role;
+
+-- ---------------------------------------------------------------------------------------------------------------------
+-- ENVIOS DO JARVIS (08/12/2026): WhatsApp e e-mail com TRAVA DE APROVAÇÃO, pela função "jarvis-consulta".
+-- Cada envio tem uma linha aqui: a prévia (destinatário, texto, anexos, avisos), o resumo (sha256) do conteúdo, o código de
+-- uso único que só a tela do Danilo mostra (guardado só como sha256), a hora da aprovação, o que saiu e o resultado.
+-- A linha é também a auditoria do envio. Só a função lê e grava (chave de servidor); ninguém pela tela; o papel agente_leitura não lê.
+-- Guarda telefone e texto da mensagem: log operacional (como email_envios), FORA do backup, do banco do PC e da restauração.
+-- Período de transição: PRESERVADA, não entra em espelho_legado_zerar() (não existe no sistema antigo, sem chave estrangeira).
+create table if not exists public.jarvis_envios (
+  id uuid primary key default gen_random_uuid(),
+  criado_em timestamptz not null default now(),
+  expira_em timestamptz not null,
+  canal text not null check (canal in ('whatsapp', 'email')),
+  pedido text not null default '',
+  solicitacao jsonb not null,                       -- os argumentos exatos que serão usados no envio
+  previa jsonb not null,                            -- a prévia que o Danilo viu (destinatário, texto, anexos, avisos)
+  destino_origem text not null check (destino_origem in ('cadastro', 'digitado')),   -- digitado = número/e-mail que o Danilo ditou
+  hash text not null,                               -- sha256 do conteúdo; o envio só sai se continuar igual
+  codigo_hash text not null,                        -- sha256 do código de aprovação (o código em si nunca fica guardado)
+  tentativas int not null default 0,
+  status text not null default 'previa' check (status in ('previa', 'aprovado', 'enviando', 'enviado', 'falhou', 'recusado', 'expirado')),
+  aprovado_em timestamptz,
+  enviado_em timestamptz,
+  resultado jsonb
+);
+create index if not exists jarvis_envios_dia on public.jarvis_envios (enviado_em);
+alter table public.jarvis_envios enable row level security;
+revoke all on public.jarvis_envios from public, anon, authenticated;
+grant all on public.jarvis_envios to service_role;
+do $$ begin
+  if exists (select 1 from pg_roles where rolname = 'agente_leitura') then
+    execute 'revoke all on public.jarvis_envios from agente_leitura';
+  end if;
+end $$;

@@ -20,6 +20,9 @@ verify_jwt = false
 [functions.equipe]
 verify_jwt = false
 
+[functions.jarvis-consulta]
+verify_jwt = false
+
 [functions.pedido]
 verify_jwt = false
 

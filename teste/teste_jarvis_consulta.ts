@@ -5,7 +5,7 @@
 const ok: string[] = [], falhas: string[] = [];
 const confere = (n: string, c: boolean, x = "") => (c ? ok : falhas).push(n + (x ? " (" + x + ")" : ""));
 const G: any = await import("../supabase/functions/jarvis-consulta/gravacoes.ts");
-const { classificar, Proibido, PedidoRuim, agendar, orcamentoSalvar, orcamentoBuscar, minhasGravacoes, bancoRestrito, lerRespostaMcp } = G;
+const { classificar, Proibido, PedidoRuim, osAbrir, osLancar, agendar, orcamentoSalvar, orcamentoBuscar, minhasGravacoes, bancoRestrito, lerRespostaMcp } = G;
 const AGORA = new Date("2026-12-08T15:00:00Z");
 
 const lanca = (f: () => unknown) => { try { f(); return null; } catch (e) { return e; } };
@@ -50,6 +50,25 @@ const base = () => ({
   orcamentos: [{ id: "o1", numero: 1, situacao: "elaboracao" }, { id: "o2", numero: 2, situacao: "aprovado", os_numero: 900 }, { id: "o3", numero: 3, situacao: "recusado" }, { id: "o4", numero: 4, situacao: "enviado" }],
   agente_acoes: [{ id: "a1", em: "2026-12-08", ferramenta: "jarvis:agendar", pedido: "x", tabela: "agendamentos", registro: "r" }, { id: "a2", em: "2026-12-07", ferramenta: "orcamento", pedido: "do Danilo", tabela: "orcamentos", registro: "z" }],
 });
+
+// ---------- O.S. (v80)
+{
+  confere("os_abrir e os_lancar passam", classificar({ acao: "os_abrir", placa: "ABC1D23" }) === "os_abrir" && classificar({ acao: "os_lancar", numero: 1, itens: [] }) === "os_lancar");
+  confere("os_lancar com campo estranho: 400", lanca(() => classificar({ acao: "os_lancar", numero: 1, status: "entregue" })) instanceof PedidoRuim);
+  const ch: any[] = [];
+  const c2 = async (f: string, a: any) => { ch.push({ f, a }); return { ok: true, dados: { gravado: a.confirmar === true } }; };
+  const dd: any = { adm: bancoFalso(base()), chamar: c2 };
+  let x: any = await osAbrir({ acao: "os_abrir", placa: "ABC1D23", reclamacao: "ruído  na frente", pedido: "abra OS" }, dd);
+  confere("os_abrir sem KM usa 0, prévia por padrão", ch[0].f === "abrir_os" && ch[0].a.km === "0" && ch[0].a.confirmar === false && ch[0].a.pedido.startsWith("[Jarvis]") && x.avisos_jarvis.length === 1, JSON.stringify(ch[0]));
+  x = await osLancar({ acao: "os_lancar", numero: 1927, confirmar: true, itens: [{ tipo: "peca", descricao: "pastilha de freio", qtd: 1.5, valor_unit: 100 }, { tipo: "servico", descricao: "troca", qtd: 1, valor_unit: 50 }] }, dd);
+  const it = ch[1].a.itens;
+  confere("os_lancar: caixa alta, peça inteira, confirma só se pedido", ch[1].f === "lancar_itens_os" && it[0].descricao === "PASTILHA DE FREIO" && it[0].qtd === 2 && it[1].descricao === "TROCA" && ch[1].a.confirmar === true && x.avisos_jarvis.length === 1, JSON.stringify(ch[1]));
+  confere("os_lancar sem número: 400", await osLancar({ acao: "os_lancar", itens: [{}] }, dd).then(() => false, (e: any) => e instanceof PedidoRuim));
+  confere("os_lancar item com campo estranho: 400", await osLancar({ acao: "os_lancar", numero: 1, itens: [{ tipo: "peca", descricao: "x", valor_unit: 1, status: "a" }] }, dd).then(() => false, (e: any) => e instanceof PedidoRuim));
+  const rr: any[] = []; const br = bancoRestrito({ rpc: (f: string) => { rr.push(f); return Promise.resolve({}); }, from: () => ({}) });
+  await br.rpc("agente_abrir_os", {}); await br.rpc("agente_lancar_itens_os", {}); const nega: any = await br.rpc("agente_receber_os", {});
+  confere("banco restrito liga só as duas funções novas", rr.join() === "jarvis_abrir_os,jarvis_lancar_itens_os" && !!nega.error);
+}
 
 // ---------- agendar
 let adm = bancoFalso(base()), chamadas: any[] = [];

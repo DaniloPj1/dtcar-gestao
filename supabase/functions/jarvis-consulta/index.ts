@@ -28,7 +28,7 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 import * as placa from "../placa/index.ts";
 import * as cpf from "../cpf/index.ts";
 import { aprovarEnvio, bancoEnvio, enviar, prepararEnvio, type ChamarEnvio } from "./envios.ts";
-import { agendar, chamarDoConector, chamarFerramenta, classificar, minhasGravacoes, orcamentoBuscar, orcamentoSalvar, PedidoRuim, Proibido, type Chamar } from "./gravacoes.ts";
+import { agendar, chamarDoConector, chamarFerramenta, classificar, minhasGravacoes, orcamentoBuscar, orcamentoSalvar, osAbrir, osLancar, PedidoRuim, Proibido, type Chamar } from "./gravacoes.ts";
 
 // deno-lint-ignore no-explicit-any
 type Db = any;
@@ -175,6 +175,8 @@ export async function atender(req: Request, injetar: DepsAtender = {}): Promise<
     if (tipo === "agendar") return json(await agendar(c, d));
     if (tipo === "orcamento_buscar") return json(await orcamentoBuscar(c, d));
     if (tipo === "orcamento_salvar") return json(await orcamentoSalvar(c, d));
+    if (tipo === "os_abrir") return json(await osAbrir(c, d));
+    if (tipo === "os_lancar") return json(await osLancar(c, d));
     return json(await minhasGravacoes(c, d));
   } catch (e) {
     if (e instanceof Proibido) return json({ ok: false, erro: e.message }, 403);

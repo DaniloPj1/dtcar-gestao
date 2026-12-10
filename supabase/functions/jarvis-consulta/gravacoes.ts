@@ -30,12 +30,18 @@ const PROIBIDOS_ORC = new Set(["itens_fora", "motivo", "aprovado_por", "forma_ap
 const CAMPOS_BUSCA = new Set(["acao", "numero", "placa", "situacao", "limite"]);
 const CAMPOS_AGENDA = new Set(["acao", "data", "hora", "cliente_id", "cliente", "veiculo_id", "placa", "veiculo", "servico", "obs", "pedido", "confirmar"]);
 const CAMPOS_MINHAS = new Set(["acao", "limite"]);
+const CAMPOS_CAD = new Set(["acao", "tipo", "campos", "pedido", "confirmar"]);
+/** O que o Jarvis pode preencher num cadastro NOVO (editar e excluir não são permitidos) */
+const CAMPOS_FICHA: Record<string, string[]> = {
+  cliente: ["nome", "telefone", "telefone2", "doc", "nascimento", "email", "cep", "rua", "complemento", "bairro", "cidade", "uf", "obs"],
+  veiculo: ["placa", "marca", "modelo", "ano", "cor", "motor", "combustivel", "km_atual", "chassi", "cliente_id"],
+};
 
 const txt = (s: unknown) => (typeof s === "string" || typeof s === "number" ? String(s) : "").replace(/\s+/g, " ").trim();
 const normPlaca = (p: unknown) => String(p ?? "").toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 7);
 const soCampos = (c: Json, ok: Set<string>) => { const x = Object.keys(c).find((k) => !ok.has(k)); if (x) throw new PedidoRuim("Campo não aceito: " + x + "."); };
 
-export type Tipo = "placa" | "cpf" | "agendar" | "orcamento_buscar" | "orcamento_salvar" | "minhas_gravacoes" | "preparar_envio" | "aprovar_envio" | "enviar";
+export type Tipo = "placa" | "cpf" | "agendar" | "orcamento_buscar" | "orcamento_salvar" | "minhas_gravacoes" | "salvar_cadastro" | "preparar_envio" | "aprovar_envio" | "enviar";
 /** O pedido é de uma ação permitida? Ação desconhecida ou proibida: Proibido (403). Campo fora da lista: PedidoRuim (400). */
 export function classificar(corpo: unknown): Tipo {
   if (!corpo || typeof corpo !== "object" || Array.isArray(corpo)) throw new PedidoRuim("Pedido inválido.");
@@ -50,6 +56,15 @@ export function classificar(corpo: unknown): Tipo {
       soCampos(c, CAMPOS_ORC); return "orcamento_salvar";
     }
     case "minhas_gravacoes": soCampos(c, CAMPOS_MINHAS); return "minhas_gravacoes";
+    case "salvar_cadastro": {
+      soCampos(c, CAMPOS_CAD);
+      const tipo = String(c.tipo), campos = c.campos;
+      if (!CAMPOS_FICHA[tipo]) throw new PedidoRuim("tipo deve ser cliente ou veiculo.");
+      if (!campos || typeof campos !== "object" || Array.isArray(campos)) throw new PedidoRuim("Informe os campos.");
+      const fora = Object.keys(campos).filter((k) => !CAMPOS_FICHA[tipo].includes(k));
+      if (fora.length) throw new PedidoRuim("Campo não permitido: " + fora.join(", "));
+      return "salvar_cadastro";
+    }
     case "preparar_envio": return "preparar_envio";   // os campos são conferidos em envios.ts (conferirEnvio)
     case "aprovar_envio": soCampos(c, new Set(["acao", "preview_id", "codigo"])); return "aprovar_envio";
     case "enviar": soCampos(c, new Set(["acao", "preview_id"])); return "enviar";
@@ -185,6 +200,43 @@ export async function agendar(c: Json, d: DepsGravar) {
   const { error: eh } = await d.adm.from("agente_acoes").insert({ ferramenta: "jarvis:agendar", pedido: txt(c.pedido).slice(0, 300), tabela: "agendamentos", registro: String(novo.id),
     antes: null, depois: linha, confirmado_por: MARCA_HISTORICO });
   return { ok: true, gravado: true, agendamento: { ...linha, id: novo.id }, ...(avisos.length ? { avisos } : {}), ...(eh ? { historico_nao_gravado: eh.message } : {}) };
+}
+
+// ---------- cadastro de cliente e de veículo (só NOVO)
+/** Banco da ferramenta salvar_cadastro: a sessão interna de administrador só consegue CRIAR cliente ou veículo */
+export function bancoCadastro(admin: Db): Db {
+  return {
+    rpc: (fn: string, args: Json = {}) => {
+      if (fn === "agente_exige_admin") return Promise.resolve({ data: null, error: null });
+      if (fn === "agente_fazer" && args.p_acao === "salvar_cadastro" && args.p && args.p.acao === "criar") return admin.rpc(fn, args);
+      return Promise.resolve({ data: null, error: { message: "Função não permitida ao Jarvis: " + fn } });
+    },
+    from: (t: string) => { throw new Proibido("Tabela não permitida ao Jarvis no cadastro: " + t); },
+  };
+}
+
+export async function salvarCadastro(c: Json, d: { adm: Db; chamar: (args: Json) => Promise<{ ok: boolean; dados?: any; erro?: string }> }) {
+  const tipo = String(c.tipo), campos: Json = {};
+  for (const [k, v] of Object.entries(c.campos as Json)) if (txt(v) !== "") campos[k] = k === "cliente_id" || k === "km_atual" || k === "nascimento" || k === "email" ? txt(v) : txt(v).toUpperCase();
+  const erros: string[] = [];
+  if (tipo === "cliente") {
+    if (!campos.nome) erros.push("Informe o nome do cliente.");
+    const doc = String(campos.doc || "").replace(/\D/g, "");
+    if (doc) {
+      const { data } = await d.adm.from("clientes").select("codigo,nome").eq("doc", doc).limit(1);
+      if (data && data[0]) erros.push("Esse CPF/CNPJ já está no cadastro: cliente " + data[0].codigo + " " + data[0].nome + ".");
+    }
+  } else {
+    const placa = normPlaca(campos.placa);
+    if (!/^[A-Z]{3}\d[A-Z0-9]\d{2}$/.test(placa)) erros.push("Informe a placa (ABC1D23).");
+    else {
+      const { data } = await d.adm.from("veiculos").select("placa,marca,modelo").eq("placa", placa).limit(1);
+      if (data && data[0]) erros.push("A placa " + placa + " já está no cadastro (" + txt(data[0].marca) + " " + txt(data[0].modelo) + ").");
+    }
+  }
+  if (erros.length) return { ok: false, gravado: false, erros };
+  const r = await d.chamar({ tipo, acao: "criar", campos, pedido: ("[Jarvis] " + txt(c.pedido)).slice(0, 300), confirmar: c.confirmar === true });
+  return r.ok ? { ok: true, gravado: c.confirmar === true, ...(r.dados as Json) } : { ok: false, gravado: false, erro: r.erro };
 }
 
 // ---------- o que o Jarvis gravou

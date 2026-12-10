@@ -13,6 +13,7 @@
 //   a vaga é reservada antes de chamar a API paga.
 // GRAVAÇÕES (ver gravacoes.ts): agendar, orcamento_buscar, orcamento_salvar (só enquanto é orçamento), minhas_gravacoes.
 //   Com confirmar=false devolve a prévia e não grava. Cada gravação fica em agente_acoes (ferramenta "jarvis:…").
+//   salvar_cadastro: só CRIA cliente ou veículo (mesma ferramenta do conector, prévia com confirmar=false); não edita nem exclui.
 // ENVIOS (ver envios.ts): preparar_envio -> aprovar_envio (código só na tela do Danilo) -> enviar. WhatsApp e e-mail, com prévia, hash e limite JARVIS_ENVIOS_DIA (padrão 20).
 //   NÃO existe aqui: aprovar/recusar/excluir orçamento, enviar a cliente, escrever em O.S., estoque, dinheiro, boleto, WhatsApp, e-mail.
 //
@@ -28,7 +29,7 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 import * as placa from "../placa/index.ts";
 import * as cpf from "../cpf/index.ts";
 import { aprovarEnvio, bancoEnvio, enviar, prepararEnvio, type ChamarEnvio } from "./envios.ts";
-import { agendar, chamarDoConector, chamarFerramenta, classificar, minhasGravacoes, orcamentoBuscar, orcamentoSalvar, PedidoRuim, Proibido, type Chamar } from "./gravacoes.ts";
+import { agendar, bancoCadastro, salvarCadastro, chamarDoConector, chamarFerramenta, classificar, minhasGravacoes, orcamentoBuscar, orcamentoSalvar, PedidoRuim, Proibido, type Chamar } from "./gravacoes.ts";
 
 // deno-lint-ignore no-explicit-any
 type Db = any;
@@ -173,6 +174,10 @@ export async function atender(req: Request, injetar: DepsAtender = {}): Promise<
       return json(tipo === "preparar_envio" ? await prepararEnvio(c, de) : tipo === "aprovar_envio" ? await aprovarEnvio(c, de) : await enviar(c, de));
     }
     if (tipo === "agendar") return json(await agendar(c, d));
+    if (tipo === "salvar_cadastro") {
+      const banco = bancoCadastro(await sessaoAdmin(adm));
+      return json(await salvarCadastro(c, { adm, chamar: (args) => chamarFerramenta(banco, "salvar_cadastro", args, ["salvar_cadastro"]) }));
+    }
     if (tipo === "orcamento_buscar") return json(await orcamentoBuscar(c, d));
     if (tipo === "orcamento_salvar") return json(await orcamentoSalvar(c, d));
     return json(await minhasGravacoes(c, d));

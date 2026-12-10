@@ -276,5 +276,11 @@ if (typeof (globalThis as any).Deno !== "undefined") {
   e = await J.executarJarvis({ acao: "cpf", cpf: "529.982.247-25" }, { fetch: apiFalsa, tokenPlaca: "t", tokenCpf: undefined, limiteDia: 2, ...consulta(null, { id: "c1", codigo: 5, nome: "Cliente", nascimento: "1990-01-01" }) });
   confere("CPF no cadastro com a trava cheia: ainda responde (não paga)", e.origem === "cadastro" && e.ok === true);
 }
+// ---------- cadastro de cliente e veículo (só criar)
+const bc = G.bancoCadastro({ rpc: () => Promise.resolve({ data: {}, error: null }) });
+confere("cadastro: só cria", (await bc.rpc("agente_fazer", { p_acao: "salvar_cadastro", p: { acao: "criar" } })).error === null
+  && (await bc.rpc("agente_fazer", { p_acao: "salvar_cadastro", p: { acao: "excluir" } })).error !== null);
+confere("cadastro: campo fora da lista recusado", lanca(() => classificar({ acao: "salvar_cadastro", tipo: "cliente", campos: { situacao: "x" } })) instanceof PedidoRuim);
+
 console.log(ok.length + " ok, " + falhas.length + " falhas");
 if (falhas.length) { console.log("FALHAS:\n - " + falhas.join("\n - ")); (globalThis as any).process?.exit?.(1); (globalThis as any).Deno?.exit?.(1); }

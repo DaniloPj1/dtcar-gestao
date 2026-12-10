@@ -4,6 +4,9 @@
 //   orcamento_buscar   — a ferramenta buscar_orcamento do conector.
 //   orcamento_salvar   — a ferramenta orcamento do conector (acao salvar): cria, edita campos e inclui/altera/remove itens,
 //                        SÓ enquanto o orçamento é orçamento (elaboracao ou enviado). Aprovado/virou O.S./recusado: só leitura.
+//   os_abrir           — a ferramenta abrir_os do conector (O.S. nova; KM 0 quando o Danilo não informa).
+//   os_lancar          — a ferramenta lancar_itens_os do conector (só INCLUI itens em O.S. aberta; nunca altera nem apaga; descrição em CAIXA ALTA,
+//                        produto em quantidade inteira). O Jarvis informa o número da O.S. que ele mesmo abriu (assunto corrente do lado dele).
 //   minhas_gravacoes   — lista o que o Jarvis gravou (histórico agente_acoes, linhas "jarvis:…").
 // Tudo que não é isso (aprovar, recusar, excluir, enviar, O.S., estoque, dinheiro, boleto, WhatsApp, e-mail…) devolve 403.
 // A ferramenta do conector roda aqui dentro com um "banco restrito": só as tabelas e funções que ela precisa, nada de apagar,
@@ -29,13 +32,16 @@ const CAMPOS_ORC = new Set(["acao", "numero", "cliente_id", "cliente", "veiculo_
 const PROIBIDOS_ORC = new Set(["itens_fora", "motivo", "aprovado_por", "forma_aprovacao"]);
 const CAMPOS_BUSCA = new Set(["acao", "numero", "placa", "situacao", "limite"]);
 const CAMPOS_AGENDA = new Set(["acao", "data", "hora", "cliente_id", "cliente", "veiculo_id", "placa", "veiculo", "servico", "obs", "pedido", "confirmar"]);
+const CAMPOS_OS_ABRIR = new Set(["acao", "placa", "km", "reclamacao", "cliente_id", "cliente", "veiculo", "box", "contato", "km_menor_confirmado", "abrir_mesmo_com_aberta", "pedido", "confirmar"]);
+const CAMPOS_OS_LANCAR = new Set(["acao", "numero", "itens", "lancar_mesmo_repetido", "pedido", "confirmar"]);
+const CAMPOS_ITEM = new Set(["tipo", "descricao", "qtd", "valor_unit", "custo_unit", "codigo", "peca_do_cliente"]);
 const CAMPOS_MINHAS = new Set(["acao", "limite"]);
 
 const txt = (s: unknown) => (typeof s === "string" || typeof s === "number" ? String(s) : "").replace(/\s+/g, " ").trim();
 const normPlaca = (p: unknown) => String(p ?? "").toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 7);
 const soCampos = (c: Json, ok: Set<string>) => { const x = Object.keys(c).find((k) => !ok.has(k)); if (x) throw new PedidoRuim("Campo não aceito: " + x + "."); };
 
-export type Tipo = "placa" | "cpf" | "agendar" | "orcamento_buscar" | "orcamento_salvar" | "minhas_gravacoes" | "preparar_envio" | "aprovar_envio" | "enviar";
+export type Tipo = "placa" | "cpf" | "agendar" | "orcamento_buscar" | "orcamento_salvar" | "os_abrir" | "os_lancar" | "minhas_gravacoes" | "preparar_envio" | "aprovar_envio" | "enviar";
 /** O pedido é de uma ação permitida? Ação desconhecida ou proibida: Proibido (403). Campo fora da lista: PedidoRuim (400). */
 export function classificar(corpo: unknown): Tipo {
   if (!corpo || typeof corpo !== "object" || Array.isArray(corpo)) throw new PedidoRuim("Pedido inválido.");
@@ -49,6 +55,8 @@ export function classificar(corpo: unknown): Tipo {
       if (Object.keys(c).some((k) => PROIBIDOS_ORC.has(k))) throw new Proibido("Aprovar, recusar e excluir orçamento não são permitidos ao Jarvis.");
       soCampos(c, CAMPOS_ORC); return "orcamento_salvar";
     }
+    case "abrir_os": case "os_abrir": soCampos(c, CAMPOS_OS_ABRIR); return "os_abrir";
+    case "lancar_itens_os": case "os_lancar": soCampos(c, CAMPOS_OS_LANCAR); return "os_lancar";
     case "minhas_gravacoes": soCampos(c, CAMPOS_MINHAS); return "minhas_gravacoes";
     case "preparar_envio": return "preparar_envio";   // os campos são conferidos em envios.ts (conferirEnvio)
     case "aprovar_envio": soCampos(c, new Set(["acao", "preview_id", "codigo"])); return "aprovar_envio";
@@ -64,6 +72,8 @@ export function bancoRestrito(adm: Db): Db {
     rpc: (fn: string, args: Json = {}) => {
       if (fn === "agente_exige_admin") return Promise.resolve({ data: null, error: null });   // quem confere é a chave do Jarvis e a lista de ações
       if (fn === "orcamento_salvar") return adm.rpc("jarvis_orcamento_salvar", args);
+      if (fn === "agente_abrir_os") return adm.rpc("jarvis_abrir_os", args);
+      if (fn === "agente_lancar_itens_os") return adm.rpc("jarvis_lancar_itens_os", args);
       return Promise.resolve({ data: null, error: { message: "Função não permitida ao Jarvis: " + fn } });
     },
     from: (tabela: string) => {
@@ -90,7 +100,7 @@ export function lerRespostaMcp(t: string): { ok: boolean; dados?: unknown; erro?
   try { return { ok: true, dados: JSON.parse(tx) }; } catch { return { ok: true, dados: { texto: tx } }; }
 }
 
-export type Chamar = (ferramenta: "buscar_orcamento" | "orcamento", args: Json) => Promise<{ ok: boolean; dados?: any; erro?: string }>;
+export type Chamar = (ferramenta: "buscar_orcamento" | "orcamento" | "abrir_os" | "lancar_itens_os", args: Json) => Promise<{ ok: boolean; dados?: any; erro?: string }>;
 /** Roda uma ferramenta do conector "agente" aqui dentro (o MESMO código, com as mesmas validações e o fluxo prévia/confirmar) com o banco dado */
 export async function chamarFerramenta(banco: Db, ferramenta: string, args: Json, permitidas: string[]) {
   if (!permitidas.includes(ferramenta)) throw new Proibido("Ferramenta não permitida ao Jarvis.");
@@ -103,7 +113,7 @@ export async function chamarFerramenta(banco: Db, ferramenta: string, args: Json
   }));
   return lerRespostaMcp(await r.text());
 }
-export const chamarDoConector = (adm: Db): Chamar => (ferramenta, args) => chamarFerramenta(bancoRestrito(adm), ferramenta, args, ["buscar_orcamento", "orcamento"]);
+export const chamarDoConector = (adm: Db): Chamar => (ferramenta, args) => chamarFerramenta(bancoRestrito(adm), ferramenta, args, ["buscar_orcamento", "orcamento", "abrir_os", "lancar_itens_os"]);
 
 export type DepsGravar = {
   adm: Db;
@@ -138,6 +148,35 @@ export async function orcamentoSalvar(c: Json, d: DepsGravar) {
   if (!c.numero) args.obs_internas = ((typeof c.obs_internas === "string" ? c.obs_internas + " " : "") + "[criado pelo Jarvis]").trim();
   const r = await d.chamar("orcamento", args);
   return r.ok ? { ok: true, ...(r.dados as Json) } : { ok: false, erro: r.erro };
+}
+
+// ---------- O.S.
+/** Abre a O.S. (prévia com confirmar=false). KM não informado = 0 (regra do Danilo). Nunca aceita cliente/veículo fora do que a ferramenta valida. */
+export async function osAbrir(c: Json, d: DepsGravar) {
+  const { acao: _a, confirmar, ...resto } = c;
+  const km = resto.km === undefined || resto.km === null || String(resto.km).trim() === "" ? "0" : String(resto.km);
+  const args: Json = { ...resto, km, confirmar: confirmar === true, pedido: ("[Jarvis] " + txt(resto.pedido)).trim().slice(0, 300) };
+  if (typeof args.reclamacao === "string") args.reclamacao = txt(args.reclamacao);
+  const r = await d.chamar("abrir_os", args);
+  return r.ok ? { ok: true, ...(r.dados as Json), ...(c.km === undefined ? { avisos_jarvis: ["KM não informado: usei 0."] } : {}) } : { ok: false, erro: r.erro };
+}
+
+/** Inclui itens numa O.S. aberta. Descrição em CAIXA ALTA; peça (produto) sempre em quantidade inteira (arredonda para cima). Só inclui. */
+export async function osLancar(c: Json, d: DepsGravar) {
+  if (!(Number.isInteger(c.numero) && c.numero > 0)) throw new PedidoRuim("Informe o número da O.S.");
+  if (!Array.isArray(c.itens) || !c.itens.length) throw new PedidoRuim("Informe pelo menos um item.");
+  const avisos: string[] = [];
+  const itens = (c.itens as Json[]).map((it) => {
+    if (!it || typeof it !== "object") throw new PedidoRuim("Item inválido.");
+    const x = Object.keys(it).find((k) => !CAMPOS_ITEM.has(k)); if (x) throw new PedidoRuim("Campo de item não aceito: " + x + ".");
+    const novo: Json = { ...it, descricao: txt(it.descricao).toUpperCase() };
+    if (it.tipo === "peca" && it.qtd !== undefined && !Number.isInteger(it.qtd)) { novo.qtd = Math.max(1, Math.ceil(Number(it.qtd))); avisos.push(novo.descricao + ": quantidade " + it.qtd + " arredondada para " + novo.qtd + "."); }
+    return novo;
+  });
+  const { acao: _a, confirmar, ...resto } = c;
+  const args: Json = { ...resto, itens, confirmar: confirmar === true, pedido: ("[Jarvis] " + txt(resto.pedido)).trim().slice(0, 300) };
+  const r = await d.chamar("lancar_itens_os", args);
+  return r.ok ? { ok: true, ...(r.dados as Json), ...(avisos.length ? { avisos_jarvis: avisos } : {}) } : { ok: false, erro: r.erro };
 }
 
 // ---------- agendamento

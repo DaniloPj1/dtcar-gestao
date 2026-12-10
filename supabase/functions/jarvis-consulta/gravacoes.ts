@@ -55,8 +55,8 @@ export function classificar(corpo: unknown): Tipo {
       if (Object.keys(c).some((k) => PROIBIDOS_ORC.has(k))) throw new Proibido("Aprovar, recusar e excluir orçamento não são permitidos ao Jarvis.");
       soCampos(c, CAMPOS_ORC); return "orcamento_salvar";
     }
-    case "os_abrir": soCampos(c, CAMPOS_OS_ABRIR); return "os_abrir";
-    case "os_lancar": soCampos(c, CAMPOS_OS_LANCAR); return "os_lancar";
+    case "abrir_os": case "os_abrir": soCampos(c, CAMPOS_OS_ABRIR); return "os_abrir";
+    case "lancar_itens_os": case "os_lancar": soCampos(c, CAMPOS_OS_LANCAR); return "os_lancar";
     case "minhas_gravacoes": soCampos(c, CAMPOS_MINHAS); return "minhas_gravacoes";
     case "preparar_envio": return "preparar_envio";   // os campos são conferidos em envios.ts (conferirEnvio)
     case "aprovar_envio": soCampos(c, new Set(["acao", "preview_id", "codigo"])); return "aprovar_envio";

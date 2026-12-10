@@ -10,7 +10,7 @@ const AGORA = new Date("2026-12-08T15:00:00Z");
 
 const lanca = (f: () => unknown) => { try { f(); return null; } catch (e) { return e; } };
 // ---------- só as ações permitidas
-for (const a of ["aprovar", "recusar", "excluir", "whatsapp_enviar_direto", "orcamento_aprovar", "alterar_os", "lancar_itens_os", "receber_os", "desconto_os", "emitir_boleto", "boleto",
+for (const a of ["aprovar", "recusar", "excluir", "whatsapp_enviar_direto", "orcamento_aprovar", "alterar_os", "receber_os", "desconto_os", "emitir_boleto", "boleto",
   "movimentar_estoque", "produto", "whatsapp_enviar", "email_enviar", "saldo", "completa", "consultar", "transferir", ""]) {
   confere("403 para a ação " + (a || "(vazia)"), lanca(() => classificar({ acao: a })) instanceof Proibido);
 }
@@ -53,6 +53,7 @@ const base = () => ({
 
 // ---------- O.S. (v80)
 {
+  confere("abrir_os e lancar_itens_os (nomes do conector) também passam", classificar({ acao: "abrir_os", placa: "A" }) === "os_abrir" && classificar({ acao: "lancar_itens_os", numero: 1, itens: [] }) === "os_lancar");
   confere("os_abrir e os_lancar passam", classificar({ acao: "os_abrir", placa: "ABC1D23" }) === "os_abrir" && classificar({ acao: "os_lancar", numero: 1, itens: [] }) === "os_lancar");
   confere("os_lancar com campo estranho: 400", lanca(() => classificar({ acao: "os_lancar", numero: 1, status: "entregue" })) instanceof PedidoRuim);
   const ch: any[] = [];

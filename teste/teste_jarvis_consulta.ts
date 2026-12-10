@@ -5,7 +5,7 @@
 const ok: string[] = [], falhas: string[] = [];
 const confere = (n: string, c: boolean, x = "") => (c ? ok : falhas).push(n + (x ? " (" + x + ")" : ""));
 const G: any = await import("../supabase/functions/jarvis-consulta/gravacoes.ts");
-const { classificar, Proibido, PedidoRuim, osAbrir, osLancar, agendar, orcamentoSalvar, orcamentoBuscar, minhasGravacoes, bancoRestrito, lerRespostaMcp } = G;
+const { classificar, Proibido, PedidoRuim, osAbrir, osLancar, osTecnico, agendar, orcamentoSalvar, orcamentoBuscar, minhasGravacoes, bancoRestrito, lerRespostaMcp } = G;
 const AGORA = new Date("2026-12-08T15:00:00Z");
 
 const lanca = (f: () => unknown) => { try { f(); return null; } catch (e) { return e; } };
@@ -66,6 +66,10 @@ const base = () => ({
   confere("os_lancar: caixa alta, peça inteira, confirma só se pedido", ch[1].f === "lancar_itens_os" && it[0].descricao === "PASTILHA DE FREIO" && it[0].qtd === 2 && it[1].descricao === "TROCA" && ch[1].a.confirmar === true && x.avisos_jarvis.length === 1, JSON.stringify(ch[1]));
   confere("os_lancar sem número: 400", await osLancar({ acao: "os_lancar", itens: [{}] }, dd).then(() => false, (e: any) => e instanceof PedidoRuim));
   confere("os_lancar item com campo estranho: 400", await osLancar({ acao: "os_lancar", numero: 1, itens: [{ tipo: "peca", descricao: "x", valor_unit: 1, status: "a" }] }, dd).then(() => false, (e: any) => e instanceof PedidoRuim));
+  x = await osTecnico({ acao: "os_tecnico", numero: 1978, tecnico: " João ", confirmar: false }, dd);
+  const t = ch[ch.length - 1];
+  confere("os_tecnico manda só dados.tecnico", t.f === "alterar_os" && JSON.stringify(Object.keys(t.a).sort()) === JSON.stringify(["confirmar", "dados", "numero", "pedido"]) && t.a.dados.tecnico === "João" && t.a.confirmar === false, JSON.stringify(t));
+  confere("os_tecnico: campo estranho e sem técnico: 400", lanca(() => classificar({ acao: "os_tecnico", numero: 1, tecnico: "a", dados: {} })) instanceof PedidoRuim && await osTecnico({ numero: 1, tecnico: "" }, dd).then(() => false, (e: any) => e instanceof PedidoRuim));
   const rr: any[] = []; const br = bancoRestrito({ rpc: (f: string) => { rr.push(f); return Promise.resolve({}); }, from: () => ({}) });
   await br.rpc("agente_abrir_os", {}); await br.rpc("agente_lancar_itens_os", {}); const nega: any = await br.rpc("agente_receber_os", {});
   confere("banco restrito liga só as duas funções novas", rr.join() === "jarvis_abrir_os,jarvis_lancar_itens_os" && !!nega.error);
@@ -123,7 +127,8 @@ confere("minhas_gravacoes: só as linhas jarvis:…, sem antes/depois", r.quanti
 const brutos: any = bancoFalso(base()), rest = bancoRestrito(brutos);
 confere("restrito: rpc agente_exige_admin passa; orcamento_salvar vira jarvis_orcamento_salvar", (await rest.rpc("agente_exige_admin")).error === null
   && (await rest.rpc("orcamento_salvar", { p: 1 })).data.fn === "jarvis_orcamento_salvar");
-for (const fn of ["orcamento_aprovar", "agente_fazer", "receber_os", "sincronizar_alteracao_os", "abrir_os", "lancar_itens_os"]) {
+  confere("restrito: agente_fazer vira jarvis_fazer_os_tecnico (a função do banco só aceita alterar_os com tecnico)", (await rest.rpc("agente_fazer", { p_acao: "alterar_os" })).data.fn === "jarvis_fazer_os_tecnico");
+for (const fn of ["orcamento_aprovar", "receber_os", "sincronizar_alteracao_os", "abrir_os", "lancar_itens_os"]) {
   confere("restrito: rpc " + fn + " bloqueada", (await rest.rpc(fn, {})).error !== null);
 }
 confere("restrito: leitura de orcamentos/clientes/veiculos liberada", ["orcamentos", "orcamento_itens", "clientes", "veiculos", "config"].every((t) => !lanca(() => rest.from(t).select("*"))));

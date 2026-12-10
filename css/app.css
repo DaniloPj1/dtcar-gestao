@@ -3484,3 +3484,23 @@ button.kpi{text-align:left;font:inherit;color:inherit;cursor:pointer}
   .ce-wb{max-width:88%}
 }
 @media print{.ce-phone{display:none}}
+
+/* Escolha do tema (10/12/2026): opções à vista no menu do usuário e em Sistema; sol e lua na barra preta */
+.tema-esc{display:flex;flex-direction:column;gap:6px;padding:6px 8px 8px}
+.tema-esc.compacto{padding:0}
+.tema-rot{font-size:13px;font-weight:600;color:var(--muted)}
+.tema-seg{display:flex;border:1px solid var(--line);border-radius:9px;overflow:hidden}
+.tema-seg button{flex:1;display:flex;align-items:center;justify-content:center;gap:6px;background:var(--surface);color:var(--ink);border:0;border-right:1px solid var(--line);padding:8px 10px;font:600 14px var(--f-body);cursor:pointer;white-space:nowrap;height:auto}
+.tema-seg button:last-child{border-right:0}
+.tema-seg button svg{width:17px;height:17px;flex:none}
+.tema-seg button:hover{background:var(--surface-2)}
+.tema-seg button.on{background:var(--brand-strong);color:#fff}
+:root[data-tema="escuro"] .tema-seg button.on{background:var(--brand);color:#fff}
+@media (prefers-color-scheme: dark){:root:not([data-tema="claro"]) .tema-seg button.on{background:var(--brand);color:#fff}}
+.tema-obs{font-size:12.5px;color:var(--muted);white-space:normal}
+.tema-barra{display:flex;align-items:center;gap:2px;background:rgba(255,255,255,.07);border-radius:9px;padding:3px}
+.tema-barra button{width:32px;height:32px;display:grid;place-items:center;background:none;border:0;border-radius:7px;color:#9fabb8;cursor:pointer;padding:0}
+.tema-barra button svg{width:18px;height:18px}
+.tema-barra button:hover{color:#fff;background:rgba(255,255,255,.09)}
+.tema-barra button.on{background:#fff;color:#10151c}
+.usr-pop .tema-esc{min-width:310px}

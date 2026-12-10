@@ -11,20 +11,30 @@ const ICON_SOL = html`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor"
 const ICON_LUA = html`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 14.5A8 8 0 019.5 4a8 8 0 1010.5 10.5z"/></svg>`;
 const ICON_BUSCA = html`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L21 21"/></svg>`;
 
-/** Botão de tema: Claro → Escuro → Automático */
-export function BotaoTema({ classe, comTexto }) {
+const ICON_HORA = html`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>`;
+/**
+ * Escolha do tema (pedido do Danilo em 10/12/2026: "quero os dois ali disponível, colocar um e clicar o outro").
+ * Antes era um botão só que girava Claro → Escuro → Automático → Horário, e quem estava no "Automático" com o Windows escuro
+ * ficava no escuro sem achar como voltar. Agora as opções ficam à vista, lado a lado, e a escolhida fica marcada.
+ * "Automático" (segue o Windows) saiu da tela; quem já estava nele continua assim até escolher outra opção.
+ */
+export function EscolhaTema({ compacto }) {
   const [, setN] = useState(0);
   useEffect(() => { const f = () => setN(n => n + 1); window.addEventListener("dtcar-tema", f); const m = matchMedia("(prefers-color-scheme: dark)"); m.addEventListener && m.addEventListener("change", f);
     return () => { window.removeEventListener("dtcar-tema", f); m.removeEventListener && m.removeEventListener("change", f); }; }, []);
   useEffect(ligarRelogioDoTema, []);   // tema por horário: troca sozinho às 6h e às 18h com o sistema aberto
   const esc = temaEscolhido(), ef = temaEfetivo();
-  // Claro → Escuro → Automático (segue o Windows) → Por horário (claro das 6h às 18h) → Claro…
-  const prox = esc === "claro" ? "escuro" : esc === "escuro" ? "auto" : esc === "auto" ? "horario" : "claro";
-  const NOME = { claro: "Tema claro", escuro: "Tema escuro", auto: "Tema automático", horario: "Tema pelo horário" };
-  const rot = NOME[esc] || NOME.auto;
-  const dica = esc === "horario" ? "Tema pelo horário: claro das " + CLARO_DE + "h às " + CLARO_ATE + "h, escuro no resto" : rot;
-  return html`<button type="button" class=${classe || "btn btn-sm"} title=${dica + " · clique para " + NOME[prox].toLowerCase()} aria-label=${rot} onClick=${() => aplicarTema(prox)}>
-    ${ef === "escuro" ? ICON_LUA : ICON_SOL}${comTexto ? html`<span>${rot}</span>` : null}</button>`;
+  const OPC = [["claro", "Claro", ICON_SOL, "Tema claro (dia)"], ["escuro", "Escuro", ICON_LUA, "Tema escuro (noite)"],
+    ["horario", "Pelo horário", ICON_HORA, "Claro das " + CLARO_DE + "h às " + CLARO_ATE + "h, escuro no resto"]];
+  return html`<div class=${"tema-esc" + (compacto ? " compacto" : "")}>
+    <span class="tema-rot">Tema da tela</span>
+    <div class="tema-seg" role="radiogroup" aria-label="Tema da tela">
+      ${OPC.map(([v, rot, ic, dica]) => html`<button type="button" role="radio" aria-checked=${esc === v ? "true" : "false"} class=${esc === v ? "on" : ""} title=${dica}
+        onClick=${e => { e.stopPropagation(); aplicarTema(v); }}>${ic}<span>${rot}</span></button>`)}
+    </div>
+    ${esc === "auto" ? html`<small class="tema-obs">Hoje segue o Windows (${ef === "escuro" ? "escuro" : "claro"}). Escolha uma opção acima.</small>`
+      : esc === "horario" ? html`<small class="tema-obs">Agora: ${ef === "escuro" ? "escuro" : "claro"} (claro das ${CLARO_DE}h às ${CLARO_ATE}h).</small>` : null}
+  </div>`;
 }
 
 /* ---------- Busca geral (pedido do Danilo em 05/12/2026) ----------
@@ -120,7 +130,7 @@ function Relogio() {
   return html`<div class="rel" role="timer" title=${t.toLocaleDateString("pt-BR", { weekday: "long", day: "numeric", month: "long", year: "numeric" })}><span class="hh">${p(t.getHours())}:${p(t.getMinutes())}</span><span class="ss">:${p(t.getSeconds())}</span><small class="dt">${dt}</small></div>`;
 }
 
-/** Usuário da barra preta: nome, papel e uma lista com tema, instalar no computador e sair */
+/** Usuário da barra preta: nome, papel e uma lista com a escolha do tema, instalar no computador e sair */
 function MenuUsuario() {
   const { perfil, sair } = useApp();
   const [aberto, setAberto] = useState(false), ref = useRef(null);
@@ -136,17 +146,26 @@ function MenuUsuario() {
   return html`<div class="usr" ref=${ref}>
     <button type="button" class="usr-btn" aria-haspopup="true" aria-expanded=${aberto ? "true" : "false"} onClick=${() => setAberto(!aberto)}><span class="usr-av">${iniciais}</span><span class="usr-t"><b>${perfil.nome}</b><small>${papel}</small></span></button>
     ${aberto ? html`<div class="usr-pop" role="menu">
-      <${BotaoTema} classe="usr-it" comTexto=${true} />
+      <${EscolhaTema} />
       <${BotaoInstalar} classe="usr-it" texto="Instalar no computador" />
       <div class="usr-sep"></div>
       <button type="button" class="usr-it usr-sair" onClick=${sair}>${I.sair}<span>Sair</span></button>
     </div>` : null}
   </div>`;
 }
+/** Sol e lua direto na barra preta: um clique troca entre claro e escuro, sem abrir menu. */
+function TemaNaBarra() {
+  const [, setN] = useState(0);
+  useEffect(() => { const f = () => setN(n => n + 1); window.addEventListener("dtcar-tema", f); return () => window.removeEventListener("dtcar-tema", f); }, []);
+  const ef = temaEfetivo(), esc = temaEscolhido();
+  const b = (v, ic, rot) => html`<button type="button" aria-pressed=${ef === v ? "true" : "false"} class=${ef === v ? "on" : ""}
+    title=${rot + (esc === "horario" ? " (hoje está pelo horário; clicar fixa este tema)" : "")} aria-label=${rot} onClick=${() => aplicarTema(v)}>${ic}</button>`;
+  return html`<div class="tema-barra" role="group" aria-label="Tema da tela">${b("claro", ICON_SOL, "Tema claro")}${b("escuro", ICON_LUA, "Tema escuro")}</div>`;
+}
 /** Barra preta de cima (só PC): logo, busca geral, relógio, situação, avisos e usuário */
 export function BarraPreta({ offline, pend, enviarFila, onLogo }) {
   return html`<${BuscaGeral} /><${Relogio} />
-    <${Situacao} offline=${offline} pend=${pend} enviarFila=${enviarFila} /><${Sino} /><${MenuUsuario} />`;
+    <${Situacao} offline=${offline} pend=${pend} enviarFila=${enviarFila} /><${TemaNaBarra} /><${Sino} /><${MenuUsuario} />`;
 }
 
 /** Situação da conexão, da fila e da pasta de dados */

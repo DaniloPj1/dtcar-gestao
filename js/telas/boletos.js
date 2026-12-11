@@ -61,7 +61,7 @@ const LS_VENC_BOL = "dtcar-boletos-venc";
 export function Boletos() {
   const { dados, cfg, perfil, avisar, confirmar, recarregar, ir } = useApp();
   const [aba, setAba] = useState("painel"), [boletos, setBoletos] = useState(null), [arquivos, setArquivos] = useState([]), [erro, setErro] = useState("");
-  const [nfs, setNfs] = useState({});
+  const [nfs, setNfs] = useState({}), [diaLiq, setDiaLiq] = useState(hojeISO());
   const [marcadas, setMarcadas] = useState({}), [ocupado, setOcupado] = useState(""), [resultado, setResultado] = useState(null), [ajustes, setAjustes] = useState(false), [q, setQ] = useState("");
   // filtro por data de vencimento dos boletos, guardado no aparelho (pedido do Danilo em 25/11/2026)
   const [venc, setVenc] = useState(() => lsGet(LS_VENC_BOL) || { venc: "", de: "", ate: "" });
@@ -194,6 +194,58 @@ export function Boletos() {
     await recarregar(["receber", "ordens"]); await ler();
   };
 
+  /** Pela API: baixa os boletos pagos num dia. A lista "liquidados" só diz QUAIS nossos números foram pagos; valor e data vêm da consulta
+   *  de cada boleto (formato já provado). Boleto sem O.S. não entra. Sem gravar (gravar=false) só mostra o que seria lançado. */
+  const baixarLiquidados = async (dia, gravar) => {
+    if (cob.ambiente !== "producao") { setErro("A API está no ambiente de teste (Sandbox): não há boletos de verdade para consultar."); return null; }
+    setOcupado("liquidados"); setErro("");
+    const log = []; let n = 0;
+    try {
+      const r0 = await api.sicredi({ acao: "liquidados", ambiente: "producao", dia });
+      const vistos = new Set(), nossos = [];
+      for (const it of (r0 && r0.itens) || []) {
+        const nn = soDig([it && it.nossoNumero, it && it.nosso_numero, it && it.numeroNossoNumero].find(v => v != null && soDig(v)) || "");
+        if (!nn) { log.push(["warn", "Item da lista do banco não reconhecido (sem nosso número): conferir no Portal PJ."]); continue; }
+        if (!vistos.has(nn)) { vistos.add(nn); nossos.push(nn); }
+      }
+      if (!nossos.length && !log.length) log.push(["muted", "O banco não informou boleto pago em " + fmtData(dia) + "."]);
+      for (const nn of nossos) {
+        const b = (boletos || []).find(x => soDig(x.nosso_numero) === nn || x.nosso_numero === nn);
+        if (!b) { log.push(["warn", nossoNumeroFmt(nn) + ": pago no banco, mas não é boleto deste sistema."]); continue; }
+        const quem = b.pagador_nome + " " + reais(b.valor);
+        if (b.situacao === "pago") { log.push(["muted", quem + ": pagamento já registrado antes."]); continue; }
+        if (!b.ordem_id) { log.push(["muted", quem + ": boleto sem O.S. — não entra."]); continue; }
+        const r = await api.sicredi({ acao: "consultar", ambiente: "producao", nosso_numero: b.nosso_numero }), s = situacaoDaApi(r.situacao);
+        if (!s.pago) { log.push(["warn", quem + ": o banco não confirmou o pagamento (" + r.situacao + "). Nada foi lançado."]); continue; }
+        const liq = r.dadosLiquidacao || {}, valorPago = Number(liq.valor) || Number(b.valor), data = (liq.data || dia || hojeISO()).slice(0, 10);
+        const o = dados.ordens.find(x => x.id === b.ordem_id) || {}, falta = Math.max(0, Number(o.total || 0) - Number(o.recebido || 0));
+        let aviso = "";
+        // só compara com a O.S. que está carregada: sem ela, "faltava R$ 0,00" seria alarme falso
+        if (o.id && valorPago > falta + 0.009) {
+          aviso = "O.S. " + (o.numero || b.os_numero) + ": pago " + reais(valorPago) + ", faltava " + reais(falta) + " — excedente de " + reais(valorPago - falta) + ". Confira (juros, multa ou valor lançado a mais).";
+          log.push(["warn", aviso]);
+        }
+        n++;
+        if (!gravar) { log.push(["ok", quem + ": vai lançar " + reais(valorPago) + " na O.S. " + (o.numero || b.os_numero) + " (" + s.forma + ", " + fmtData(data) + ")."]); continue; }
+        log.push(await registrarPagamento(b, { valorPago, data, dataCredito: r.dataPrevisaoPagamento || null, forma: s.forma, ocorrencia: "Baixa do dia " + fmtData(dia) + ". Situação no banco: " + r.situacao + (aviso ? ". ATENÇÃO: " + aviso : "") }));
+      }
+    } catch (e) { log.push(["bad", "Parou: " + e.message]); }
+    setOcupado("");
+    if (!gravar) return { log, n };
+    setResultado({ titulo: "Pagos do dia " + fmtData(dia) + " (API do Sicredi)", linhas: log });
+    await recarregar(["receber", "ordens"]); await ler();
+    return { log, n };
+  };
+  /** Dois passos: mostra a prévia do que será lançado e só grava depois do "sim" */
+  const pedirLiquidados = async () => {
+    const prev = await baixarLiquidados(diaLiq, false);
+    if (!prev) return;
+    if (!prev.n) return setResultado({ titulo: "Pagos do dia " + fmtData(diaLiq), linhas: prev.log.length ? prev.log : [["muted", "Nada a lançar."]] });
+    const sim = await confirmar({ titulo: "Baixar os pagos de " + fmtData(diaLiq), botao: "Lançar " + prev.n + " pagamento(s)",
+      texto: html`<span>Confira antes de lançar. Cada pagamento vira recibo na O.S. e baixa a parcela:<span class="lista-simples">${prev.log.map((l, i) => html`<span key=${i}>${l[1]}</span>`)}</span></span>` });
+    if (sim) await baixarLiquidados(diaLiq, true);
+  };
+
   /** Lê o arquivo de retorno e aplica cada ocorrência */
   const importar = async arquivo => {
     if (!arquivo) return;
@@ -283,7 +335,9 @@ export function Boletos() {
 
   return html`<div class="pagina larga-media financeiro">
     <div class="painel-topo"><div><h1>Boletos Sicredi</h1><span class="sub">Boleto com QR Code Pix · carteira ${codigoBeneficiario(cob)} · ${porApi ? "API do Sicredi (" + (cob.ambiente === "producao" ? "produção" : "ambiente de teste") + ")" : "arquivo de remessa e retorno"}</span></div>
-      <span class="rec-acoes">${porApi ? html`<button type="button" class="btn" disabled=${!!ocupado} onClick=${atualizarPelaApi}>${ocupado === "atualizar" ? "Consultando…" : "Atualizar pagamentos"}</button>` : null}
+      <span class="rec-acoes acoes-bol">${porApi ? html`<button type="button" class="btn" disabled=${!!ocupado} onClick=${atualizarPelaApi}>${ocupado === "atualizar" ? "Consultando…" : "Atualizar pagamentos"}</button>
+        <label class="filtro dia-liq"><span>Pagos no dia</span><input class="inp" type="date" value=${diaLiq} onInput=${e => setDiaLiq(e.target.value || hojeISO())} /></label>
+        <button type="button" class="btn btn-pri" disabled=${!!ocupado || !diaLiq} onClick=${pedirLiquidados}>${ocupado === "liquidados" ? "Consultando…" : "Baixar os pagos do dia"}</button>` : null}
       <button type="button" class="btn" onClick=${() => setAjustes(true)}>Dados da carteira</button></span></div>
     ${cfg.espelhoLegado !== false ? html`<div class="aviso">Período de transição: só gere boletos reais depois da virada. Até lá, use ${porApi ? html`o <b>Testar ligação</b> (Dados da carteira)` : html`o <b>arquivo de teste</b>`} para os testes.</div>` : null}
     ${porApi && cob.ambiente !== "producao" ? html`<div class="aviso">A API está no <b>ambiente de teste do Sicredi (Sandbox)</b>: dá para testar a ligação, mas nenhum boleto de verdade é registrado. Troque para Produção em Dados da carteira quando o Sicredi liberar.</div>` : null}

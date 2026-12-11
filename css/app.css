@@ -3504,3 +3504,11 @@ button.kpi{text-align:left;font:inherit;color:inherit;cursor:pointer}
 .tema-barra button:hover{color:#fff;background:rgba(255,255,255,.09)}
 .tema-barra button.on{background:#fff;color:#10151c}
 .usr-pop .tema-esc{min-width:310px}
+/* Boletos Sicredi › "Pagos no dia" (baixa dos liquidados pela API): rótulo pequeno em cima do campo de data */
+.dia-liq{display:flex;flex-direction:column;gap:2px;font-size:13px;color:var(--muted)}
+.dia-liq .inp{min-height:38px;font-size:15px;color:var(--ink)}
+.lista-simples{display:block;margin-top:8px;font-size:15px;line-height:1.35}
+.lista-simples span{display:block;margin:4px 0 4px 14px;text-indent:-14px}
+.lista-simples span::before{content:"• ";color:var(--muted)}
+/* no celular os botões da tela de Boletos quebram linha em vez de estourar a largura (só esta tela) */
+@media (max-width:640px){.acoes-bol{flex-wrap:wrap;width:100%}.acoes-bol .dia-liq{flex:1 1 130px}}

@@ -16,8 +16,8 @@ try:
     pg.add_init_script("""(() => { const d = window.__DB;
       d.config = { nome: "DTCAR CENTRO AUTOMOTIVO LTDA", cnpj: "49016409000195", cidade: "Colatina", espelhoLegado: false, cobranca: { modo: "api", ambiente: "sandbox", jurosMes: 2, multa: 2 } };
       Object.assign(d.clientes[0], { doc: "52998224725", rua: "Rua das Flores, 100", bairro: "Centro", cep: "29700-000", cidade: "Colatina", uf: "ES" });
-      d.receber.push({ id: "r1", ordem_id: "o3", cliente_id: "c1", cliente_nome: "Cliente Teste", descricao: "OS 01897", forma: "Boleto", parcela: 1, parcelas: 2, valor: 450.5, vencimento: "2026-12-10", status: "aberta", criado_em: "2026-11-05T09:00:00-03:00" },
-        { id: "r2", ordem_id: "o3", cliente_id: "c1", cliente_nome: "Cliente Teste", descricao: "OS 01897", forma: "Boleto", parcela: 2, parcelas: 2, valor: 450.5, vencimento: "2027-01-10", status: "aberta", criado_em: "2026-11-05T09:00:00-03:00" },
+      d.receber.push({ id: "r1", ordem_id: "o3", cliente_id: "c1", cliente_nome: "Cliente Teste", descricao: "OS 01897", forma: "Boleto", parcela: 1, parcelas: 2, valor: 450.5, vencimento: "2027-12-10", status: "aberta", criado_em: "2026-11-05T09:00:00-03:00" },
+        { id: "r2", ordem_id: "o3", cliente_id: "c1", cliente_nome: "Cliente Teste", descricao: "OS 01897", forma: "Boleto", parcela: 2, parcelas: 2, valor: 450.5, vencimento: "2028-01-10", status: "aberta", criado_em: "2026-11-05T09:00:00-03:00" },
         { id: "r0", ordem_id: "o3", cliente_id: "c1", cliente_nome: "Cliente Teste", descricao: "OS 01823", forma: "Boleto", parcela: 1, parcelas: 1, valor: 1735.95, vencimento: "2026-11-20", status: "aberta", criado_em: "2026-11-02T15:00:00-03:00" });
       d.recibos = []; })()""")
     U = "http://localhost:8767/"
@@ -44,6 +44,7 @@ try:
     pg.select_option("#cb-amb", "producao"); pg.click("[role=dialog] button:has-text('Salvar')"); pg.wait_for_timeout(800)
     chk("carteira salva em produção", pg.evaluate("window.__DB.config.cobranca.ambiente") == "producao" and pg.evaluate("window.__DB.config.cobranca.modo") == "api")
     # registrar 2 boletos
+    pg.click(".abas button:has-text('Emitir')"); pg.wait_for_timeout(400)  # salvar a carteira volta ao Painel
     pg.fill(".lista label:has-text('parcela 1/2') input.nf-boleto", "131")
     chk("digitar a NF não marca nem desmarca a parcela", not pg.is_checked(".lista label:has-text('parcela 1/2') input[type=checkbox]"))
     pg.check(".lista label:has-text('parcela 1/2') input[type=checkbox]"); pg.check(".lista label:has-text('parcela 2/2') input[type=checkbox]")
@@ -101,6 +102,50 @@ try:
     lin.locator("button:has-text('Liberar reserva')").click(); pg.wait_for_timeout(300)
     pg.click("[role=dialog] button:has-text('Liberar')"); pg.wait_for_timeout(800)
     chk("liberar a reserva: vira rejeitado (a parcela pode receber boleto)", pg.evaluate("window.__DB.boletos.find(x => x.id === 'res1').situacao") == "rejeitado")
+    # Baixar os pagos do dia (liquidados): só os que têm O.S., prévia antes, sem duplicar, excedente só avisa
+    base = {"receber_id": None, "pagador_nome": "Pagador Dia", "pagador_doc": "", "pagador": {}, "valor": 500, "vencimento": "2026-12-20", "emissao": "2026-11-06", "codigo_barras": "", "linha_digitavel": "",
+      "situacao": "registrado", "ocorrencia": "", "qr_url": "", "txid": "", "criado_por": "Danilo", "criado_em": "2026-11-06T10:00:00Z", "cliente_id": "c1"}
+    pg.evaluate("""(base) => { const d = window.__DB; d.boletos.push(
+      { ...base, id: 'ld1', ordem_id: 'o4', os_numero: '1896', descricao: 'O.S. 1896', nosso_numero: '261900010', seu_numero: '1896-1' },
+      { ...base, id: 'ld2', ordem_id: null, os_numero: '', descricao: 'Sem O.S.', nosso_numero: '261900020', seu_numero: 'P-1' },
+      { ...base, id: 'ld3', ordem_id: 'o2', os_numero: '1898', descricao: 'O.S. 1898', nosso_numero: '261900030', seu_numero: '1898-1', valor: 2650 });
+      const S = window.__SICREDI; S.situacao['261900010'] = 'LIQUIDADO BOLETO'; S.situacao['261900020'] = 'LIQUIDADO BOLETO'; S.valorPago = 500;
+      S.liquidados = [{ nossoNumero: '261900010' }, { nosso_numero: '261900020' }, { numeroNossoNumero: '261900010' }, { semNada: 1 }, { nossoNumero: '999999999' }]; }""", base)
+    pg.goto(U + "#/painel"); pg.wait_for_timeout(500); pg.goto(U + "#/boletos"); pg.wait_for_timeout(1500)
+    ordens = lambda: pg.evaluate("window.__DB.recibos.length")
+    rec0 = ordens()
+    pg.click("button:has-text('Baixar os pagos do dia')"); pg.wait_for_timeout(1200)
+    prev = pg.inner_text("[role=dialog]").replace("\xa0", " ")
+    chk("prévia: diz o que vai lançar e não grava nada", "vai lançar" in prev and "R$ 500,00" in prev and ordens() == rec0 and pg.evaluate("window.__DB.boletos.find(x => x.id === 'ld1').situacao") == "registrado", prev)
+    chk("prévia: boleto sem O.S. não entra", "sem O.S." in prev and "não entra" in prev)
+    chk("prévia: item sem nosso número e nosso número de fora são avisados", "não reconhecido" in prev and "não é boleto deste sistema" in prev, prev)
+    pg.click("[role=dialog] button:has-text('Voltar')"); pg.wait_for_timeout(300)
+    chk("voltar na prévia: nada gravado", ordens() == rec0)
+    pg.click("button:has-text('Baixar os pagos do dia')"); pg.wait_for_timeout(1200)
+    pg.click("[role=dialog] button:has-text('Lançar 1 pagamento')"); pg.wait_for_timeout(1500)
+    novos = pg.evaluate("window.__DB.recibos.slice(%d)" % rec0)
+    chk("liquidado com O.S.: 1 recibo na conta Sicredi, ligado à O.S.", len(novos) == 1 and novos[0]["valor"] == 500 and novos[0]["ordem_id"] == "o4" and novos[0]["conta_destino"] == "Sicredi", novos)
+    chk("liquidado: o boleto fica pago e o recebido da O.S. sobe", pg.evaluate("window.__DB.boletos.find(x => x.id === 'ld1').situacao") == "pago" and pg.evaluate("window.__DB.ordens.find(x => x.id === 'o4').recebido") == 500)
+    chk("boleto sem O.S. não gera recibo e continua em aberto", pg.evaluate("window.__DB.boletos.find(x => x.id === 'ld2').situacao") == "registrado" and not any(r.get("valor") == 500 and not r.get("ordem_id") for r in pg.evaluate("window.__DB.recibos")))
+    chk("a lista do banco repetida não duplica", sum(1 for r in pg.evaluate("window.__DB.recibos") if r["ordem_id"] == "o4") == 1)
+    chk("só consultou os que têm O.S. (sem chute)", [c["nosso_numero"] for c in pg.evaluate("window.__SICREDI.chamadas.filter(c => c.acao === 'consultar')") if c["nosso_numero"] in ("261900010", "261900020")].count("261900020") == 0)
+    pg.click("[role=dialog] button:has-text('Fechar')"); pg.wait_for_timeout(300)
+    rec1 = ordens()
+    pg.click("button:has-text('Baixar os pagos do dia')"); pg.wait_for_timeout(1200)
+    t2 = pg.inner_text("[role=dialog]")
+    chk("rodar de novo: nada a lançar, não duplica recibo", ordens() == rec1 and "já registrado antes" in t2 and "Lançar" not in t2, t2)
+    pg.click("[role=dialog] button:has-text('Fechar')"); pg.wait_for_timeout(300)
+    # excedente: paga mais do que faltava na O.S. -> avisa e lança do mesmo jeito
+    pg.evaluate("() => { const S = window.__SICREDI; S.situacao['261900030'] = 'LIQUIDADO PIX'; S.valorPago = 3000; S.liquidados = [{ nossoNumero: '261900030' }]; }")
+    pg.click("button:has-text('Baixar os pagos do dia')"); pg.wait_for_timeout(1200)
+    ex = pg.inner_text("[role=dialog]").replace("\xa0", " ")
+    chk("excedente: a prévia avisa O.S., valor pago, o que faltava e o excedente", "O.S. 1898" in ex and "R$ 3.000,00" in ex and "R$ 2.650,00" in ex and "R$ 350,00" in ex and "Confira" in ex, ex)
+    pg.click("[role=dialog] button:has-text('Lançar 1 pagamento')"); pg.wait_for_timeout(1500)
+    r3 = [r for r in pg.evaluate("window.__DB.recibos") if r["ordem_id"] == "o2"]
+    chk("excedente: lançou mesmo assim (não limita)", len(r3) == 1 and r3[0]["valor"] == 3000, r3)
+    chk("excedente: aviso no resultado e registrado no boleto", "excedente" in pg.inner_text("[role=dialog]") and "ATENÇÃO" in pg.evaluate("window.__DB.boletos.find(x => x.id === 'ld3').ocorrencia"))
+    pg.click("[role=dialog] button:has-text('Fechar')"); pg.wait_for_timeout(300)
+    pg.screenshot(path=SAIDA + "/ba3-liquidados.png")
     b.close()
 finally:
   srv.terminate()

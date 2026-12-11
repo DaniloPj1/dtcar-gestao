@@ -58,7 +58,8 @@ function itemDeOS(o, c) {
   const { ver, prox, faltaReceber } = c, hoje = hojeISO();
   const e = o._pendente ? "prov" : COR_ETAPA[etapaOS(o)] || "can", st = situacaoOS(o);
   const atrasada = ["diagnostico", "aguardando", "execucao"].includes(o.status) && o.previsao_entrega && o.previsao_entrega < hoje;
-  const aReceber = o.status === "entregue" && o.recebido !== undefined && !o.finalizada_em;
+  // falta a receber vale em qualquer etapa em aberto (regra do Danilo em 11/12/2026)
+  const aReceber = !["cancelado", "recusado"].includes(o.status) && o.recebido !== undefined && !o.finalizada_em;
   const parcVencida = ver && prox[o.id] && prox[o.id].vencimento < hoje;
   const falta = aReceber ? faltaReceber(o) : 0;
   const mecBox = [o.mecanico_nome || "sem mecânico", o.box ? "Box " + o.box : ""].filter(Boolean).join(" · ");
@@ -126,7 +127,7 @@ function Janela({ it, c, onFechar }) {
   const cli = base.cliente || it.raw.cliente || {}, vei = base.veiculo || it.veiculo || {};
   const cur = it.kind === "os" ? c.itemDeOS(base.id ? base : it.raw) : it;
   const orc = it.kind === "orc", total = n(base.total);
-  const aReceber = !orc && base.status === "entregue" && base.recebido !== undefined && !base.finalizada_em, falta = aReceber ? c.faltaReceber(base) : 0;
+  const aReceber = !orc && !["cancelado", "recusado"].includes(base.status) && base.recebido !== undefined && !base.finalizada_em, falta = aReceber ? c.faltaReceber(base) : 0;
   // ----- mecânico (grava pelo mesmo caminho da tela da O.S.: api.atualizarOrdem → sincronizar_alteracao_os) -----
   const mecanicos = dados.perfis.filter(p => p.ativo !== false && ["mecanico", "admin", "consultor"].includes(p.papel));
   const listaTec = tecnicos ? tecnicos.map(t => ({ v: (t.tipo === "funcionario" ? "f:" : "p:") + t.id, nome: t.nome + (t.apelido ? " (" + t.apelido + ")" : ""), t }))

@@ -305,6 +305,7 @@
         return { txid: "tx" + nn, qrCode: "00020101021226930014br.gov.bcb.pix2571pix-qrcode.sicredi.com.br/qr/v2/cobv/" + nn + "5204000053039865802BR5903PIX6006Cidade62070503***6304ABCD",
           linhaDigitavel: "74891161560000001905231685453109116560000123456".slice(0, 47), codigoBarras: "74891165600001234561126200001905231685453109", cooperativa: "0523", posto: "16", nossoNumero: nn }; }
       if (body.acao === "consultar") { const st = S.situacao[body.nosso_numero] || "EM CARTEIRA"; return { nossoNumero: body.nosso_numero, situacao: st, dadosLiquidacao: /^LIQUIDADO/.test(st) ? { data: "2026-11-06T10:00:00", valor: S.valorPago || 0 } : null }; }
+      if (body.acao === "liquidados") return { itens: S.liquidados || Object.keys(S.situacao).filter(k => /^LIQUIDADO/.test(S.situacao[k])).map(k => ({ nossoNumero: k })) };
       if (body.acao === "baixar") { S.situacao[body.nosso_numero] = "BAIXADO POR SOLICITACAO"; return { statusComando: "MOVIMENTO_ENVIADO" }; }
       throw new Error("Ação desconhecida."); },
     espelhoZerar: async () => ({}),

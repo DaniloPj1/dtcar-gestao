@@ -527,6 +527,8 @@ function CardsOS({ lista, ver, ir, acoesDe, prox = {}, sel, onVer, grade = false
     const e = o._pendente ? "prov" : COR_ETAPA[etapaOS(o)] || "can", st = situacaoOS(o);
     const atrasada = ["diagnostico", "aguardando", "execucao"].includes(o.status) && o.previsao_entrega && o.previsao_entrega < hoje;
     const aReceber = o.status === "entregue" && o.recebido !== undefined && !o.finalizada_em;
+    // recebido de O.S. em aberto é abatido em qualquer etapa (regra do Danilo em 11/12/2026)
+    const recAberto = !o._pendente && !o.finalizada_em && !["cancelado", "recusado"].includes(o.status) && Number(o.recebido || 0) > 0;
     const parcVencida = ver && prox[o.id] && prox[o.id].vencimento < hoje;
     const ficha = [o.veiculo.ano, o.veiculo.cor, o.km_entrada ? Number(o.km_entrada).toLocaleString("pt-BR") + " km" : ""].filter(Boolean).join(" · ");
     const quando = atrasada ? "previsão vencida" : parcVencida ? "recebimento vencido" : o.status === "entregue" && o.entregue_em ? "entregue em " + fmtData(o.entregue_em) : "há " + tempoDesde(o.criado_em);
@@ -544,7 +546,7 @@ function CardsOS({ lista, ver, ir, acoesDe, prox = {}, sel, onVer, grade = false
         ${o.mecanico_nome || o.box ? html`<span class="osc-meta">${[o.mecanico_nome ? "Mecânico: " + o.mecanico_nome : "", o.box ? "Box " + o.box : ""].filter(Boolean).join(", ")}</span>` : null}
         <span class="osc-pe"><span class="osc-sit"><span class="osc-etapa">${o._pendente ? "Aguardando número" : st.t}</span>
           <small class=${"osc-tempo" + (atrasada || parcVencida ? " c-bad" : "")}>${quando}</small></span>
-          ${ver && Number(o.total) > 0 ? html`<b class="osc-valor">${aReceber ? "falta " + reais(faltaReceber(o)) : reais(o.total)}</b>` : null}</span>
+          ${ver && Number(o.total) > 0 && recAberto ? html`<b class="osc-valor">${reais(o.total)}</b><small class="osc-recebido">recebido ${reais(Number(o.recebido || 0))} · falta ${reais(faltaReceber(o))}</small>` : ver && Number(o.total) > 0 ? html`<b class="osc-valor">${aReceber ? "falta " + reais(faltaReceber(o)) : reais(o.total)}</b>` : null}</span>
       </button>
       ${acoesDe ? html`<div class="osc-acoes">${acoesDe(o)}</div>` : null}</article>`; };
   // 3 colunas por etapa, cada O.S. na sua (pedido do Danilo, 22/11/2026); o nome da etapa fica escrito no topo da coluna
@@ -638,11 +640,11 @@ export function Ordens({ params = {} }) {
   const grade = visao === "cards" && ["finalizadas", "fechada", "recusado", "cancelado"].includes(filtro) && lista.length > 0;
   const limite = linhas * 4;
   const resumo = ETAPAS_RESUMO.map(([k, t]) => { const l = dados.ordens.filter(o => naEtapa(o, k) && (k !== "fechada" || doMes(o)));
-    return { k, t: k === "fechada" ? "Fechadas no mês" : t, n: l.length, v: l.reduce((s, o) => s + Number(k === "pagamento" ? faltaReceber(o) : o.total || 0), 0) }; });
+    return { k, t: k === "fechada" ? "Fechadas no mês" : t, n: l.length, v: l.reduce((s, o) => s + Number(k === "fechada" ? o.total || 0 : faltaReceber(o)), 0) }; });
   // como no sistema antigo: orçamento + execução + o que falta receber das que aguardam pagamento
   // (= soma dos três cartões de etapa; o que já foi recebido em parte não entra)
   const abertas = ver ? dados.ordens.filter(emAberto) : [];
-  const totalAberto = abertas.reduce((s, o) => s + (etapaOS(o) === "pagamento" ? faltaReceber(o) : Number(o.total || 0)), 0);
+  const totalAberto = abertas.reduce((s, o) => s + faltaReceber(o), 0);
   const atrasadas = dados.ordens.filter(o => ABERTOS.includes(o.status) && o.status !== "pronto" && o.previsao_entrega && o.previsao_entrega < hojeISO()).length;
   const nRecVenc = ver ? dados.ordens.filter(recVencida).length : 0;
   // computador (a partir de 900 px): desenho novo, aprovado pelo Danilo em 05/12/2026 (js/telas/ordenspc.js); o celular segue com o de sempre

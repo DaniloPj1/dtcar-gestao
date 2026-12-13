@@ -494,6 +494,10 @@ Tudo o que aparece na tela, nos textos e nos comentários do código fica em **p
   espelho); `p_forcar = true` manda de novo; `contas_aviso_texto(turno)` só mostra o texto. Menu lateral: selo em "Contas a pagar"
   (`alertaPagar` em `js/app.js`, mesma janela de datas; vermelho com vencida, `lat-badge-aviso` só com hoje/amanhã), relido ao trocar de
   tela e a cada 2 min. Teste: `bash teste/teste_v45.sh` (Postgres local) e `python3 teste/teste_fluxo.py`.
+  **v83 (13/12/2026, pedido do Danilo): só de segunda a sexta.** Os agendamentos passaram a `0 12 * * 1-5` e `0 19 * * 1-5` (9h e 16h de Brasília, fora
+  da pausa do almoço das 11h às 13h) e a `contas_aviso_enviar` ganhou a trava `contas_aviso_dia_util` (sábado e domingo não saem nada; `p_forcar = true` continua
+  valendo em qualquer dia). Na sexta o aviso das 9h já inclui o que vence até segunda; na segunda as vencidas do fim de semana aparecem em "Vencidas".
+  Só o aviso de contas a pagar mudou; as outras mensagens do robô não. Teste: `bash teste/teste_v83.sh`.
 - **Site institucional (v47, pedido do Danilo em 08/11/2026):** o site da oficina fica no repositório `dtcar-site` e usa este Supabase só para o
   conteúdo editável: `site_rascunho` (uma linha) e `site_publicacoes` (histórico; ninguém altera nem apaga), só administrador; o visitante lê só
   `site_conteudo_publicado()`; fotos na pasta pública `site` (5 MB, jpg/png/webp, só administrador grava). Fora do backup, do banco do PC e do

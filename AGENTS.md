@@ -498,6 +498,11 @@ Tudo o que aparece na tela, nos textos e nos comentários do código fica em **p
   da pausa do almoço das 11h às 13h) e a `contas_aviso_enviar` ganhou a trava `contas_aviso_dia_util` (sábado e domingo não saem nada; `p_forcar = true` continua
   valendo em qualquer dia). Na sexta o aviso das 9h já inclui o que vence até segunda; na segunda as vencidas do fim de semana aparecem em "Vencidas".
   Só o aviso de contas a pagar mudou; as outras mensagens do robô não. Teste: `bash teste/teste_v83.sh`.
+- **WhatsApp e fim de semana (v84, 13/12/2026, pedido do Danilo).** O robô do número da oficina não manda NADA para o Danilo no sábado e no domingo (nem aviso de cliente, nem resumo, nem alerta do sistema).
+  `whatsapp_interno` grava o aviso já `cancelada` (erro "Fim de semana…") e, de segunda a sexta, só deixa sair entre 7h–11h e 13h–18h (`whatsapp_no_expediente`; fora disso o aviso espera a próxima abertura em `liberar_em`, `whatsapp_proxima_janela`).
+  Segunda 7h (cron `dtcar-zap-resumo-segunda`, `0 10 * * 1`) `whatsapp_resumo_segunda` manda UM resumo com as mensagens de cliente desde o sábado 0h e a contagem dos avisos do sistema que ficaram sem mandar; marca `resumida_em` para o resumo das 8h não repetir.
+  Resposta automática ao cliente que escreve sábado/domingo (`whatsapp_fds_responder`, chamada por `whatsapp_avisos_tratar`): uma por contato por fim de semana (`whatsapp_fds_respostas`), sem grupo, PARAR, propaganda nem o número de alerta, limite `fds_max`. **Nasce DESLIGADA** (`avisos.fds_resposta=false`): só liga depois de o Danilo aprovar o texto (nada a cliente sem prévia). Texto e horário em `avisos.fds_texto` e `avisos.fds_horario`.
+  Tudo se ajusta em `whatsapp_conexao.avisos` (`so_expediente`, `expediente`, `fds_sem_aviso`); `whatsapp_vigiar` não acusa "fila parada" de aviso que espera a abertura. Tabelas novas ficam fora do backup/banco do PC (log operacional). Teste: `bash teste/teste_v84.sh`.
 - **Site institucional (v47, pedido do Danilo em 08/11/2026):** o site da oficina fica no repositório `dtcar-site` e usa este Supabase só para o
   conteúdo editável: `site_rascunho` (uma linha) e `site_publicacoes` (histórico; ninguém altera nem apaga), só administrador; o visitante lê só
   `site_conteudo_publicado()`; fotos na pasta pública `site` (5 MB, jpg/png/webp, só administrador grava). Fora do backup, do banco do PC e do

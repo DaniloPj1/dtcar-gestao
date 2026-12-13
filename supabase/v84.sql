@@ -117,6 +117,9 @@ begin
       'texto', 'O WhatsApp da oficina está com problema de conexão: ' || coalesce(nullif(c.detalhe, ''), 'sem detalhe') || ' Confira em Sistema › WhatsApp.',
       'desde', c.atualizado_em));
   end if;
+  -- resposta automática de fim de semana que não saiu em 3 h perdeu o sentido ("hoje fechada"): cancela
+  update public.whatsapp_fila set status = 'cancelada', erro = 'Resposta automática de fim de semana vencida.'
+   where status = 'pendente' and pedido_por = 'resposta automática de fim de semana' and criado_em < now() - interval '3 hours';
   -- fila parada: mensagem que já podia ter saído está pendente há mais de 30 min (v84: conta a partir do liberar_em, quando houver)
   select count(*) into v_paradas from public.whatsapp_fila
    where status = 'pendente' and (v_no or fora_horario)
@@ -182,7 +185,7 @@ declare
   v_cfg jsonb := public.whatsapp_avisos_cfg(); k text; v_dia date; v_sab date; v_id bigint; v_hora int; v_saud text; v_texto text; v_nome text;
 begin
   if not coalesce((v_cfg ->> 'fds_resposta')::boolean, false) then return 'desligada'; end if;
-  if m.de_mim or not public.whatsapp_fim_de_semana(m.em) then return 'fora do fim de semana'; end if;
+  if m.de_mim or not public.whatsapp_fim_de_semana(m.em) or not public.whatsapp_fim_de_semana(public.whatsapp_agora()) then return 'fora do fim de semana'; end if;
   if m.em < public.whatsapp_agora() - interval '2 hours' then return 'antiga'; end if;
   k := public.whatsapp_chave_tel(m.telefone);
   if k = '' or length(regexp_replace(coalesce(m.telefone, ''), '\D', '', 'g')) < 10 then return 'sem número'; end if;
@@ -190,6 +193,9 @@ begin
   if coalesce(public.whatsapp_e_alerta(m.telefone), false) then return 'número de alerta'; end if;
   if exists (select 1 from public.whatsapp_optout o where o.telefone = k) then return 'PARAR'; end if;
   if public.whatsapp_e_propaganda(m.texto, v_cfg) then return 'propaganda'; end if;
+  -- fornecedor e números que o Danilo listou em avisos.fds_ignorar (sócio, mecânicos) não recebem a resposta
+  if coalesce(public.whatsapp_contato(m.telefone) ->> 'fornecedor', '') <> '' then return 'fornecedor'; end if;
+  if exists (select 1 from jsonb_array_elements_text(coalesce(v_cfg -> 'fds_ignorar', '[]'::jsonb)) n where public.whatsapp_chave_tel(n) = k) then return 'ignorado'; end if;
   v_dia := (m.em at time zone 'America/Sao_Paulo')::date;
   v_sab := v_dia - case when extract(isodow from v_dia) = 7 then 1 else 0 end;
   if (select count(*) from public.whatsapp_fds_respostas where sabado = v_sab) >= coalesce((v_cfg ->> 'fds_max')::int, 60) then return 'limite do fim de semana'; end if;
@@ -225,7 +231,8 @@ begin
   -- a oficina mandou: abre/renova a vigia (menos para o próprio Danilo)
   if m.de_mim then
     if k <> '' and length(regexp_replace(m.telefone, '\D', '', 'g')) >= 10
-       and not coalesce(public.whatsapp_e_alerta(m.telefone), false) then
+       and not coalesce(public.whatsapp_e_alerta(m.telefone), false)
+       and not (coalesce(m.texto, '') like '%Horário de atendimento%' and exists (select 1 from public.whatsapp_fds_respostas r where r.chave = k and r.criado_em > m.em - interval '1 day')) then
       insert into public.whatsapp_vigias (chave, telefone, desde, ate)
       values (k, m.telefone, m.em, m.em + make_interval(hours => coalesce((v_cfg ->> 'vigia_horas')::int, 48)))
       on conflict (chave) do update set telefone = excluded.telefone,
@@ -243,7 +250,7 @@ begin
     update public.whatsapp_mensagens set aviso = 'sem_numero' where id = m.id; return 'sem_numero';
   end if;
   -- mensagem antiga (motor voltou depois de muito tempo, histórico do celular vinculado de novo): não avisa nem resume
-  if m.em < now() - interval '6 hours' then
+  if m.em < public.whatsapp_agora() - interval '6 hours' then
     update public.whatsapp_mensagens set aviso = 'antiga' where id = m.id; return 'antiga';
   end if;
   -- áudio: espera a transcrição (até 3 minutos)
@@ -312,6 +319,8 @@ declare
   v_ids bigint[] := '{}'; v_prop int := 0; v_n int := 0; v_sist int := 0; v_sis text; v_txt text; v_id bigint;
 begin
   if auth.uid() is not null and not public.e_admin() then raise exception 'Só o administrador'; end if;
+  if not p_forcar and public.whatsapp_fim_de_semana(v_agora) then return null; end if;  -- o resumo é de segunda
+  perform pg_advisory_xact_lock(hashtext('whatsapp_resumo_segunda'));
   if not p_forcar and exists (select 1 from public.whatsapp_fds_resumos where sabado = v_sab) then return null; end if;
   for r in select coalesce(nullif(public.whatsapp_chave_tel(m.telefone), ''), m.jid) chave, max(m.telefone) telefone, max(m.nome) nome,
                   count(*) qtd, array_agg(m.id) ids, (array_agg(m.texto order by m.em desc))[1] ultimo,
@@ -363,7 +372,7 @@ begin
   end if;
   if length(v_txt) > 1990 then v_txt := left(v_txt, 1950) || E'\n… (cortado: veja Sistema › WhatsApp)'; end if;
   v_id := public.whatsapp_interno(v_txt);
-  if v_id is null then return null; end if;
+  if v_id is null or (select status from public.whatsapp_fila where id = v_id) <> 'pendente' then return null; end if;
   -- quem já está neste resumo não entra de novo no resumo comum das 8h
   update public.whatsapp_mensagens set resumida_em = now() where id = any (v_ids) and aviso = 'resumo' and resumida_em is null;
   insert into public.whatsapp_fds_resumos (sabado, fila_id, mensagens) values (v_sab, v_id, v_n)
@@ -373,8 +382,12 @@ end $$;
 revoke all on function public.whatsapp_resumo_segunda(boolean) from public, anon;
 grant execute on function public.whatsapp_resumo_segunda(boolean) to authenticated;
 
+revoke all on function public.whatsapp_agora(), public.whatsapp_fim_de_semana(timestamptz), public.whatsapp_no_expediente(jsonb, timestamptz), public.whatsapp_proxima_janela(jsonb, timestamptz) from public, anon;
+grant execute on function public.whatsapp_agora(), public.whatsapp_fim_de_semana(timestamptz), public.whatsapp_no_expediente(jsonb, timestamptz), public.whatsapp_proxima_janela(jsonb, timestamptz) to authenticated, service_role;
+
 -- 8) Agendamento: segunda às 7h de Brasília (10h UTC).
 do $$ begin
-  perform cron.unschedule(jobname) from cron.job where jobname = 'dtcar-zap-resumo-segunda';
+  perform cron.unschedule(jobname) from cron.job where jobname in ('dtcar-zap-resumo-segunda', 'dtcar-zap-resumo-segunda-reforco');
 end $$;
 select cron.schedule('dtcar-zap-resumo-segunda', '0 10 * * 1', $cron$ select public.whatsapp_resumo_segunda() $cron$);
+select cron.schedule('dtcar-zap-resumo-segunda-reforco', '0 11 * * 1', $cron$ select public.whatsapp_resumo_segunda() $cron$);  -- segunda chance (trava por sábado evita duplicar)

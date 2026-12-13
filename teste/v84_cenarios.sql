@@ -39,8 +39,6 @@ do $$ declare cfg jsonb := public.whatsapp_avisos_cfg(); i bigint; f public.what
   if f.status <> 'pendente' or f.liberar_em <> '2026-12-14 07:00:00-03'::timestamptz then raise exception 'FALHOU 2e: sexta à noite espera até segunda 7h: %', f.liberar_em; end if;
   -- pegar_proxima respeita a espera
   update public.whatsapp_fila set status = 'cancelada' where status = 'pendente';
-  update public.whatsapp_conexao set fora_horario_teste = null where false;
-exception when undefined_column then null;
 end $$;
 
 -- 3. o interruptor devolve o comportamento antigo
@@ -104,7 +102,7 @@ end $$;
 
 -- 6. caminho real: mensagem de cliente com vigia no domingo → aviso cancelado + resposta automática; o aviso de dia útil sai
 delete from public.whatsapp_fila; delete from public.whatsapp_avisos; delete from public.whatsapp_fds_respostas; delete from public.whatsapp_mensagens;
-insert into public.whatsapp_vigias (chave, telefone, desde, ate) values (public.whatsapp_chave_tel('5527999000010'), '5527999000010', now(), now() + interval '2 days') on conflict (chave) do update set ate = excluded.ate;
+insert into public.whatsapp_vigias (chave, telefone, desde, ate) values (public.whatsapp_chave_tel('5527999000010'), '5527999000010', now(), now() + interval '2 years') on conflict (chave) do update set ate = excluded.ate;
 select set_config('dtcar.agora', '2026-12-13 15:00:30-03', false);
 insert into public.whatsapp_mensagens (msg_id, jid, telefone, nome, de_mim, texto, tipo, em, gravada_em)
  values ('C1', '5527999000010@s.whatsapp.net', '5527999000010', 'Carlos', false, 'e o carro, ficou pronto?', 'texto', now(), now());
@@ -130,6 +128,9 @@ insert into public.whatsapp_fila (telefone, texto, cliente_nome, origem, pedido_
  values ('5527997696545', '⚠️ DTCar Gestão: o motor do WhatsApp no tablet está sem sinal desde 13/12 08:00.', 'Danilo', 'sistema', 'aviso automático do WhatsApp', true, 'cancelada', 'Fim de semana: sem aviso ao Danilo (entra no resumo de segunda).', '2026-12-13 08:10-03');
 select set_config('dtcar.agora', '2026-12-14 07:00:05-03', false);
 do $$ declare i bigint; t text; f public.whatsapp_fila; begin
+  perform set_config('dtcar.agora', '2026-12-13 12:00:00-03', false);
+  if public.whatsapp_resumo_segunda() is not null then raise exception 'FALHOU 7-: resumo não pode sair no fim de semana'; end if;
+  perform set_config('dtcar.agora', '2026-12-14 07:00:05-03', false);
   i := public.whatsapp_resumo_segunda();
   if i is null then raise exception 'FALHOU 7a: resumo não saiu'; end if;
   select * into f from public.whatsapp_fila where id = i;
@@ -160,7 +161,7 @@ end $$;
 
 -- 9. agendamento e permissões
 do $$ begin
-  if (select schedule from cron.job where jobname = 'dtcar-zap-resumo-segunda') <> '0 10 * * 1' then raise exception 'FALHOU 9a: agendamento'; end if;
+  if (select count(*) from cron.job where jobname = 'dtcar-zap-resumo-segunda-reforco') <> 1 or (select schedule from cron.job where jobname = 'dtcar-zap-resumo-segunda') <> '0 10 * * 1' then raise exception 'FALHOU 9a: agendamento'; end if;
   if (select count(*) from cron.job where jobname = 'dtcar-zap-resumo-segunda') <> 1 then raise exception 'FALHOU 9b: duplicado'; end if;
   if has_table_privilege('authenticated', 'public.whatsapp_fds_respostas', 'select') or has_table_privilege('anon', 'public.whatsapp_fds_resumos', 'select') then raise exception 'FALHOU 9c: tabelas abertas'; end if;
   if has_function_privilege('anon', 'public.whatsapp_resumo_segunda(boolean)', 'execute') or has_function_privilege('authenticated', 'public.whatsapp_fds_responder(public.whatsapp_mensagens)', 'execute') then raise exception 'FALHOU 9d: função aberta'; end if;

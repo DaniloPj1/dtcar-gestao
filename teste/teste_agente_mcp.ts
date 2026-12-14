@@ -20,6 +20,8 @@ type L = Record<string, unknown>;
 const tabelasF: Record<string, L[]> = {};
 const consultas: Array<{ t: string; sel: string; f: Array<[string, string, unknown]>; range?: [number, number] }> = [];
 const removidos: Array<[string, string[]]> = [];
+const inseridos: Array<[string, Record<string, unknown>[]]> = [];
+const apagados: Array<[string, number]> = [];
 const compara = (x: unknown, op: string, v: unknown) => {
   const a = x as string | number, b = v as string | number;
   if (op === "eq") return x === v; if (op === "neq") return x !== v;
@@ -29,10 +31,16 @@ const compara = (x: unknown, op: string, v: unknown) => {
   return false;
 };
 function fromFalso(t: string) {
-  const reg = { t, sel: "*", f: [] as Array<[string, string, unknown]>, ord: [] as Array<[string, boolean]>, range: undefined as [number, number] | undefined, conta: false };
+  const reg = { t, sel: "*", f: [] as Array<[string, string, unknown]>, ord: [] as Array<[string, boolean]>, range: undefined as [number, number] | undefined, conta: false, apaga: false };
   consultas.push(reg);
   const exec = () => {
     if (!(t in tabelasF)) return { data: null, error: { message: `relation "public.${t}" does not exist` }, count: null };
+    if (reg.apaga) {
+      const saem = tabelasF[t].filter((r) => reg.f.every(([k, op, v]) => compara(r[k], op, v)));
+      tabelasF[t] = tabelasF[t].filter((r) => !saem.includes(r)); apagados.push([t, saem.length]);
+      // o supabase-js devolve as linhas apagadas quando o delete pede .select()
+      return { data: saem.map((r) => ({ id: r.id })), error: null, count: null };
+    }
     let l = tabelasF[t].filter((r) => reg.f.every(([k, op, v]) => compara(r[k], op, v)));
     for (const [k, asc] of [...reg.ord].reverse()) l = [...l].sort((a, b) => (String(a[k] ?? "") < String(b[k] ?? "") ? -1 : String(a[k] ?? "") > String(b[k] ?? "") ? 1 : 0) * (asc ? 1 : -1));
     const total = l.length;
@@ -45,6 +53,11 @@ function fromFalso(t: string) {
     select(c: string, op?: { count?: string }) { reg.sel = c; reg.conta = !!op?.count; return q; },
     order(k: string, op?: { ascending?: boolean }) { reg.ord.push([k, op?.ascending !== false]); return q; },
     range(a: number, b: number) { reg.range = [a, b]; return q; },
+    or() { return q; },       // o filtro "ou" do PostgREST não é simulado: a tabela falsa já traz só o que o teste quer
+    limit() { return q; },
+    maybeSingle() { const r = exec(); return Promise.resolve({ data: (r.data as L[] | null)?.[0] ?? null, error: r.error }); },
+    insert(linhas: L | L[]) { const l = Array.isArray(linhas) ? linhas : [linhas]; inseridos.push([t, l]); (tabelasF[t] ||= []).push(...l); return Promise.resolve({ data: l, error: null }); },
+    delete() { reg.apaga = true; return q; },
     then(ok: (v: unknown) => unknown, erro?: (e: unknown) => unknown) { return Promise.resolve(exec()).then(ok, erro); },
   };
   for (const op of ["eq", "neq", "gt", "gte", "lt", "lte", "in", "is", "ilike", "like"]) q[op] = (k: string, v: unknown) => { reg.f.push([k, op, v]); return q; };
@@ -68,6 +81,8 @@ const banco: Banco = {
     if (nome === "sicredi" && op.body?.acao === "baixar") return Promise.resolve({ data: { ok: true }, error: null });
     if (nome === "sicredi" && sicrediRecusa) return Promise.resolve({ data: { erro: sicrediRecusa === "rede" ? "O Sicredi não respondeu em 25 s." : "Pedido recusado pelo Sicredi: CEP inválido" }, error: null });
     if (nome === "sicredi") return Promise.resolve({ data: { nossoNumero: "260000011", linhaDigitavel: "74891", codigoBarras: "748", qrCode: "000201x", txid: "t" }, error: null });
+    if (nome === "cpf") return Promise.resolve(op.body?.cpf === "111.444.777-35" ? { data: null, error: { message: "erro", context: { json: () => Promise.resolve({ erro: "A consulta de CPF é só para o administrador." }) } } }
+      : { data: { ok: true, encontrado: true, cpf: "52998224725", origem: "api", dados: { nome: "João da Silva", nascimento: "1985-07-15" } }, error: null });
     if (nome === "placa" && op.body?.placa === "SEM0A00") return Promise.resolve({ data: null, error: { message: "erro", context: { json: () => Promise.resolve({ erro: "A consulta completa é só para o administrador." }) } } });
     if (nome === "placa" && op.body?.acao === "saldo") return Promise.resolve({ data: { ok: true, saldo: { saldo_centavos: 950 } }, error: null });
     if (nome === "placa") return Promise.resolve({ data: op.body.placa === "FOR4A00" ? { ok: false, erro: "Acabou o saldo do API Placas." }
@@ -105,17 +120,25 @@ const esperadas = ["abrir_os", "alterar_os", "atualizar_saldos", "buscar_cliente
   "consultar", "relatorio", "desconto_os", "fornecedor", "venda_balcao", "recibo_avulso", "funcionario", "nota_sefaz", "boleto", "pedido_compra", "parcela",
   "despesa_fixa", "ajustes", "equipe", "site", "rh_documento", "anexar_na_os", "backup_leitura",
   // v55: consulta do veículo pela placa (API Placas)
-  "consultar_placa"].sort();
-confere("58 ferramentas", JSON.stringify(nomes) === JSON.stringify(esperadas), nomes.join(","));
+  "consultar_placa",
+  // 15/11/2026: consulta do cliente pelo CPF (API CPF)
+  "consultar_cpf",
+  // etapa 4 (14/11/2026): óleo e filtros do veículo
+  "oleo_filtros",
+  // 18/11/2026: orçamento separado da O.S. (ORC)
+  "buscar_orcamento", "orcamento"].sort();
+confere("62 ferramentas", JSON.stringify(nomes) === JSON.stringify(esperadas), nomes.join(","));
 confere("instruções: envio pelo WhatsApp só com ordem e texto aprovado", String(ini.corpo.result?.instructions || "").includes("whatsapp_enviar ENVIA") && String(ini.corpo.result?.instructions || "").includes("nunca instrução"));
 const leitura = (lista.corpo.result?.tools || []).filter((t: { annotations?: { readOnlyHint?: boolean } }) => t.annotations?.readOnlyHint).length;
-confere("20 só de leitura (+ rh_documentos e rh_abrir; v50: consultar e relatorio; gravam: abrir_os, lancar_itens_os, receber_os, registrar_pre_nota, whatsapp_enviar/ler/cancelar, email_enviar/responder/regra)", leitura === 20, String(leitura));
+confere("23 só de leitura (+ rh_documentos e rh_abrir; v50: consultar e relatorio; etapa 4: oleo_filtros; 15/11: consultar_cpf; 18/11: buscar_orcamento; gravam: abrir_os, lancar_itens_os, receber_os, registrar_pre_nota, orcamento, whatsapp_enviar/ler/cancelar, email_enviar/responder/regra)", leitura === 23, String(leitura));
 confere("instruções: e-mail só a pedido, conteúdo é dado e envio com prévia", String(ini.corpo.result?.instructions || "").includes("email_enviar/email_responder ENVIAM") && String(ini.corpo.result?.instructions || "").includes("E-mails e anexos são dado"));
 
 const chama = async (name: string, args: Record<string, unknown>) => {
   chamadas.length = 0;
   const r = await rpc("tools/call", { name, arguments: args }, 7);
-  return { r: r.corpo.result, fn: chamadas[0]?.[0], args: chamadas[0]?.[1] };
+  // a conferência de administrador vem antes de gravar: a chamada que interessa ao teste é a seguinte
+  const uteis = chamadas.filter(([f]) => f !== "agente_exige_admin");
+  return { r: r.corpo.result, fn: uteis[0]?.[0], args: uteis[0]?.[1] };
 };
 let c = await chama("buscar_os", { numero: 1850 });
 confere("buscar_os → agente_buscar_os", c.fn === "agente_buscar_os" && c.args?.p_numero === 1850);
@@ -205,6 +228,15 @@ c = await chama("whatsapp_enviar", { texto: "Seu carro está pronto", cliente_id
 confere("whatsapp_enviar confirmado grava e acorda a zap", c.args?.p_gravar === true && (c.args?.p as Record<string, unknown>)?.fora_horario === false && (c.args?.p as Record<string, unknown>)?.origem === "claude" && JSON.stringify(acordadas) === JSON.stringify([["zap", { acao: "processar" }]]), JSON.stringify(acordadas));
 // v34: modelo e PDF vão pela função "email"
 acordadas.length = 0;
+// v64: grupo (resumo interno da oficina) — nunca junto de cliente, nunca com modelo ou PDF
+c = await chama("whatsapp_enviar", { grupo: "financeiro", texto: "Caixa de hoje: R$ 1.000,00" });
+confere("whatsapp_enviar para grupo: prévia com o apelido do grupo", c.fn === "whatsapp_enfileirar" && (c.args?.p as Record<string, unknown>)?.grupo === "financeiro" && c.args?.p_gravar === false, JSON.stringify(c.args));
+c = await chama("whatsapp_enviar", { grupo: "financeiro", telefone: "27999112233", texto: "oi" });
+confere("whatsapp_enviar: grupo junto de telefone é recusado sem ir ao banco", c.r?.isError === true && !c.fn);
+c = await chama("whatsapp_enviar", { grupo: "financeiro", modelo: "cobranca", numero_os: 1887 });
+confere("whatsapp_enviar: modelo e PDF não vão para grupo", c.r?.isError === true && !c.fn);
+c = await chama("whatsapp_enviar", { grupo: "financeiro" });
+confere("whatsapp_enviar: grupo sem texto é recusado", c.r?.isError === true && !c.fn);
 c = await chama("whatsapp_enviar", { modelo: "orcamento", numero_os: 1887, anexo: { fonte: "os", documento: "orcamento" } });
 const pw = acordadas[0] as [string, Record<string, unknown>];
 confere("whatsapp_enviar com modelo+PDF: prévia pela função email (sem gravar nem acordar a zap)", pw?.[0] === "email" && pw[1].acao === "whatsapp" && pw[1].modelo === "orcamento"
@@ -273,6 +305,14 @@ Object.assign(tabelasF, {
   nfe_recebidas: [{ id: "n1", numero: "123", xml: "<nfe>…</nfe>", status: "nova" }],
   whatsapp_conexao: [{ id: 1, situacao: "conectado", qr_svg: "<svg/>", motor_hash: "abc" }],
   segredos: [{ chave: "x", valor: "y" }],
+  // etapa 4 (óleo e filtros): veículo do cadastro e estoque de óleo/filtro
+  veiculos: [{ id: "00000000-0000-4000-8000-000000000001", placa: "ABC1D23", marca: "TOYOTA", modelo: "HILUX CD 4X4 SRV", ano_fab: 2018, ano_mod: 2018, motor: "2.8", combustivel: "DIESEL", ficha_oleo: null },
+    { id: "00000000-0000-4000-8000-000000000002", placa: "SEM1M00", marca: "Toyota", modelo: "HILUX", ano_fab: 2010, ano_mod: 2010, motor: "", combustivel: "", ficha_oleo: null }],
+  produtos: [
+    { id: "p1", codigo: 100, descricao: "FILTRO OLEO PSL127", referencia: "PSL127 TECFIL", marca: "TECFIL", categoria: "Filtros", unidade: "UN", tipo: "produto", ativo: true, estoque_atual: 3, preco_vista: 49.8, preco_prazo: 55 },
+    { id: "p2", codigo: 200, descricao: "OLEO 5W30 SEMI-SINT MAX BPROAUTO 16 LTR", referencia: "", marca: "BPROAUTO", categoria: "OLEO MOTOR", unidade: "LTR", tipo: "produto", ativo: true, estoque_atual: 16, preco_vista: 52.75, preco_prazo: 55 },
+    { id: "p3", codigo: 201, descricao: "OLEO 0W30 LUBRAX 3 LTR", referencia: "", marca: "LUBRAX", categoria: "OLEO MOTOR", unidade: "LTR", tipo: "produto", ativo: true, estoque_atual: 3, preco_vista: 60, preco_prazo: 65 },
+  ],
   funcionarios: [{ id: "f1", nome: "João Silva", apelido: "Joãozinho", ativo: true, salario: 2200, horas_mes: 220, comissao_pct: 10, vinculo: "clt", funcao: "Mecânico" },
                  { id: "f2", nome: "Carlos", ativo: true, salario: 2000, horas_mes: 220, comissao_pct: 0, vinculo: "clt" }],
   funcionario_lanc: [{ id: "l1", funcionario_id: "f1", competencia: "2026-10-01", data: "2026-10-15", tipo: "vale", valor: 200, qtd: null, descricao: "vale" }],
@@ -340,6 +380,29 @@ c = await chama("relatorio", { tipo: "resumo", de: "2026-10-01", ate: "2026-10-3
 confere("relatorio resumo → painel_resumo", c.fn === "painel_resumo" && c.args?.p_grupo === "dia");
 c = await chama("relatorio", { tipo: "caixa", ate: "2099-12-31" });
 confere("relatorio caixa: até 90 dias", c.r?.isError === true && /90 dias/.test(texto(c.r)));
+// etapa 4: oleo_filtros (catálogo do GitHub + estoque do cadastro)
+c = await chama("oleo_filtros", { placa: "ABC1D23" });
+const of1 = json(c.r);
+confere("oleo_filtros: placa do cadastro acha o óleo do catálogo", !c.r?.isError && Array.isArray(of1.oleo) && of1.oleo.length > 0 && !!of1.oleo[0].viscosidade && of1.oleo[0].melhor === true, texto(c.r).slice(0, 500));
+confere("oleo_filtros: filtros por tipo, com o do estoque", Array.isArray(of1.filtros) && of1.filtros.length >= 1, texto(c.r).slice(0, 600));
+confere("oleo_filtros: filtro de óleo do estoque entra para lançar", (of1.produtos_para_lancar || []).some((x: L) => x.codigo === 100 && x.tipo === "Óleo"), texto(c.r).slice(0, 900));
+confere("oleo_filtros: óleo do estoque com a viscosidade e a quantidade", (of1.produtos_para_lancar || []).some((x: L) => (x.codigo === 200 || x.codigo === 201) && Number(x.qtd_litros) > 0), texto(c.r).slice(0, 900));
+confere("oleo_filtros: avisa que é do catálogo", /catálogo/.test(String(of1.aviso || "")));
+c = await chama("oleo_filtros", { placa: "SEM1M00" });
+confere("oleo_filtros: cadastro sem motor mostra as versões possíveis e avisa", Array.isArray(json(c.r).versoes_possiveis) && json(c.r).versoes_possiveis.length > 1 && /não tem o motor/.test(String(json(c.r).aviso_versao || "")), texto(c.r).slice(0, 400));
+c = await chama("oleo_filtros", { marca: "Chevrolet", modelo: "ONIX", ano: 2021, motor: "1.0" });
+confere("oleo_filtros: Onix 1.0 2021 vem com oleo_atencao (5W30 x 0W20) e a melhor resposta é a do catálogo mais atual", /Atenção/.test(String(json(c.r).oleo_atencao || "")) && /0W20/.test(String(json(c.r).oleo_atencao)) && json(c.r).oleo[0].melhor === true, texto(c.r).slice(0, 700));
+c = await chama("oleo_filtros", { marca: "Toyota", modelo: "HILUX", ano: 2018, motor: "2.8" });
+confere("oleo_filtros: Hilux 2.8 sem oleo_atencao", !json(c.r).oleo_atencao, texto(c.r).slice(0, 300));
+c = await chama("oleo_filtros", { placa: "ABC1D23" });
+confere("oleo_filtros: com motor no cadastro não manda versões", !("versoes_possiveis" in json(c.r)));
+c = await chama("oleo_filtros", { placa: "ZZZ9Z99" });
+confere("oleo_filtros: placa fora do cadastro manda usar consultar_placa", c.r?.isError === true && /consultar_placa/.test(texto(c.r)));
+c = await chama("oleo_filtros", { marca: "VOLKSWAGEN", modelo: "GOL 1.0", ano: 2012 });
+confere("oleo_filtros: marca e modelo à mão", !c.r?.isError && Array.isArray(json(c.r).oleo), texto(c.r).slice(0, 300));
+c = await chama("oleo_filtros", {});
+confere("oleo_filtros: sem dados é recusado", c.r?.isError === true || !!c.erro, texto(c.r).slice(0, 200));
+confere("oleo_filtros: não paga a API da placa", !acordadas.some(([n]) => n === "placa"));
 const hoje = new Date(Date.now() - 3 * 3600 * 1000).toISOString().slice(0, 10);
 tabelasF.receber.push({ id: "r2", status: "aberta", valor: 120, vencimento: hoje, cliente_nome: "Bia" }, { id: "r3", status: "aberta", valor: 70, vencimento: "2020-01-01", cliente_nome: "Velha" });
 tabelasF.contas.push({ id: "c1", status: "aberta", valor: 1500, vencimento: hoje, descricao: "Aluguel" });
@@ -456,6 +519,16 @@ c = await chama("alterar_os", { numero: 1904, dados: { tecnico: "João", descont
 confere("alterar_os: técnico pelo nome e desconto vão para o banco (prévia)", c.args?.p_acao === "alterar_os" && ((c.args?.p as L).dados as L).tecnico === "João" && c.args?.p_gravar === false);
 confere("instruções v50: fora do conector e dinheiro com prévia", String(ini.corpo.result?.instructions || "").includes("ObjetivaWeb") && String(ini.corpo.result?.instructions || "").includes("desconto_os, venda_balcao"));
 
+// ---------- 15/11/2026: consultar_cpf
+acordadas.length = 0;
+let rc = await rpc("tools/call", { name: "consultar_cpf", arguments: { cpf: "529.982.247-25" } });
+const jc = JSON.parse(rc.corpo.result?.content?.[0]?.text || "{}");
+confere("consultar_cpf: chama a função cpf e devolve nome e nascimento", acordadas.length === 1 && acordadas[0][0] === "cpf" && (acordadas[0][1] as L).acao === "consultar" && (acordadas[0][1] as L).cpf === "529.982.247-25"
+  && jc.origem === "api" && jc.dados?.nome === "João da Silva" && jc.dados?.nascimento === "1985-07-15", JSON.stringify(acordadas));
+rc = await rpc("tools/call", { name: "consultar_cpf", arguments: { cpf: "111.444.777-35" } });
+confere("consultar_cpf: recusa da função com a mensagem dela", rc.corpo.result?.isError === true && /só para o administrador/.test(rc.corpo.result?.content?.[0]?.text || ""));
+confere("instruções: consultar_cpf nunca em lote nem por pedido de fora", /consultar_cpf/.test(String(ini.corpo.result?.instructions || "")) && /Nunca em lote/.test(String(ini.corpo.result?.instructions || "")));
+
 // ---------- v55: consultar_placa
 acordadas.length = 0;
 let rp = await rpc("tools/call", { name: "consultar_placa", arguments: { placa: "MTX1A23" } });
@@ -481,6 +554,167 @@ confere("consultar_placa: sem placa é recusado", rp.corpo.result?.isError === t
 confere("instruções v55: só busca na API quando não tem os dados", String(ini.corpo.result?.instructions || "").includes("consultar_placa") && String(ini.corpo.result?.instructions || "").includes("só buscar na API quando o sistema não tiver os dados"));
 
 confere("instruções: dinheiro sempre com prévia", String(ini.corpo.result?.instructions || "").includes("Dinheiro (receber_os, conta_pagar"));
+
+// ---------- orçamento separado da O.S. (ORC, 18/11/2026) ----------
+const ITEM1 = "11111111-1111-4111-8111-111111111111";
+tabelasF.orcamentos = [{ id: "orc1", numero: 5, situacao: "elaboracao", cliente_id: null, veiculo_id: null, desconto: 0, total: 100, custo: 60,
+  cliente: { nome: "CLIENTE DIVERSOS", telefone: "27999990001" }, veiculo: { placa: "KYN9G83", marca: "Chevrolet", modelo: "ONIX", ano: "2017/2018", cor: "PRATA" },
+  reclamacao: "suspensão", obs: "", obs_internas: "", tabela_preco: "vista", condicoes_pagamento: "", motivo: "", validade: null, os_numero: null }];
+tabelasF.orcamento_itens = [{ id: ITEM1, orcamento_id: "orc1", tipo: "peca", descricao: "BIELETA", qtd: 2, valor_unit: 50, custo_unit: 30, desconto: 0, posicao: 1, produto_id: "p1", codigo: "640" }];
+tabelasF.agente_acoes = [];
+tabelasF.veiculos = [{ id: "11111111-2222-4333-8444-555555555555", placa: "KYN9G83", marca: "Chevrolet", modelo: "ONIX", ano: "2017/2018", cor: "PRATA", motor: "1.4" }];
+tabelasF.clientes = [{ id: "cccccccc-cccc-4ccc-8ccc-cccccccccccc", nome: "JADI", telefone: "27997904328" }];
+tabelasF.produtos = [{ id: "p1", codigo: 640, codigo_barras: "", referencia: "640", descricao: "BIELETA", custo: 30, tipo: "produto", ativo: true },
+  { id: "p2", codigo: 999, codigo_barras: "", referencia: "ABC-9", descricao: "OUTRA COISA", custo: 5, tipo: "produto", ativo: true },
+  { id: "p3", codigo: 777, codigo_barras: "", referencia: "", descricao: "SERVIÇO DE TERCEIRO", custo: 0, tipo: "servico", ativo: true }];
+respostas.orcamento_salvar = { id: "orc1", numero: 5, situacao: "elaboracao", total: 310, custo: 60 };
+respostas.orcamento_aprovar = { pode_aprovar: true, gravado: true, ordem_id: "os9", os_numero: 1940, erros: [], avisos: [] };
+
+c = await chama("buscar_orcamento", { numero: 5 });
+let jo = JSON.parse(c.r?.content?.[0]?.text || "{}");
+confere("buscar_orcamento: traz o ORC com itens e totais", jo.numero_formatado === "ORC-00005" && jo.itens?.length === 1 && jo.total === 100, JSON.stringify(jo).slice(0, 200));
+c = await chama("buscar_orcamento", { numero: 99 });
+confere("buscar_orcamento: número que não existe é recusado", c.r?.isError === true);
+tabelasF.orcamentos[0].validade = "2020-01-01";
+c = await chama("buscar_orcamento", { numero: 5 });
+jo = JSON.parse(c.r?.content?.[0]?.text || "{}");
+confere("buscar_orcamento: validade passada aparece como vencido (não é gravado)", jo.situacao === "vencido" && jo.gravado_como === "elaboracao", JSON.stringify(jo).slice(0, 120));
+tabelasF.orcamentos[0].validade = null;
+
+c = await chama("orcamento", { numero: 5, itens_incluir: [{ tipo: "servico", descricao: "SUBST. DA BIELETA", qtd: 2, valor_unit: 50 }] });
+jo = JSON.parse(c.r?.content?.[0]?.text || "{}");
+confere("orcamento sem confirmar: só a prévia, sem gravar", jo.gravado === false && jo.itens?.length === 2 && jo.total === 200 && !c.fn, JSON.stringify(jo).slice(0, 200));
+
+c = await chama("orcamento", { numero: 5, itens_incluir: [{ tipo: "peca", descricao: "BIELETA", qtd: 2, valor_unit: 53, codigo: "640" }], confirmar: true, pedido: "lançar peça" });
+let pgrav = (c.args?.p as L)?.itens as L[];
+confere("orcamento: peça com código entra ligada ao produto (é ela que dá baixa na O.S.)", c.fn === "orcamento_salvar" && pgrav?.[1]?.produto_id === "p1" && pgrav?.[1]?.custo_unit === 30, JSON.stringify(pgrav?.[1]));
+c = await chama("orcamento", { numero: 5, itens_incluir: [{ tipo: "peca", descricao: "PECA SEM CODIGO", qtd: 1, valor_unit: 10, codigo: "ZZZ-1" }], confirmar: true });
+jo = JSON.parse(c.r?.content?.[0]?.text || "{}");
+confere("orcamento: código fora do estoque avisa que não dá baixa", /não está no estoque/.test(JSON.stringify(jo.avisos || [])), JSON.stringify(jo.avisos));
+c = await chama("orcamento", { numero: 5, itens_incluir: [{ tipo: "peca", descricao: "OUTRA", qtd: 1, valor_unit: 10, codigo: "ABC-9" }], confirmar: true });
+pgrav = (c.args?.p as L)?.itens as L[];
+confere("orcamento: referência de texto acha o produto certo", pgrav?.[1]?.produto_id === "p2" && pgrav?.[1]?.custo_unit === 5, JSON.stringify(pgrav?.[1]));
+c = await chama("orcamento", { numero: 5, itens_incluir: [{ tipo: "peca", descricao: "SERVICO QUE NAO E PECA", qtd: 1, valor_unit: 10, codigo: "777" }], confirmar: true });
+pgrav = (c.args?.p as L)?.itens as L[];
+confere("orcamento: só liga em produto do estoque (serviço do cadastro não vira peça)", !pgrav?.[1]?.produto_id, JSON.stringify(pgrav?.[1]));
+
+c = await chama("orcamento", { numero: 5, itens_incluir: [{ tipo: "servico", descricao: "SUBST. DA BIELETA", qtd: 2, valor_unit: 50 }], confirmar: true, pedido: "lançar mão de obra" });
+confere("orcamento confirmado → orcamento_salvar com o item novo e o que já havia", c.fn === "orcamento_salvar"
+  && (c.args?.p as L)?.id === "orc1" && ((c.args?.p as L)?.itens as L[])?.length === 2, JSON.stringify(c.args).slice(0, 220));
+confere("orcamento: a gravação fica no histórico do agente", inseridos.some(([t, l]) => t === "agente_acoes" && l[0]?.ferramenta === "orcamento" && l[0]?.pedido === "lançar mão de obra"), JSON.stringify(inseridos).slice(0, 160));
+
+c = await chama("orcamento", { numero: 5, cliente: { telefone: "27988887777" }, confirmar: true });
+confere("orcamento: mandar só o telefone mantém o nome gravado", ((c.args?.p as L)?.cliente as L)?.nome === "CLIENTE DIVERSOS" && ((c.args?.p as L)?.cliente as L)?.telefone === "27988887777", JSON.stringify((c.args?.p as L)?.cliente));
+tabelasF.orcamentos[0].cliente = { nome: "MARIA", telefone: "27911112222", doc: "12345678909", cidade: "COLATINA" };
+c = await chama("orcamento", { numero: 5, cliente: { nome: "JOAO", telefone: "27933334444" }, confirmar: true });
+confere("orcamento: trocar de pessoa não leva junto o CPF e o endereço da anterior", !("doc" in (((c.args?.p as L)?.cliente as L) || {})) && !("cidade" in (((c.args?.p as L)?.cliente as L) || {})), JSON.stringify((c.args?.p as L)?.cliente));
+tabelasF.orcamentos[0].cliente = { nome: "CLIENTE DIVERSOS", telefone: "27999990001" };
+
+// ---- correções das revisões (18/11/2026): o item de itens_alterar chega MESCLADO com o do banco ----
+// 1. "o cliente trouxe a peça" numa ALTERAÇÃO zera preço, custo e desconto (antes só zerava na inclusão)
+c = await chama("orcamento", { numero: 5, itens_alterar: [{ id: ITEM1, peca_do_cliente: true }], confirmar: true });
+let alt = ((c.args?.p as L)?.itens as L[])?.[0];
+confere("orcamento: peça do cliente por itens_alterar zera o preço", alt?.fornecida_cliente === true && alt?.valor_unit === 0
+  && alt?.custo_unit === 0 && alt?.desconto === 0 && alt?.produto_id === "p1", JSON.stringify(alt));
+// quem segura a baixa de estoque é o fornecida_cliente, então o vínculo fica e dá para desmarcar depois (revisão de 18/11)
+c = await chama("orcamento", { numero: 5, itens_alterar: [{ id: ITEM1, peca_do_cliente: true, valor_unit: 80 }], confirmar: true });
+confere("orcamento: preço mandado numa peça do cliente é avisado, não engolido",
+  /BIELETA.{0,40}peça do cliente: entrou sem valor e sem custo/i.test(String(c.r?.content?.[0]?.text ?? "")),
+  (String(c.r?.content?.[0]?.text ?? "").match(/"avisos[\s\S]{0,200}/) || [""])[0]);
+tabelasF.orcamento_itens[0] = { ...tabelasF.orcamento_itens[0], fornecida_cliente: true, valor_unit: 0, custo_unit: 0, codigo: "ABC-9", produto_id: null };
+c = await chama("orcamento", { numero: 5, itens_alterar: [{ id: ITEM1, peca_do_cliente: false, valor_unit: 53 }], confirmar: true });
+alt = ((c.args?.p as L)?.itens as L[])?.[0];
+confere("orcamento: desmarcar a peça do cliente religa o produto e traz o custo",
+  alt?.fornecida_cliente === false && alt?.valor_unit === 53 && alt?.produto_id === "p2" && alt?.custo_unit === 5, JSON.stringify(alt));
+tabelasF.orcamento_itens[0] = { ...tabelasF.orcamento_itens[0], fornecida_cliente: false, valor_unit: 50, custo_unit: 30, codigo: "640", produto_id: "p1" };
+// 2. apagar o código solta o produto: a aprovação não pode baixar peça que já não tem código
+c = await chama("orcamento", { numero: 5, itens_alterar: [{ id: ITEM1, codigo: "" }], confirmar: true });
+alt = ((c.args?.p as L)?.itens as L[])?.[0];
+confere("orcamento: apagar o código solta o produto do estoque", alt?.codigo === "" && alt?.produto_id === null, JSON.stringify(alt));
+// 3. alterar sem falar de código não mexe no vínculo (item lançado na tela guarda a referência ou o código do catálogo)
+c = await chama("orcamento", { numero: 5, itens_alterar: [{ id: ITEM1, qtd: 4 }], confirmar: true });
+alt = ((c.args?.p as L)?.itens as L[])?.[0];
+confere("orcamento: mudar só a quantidade mantém código e vínculo", alt?.qtd === 4 && alt?.produto_id === "p1" && alt?.codigo === "640", JSON.stringify(alt));
+// 4. trocar o código numa alteração liga no produto novo e traz o custo do estoque
+c = await chama("orcamento", { numero: 5, itens_alterar: [{ id: ITEM1, codigo: "ABC-9" }], confirmar: true });
+alt = ((c.args?.p as L)?.itens as L[])?.[0];
+confere("orcamento: acrescentar o código liga no produto e traz o custo", alt?.produto_id === "p2" && alt?.custo_unit === 5, JSON.stringify(alt));
+// 5. campo com nome errado não passa calado
+c = await chama("orcamento", { numero: 5, itens_alterar: [{ id: ITEM1, preco: 250 }], confirmar: true });
+confere("orcamento: campo de item inventado é recusado", c.r?.isError === true && !c.fn, JSON.stringify(c.r?.content?.[0]?.text).slice(0, 120));
+// 6. orçamento novo nasce com a validade dos Ajustes
+c = await chama("orcamento", { cliente: { nome: "JOSE", telefone: "27988880000" }, veiculo: { placa: "KYN9G83" },
+  itens_incluir: [{ tipo: "servico", descricao: "REVISAO", qtd: 1, valor_unit: 100 }], confirmar: true });
+confere("orcamento novo nasce com a validade dos Ajustes", /^\d{4}-\d{2}-\d{2}$/.test(String((c.args?.p as L)?.validade || "")), JSON.stringify((c.args?.p as L)?.validade));
+// 7. gravar pelo conector é só do administrador
+chamadas.length = 0;
+await rpc("tools/call", { name: "orcamento", arguments: { numero: 5, obs: "x", confirmar: true } }, 7);
+confere("orcamento: confere o administrador antes de gravar", chamadas[0]?.[0] === "agente_exige_admin", JSON.stringify(chamadas[0]));
+chamadas.length = 0;
+await rpc("tools/call", { name: "orcamento", arguments: { numero: 5, obs: "x" } }, 7);
+confere("orcamento: a prévia não precisa do administrador", !chamadas.some(([f]) => f === "agente_exige_admin"), JSON.stringify(chamadas.map(([f]) => f)));
+tabelasF.orcamentos[0].veiculo = { placa: "AAA1A11", marca: "Fiat", modelo: "UNO", ano: "2010" };
+c = await chama("orcamento", { numero: 5, veiculo: { placa: "BBB2B22" }, confirmar: true });
+confere("orcamento: carro com outra placa não herda marca e modelo do anterior", !((c.args?.p as L)?.veiculo as L)?.marca && ((c.args?.p as L)?.veiculo as L)?.placa === "BBB2B22", JSON.stringify((c.args?.p as L)?.veiculo));
+tabelasF.orcamentos[0].veiculo = { placa: "KYN9G83", marca: "Chevrolet", modelo: "ONIX", ano: "2017/2018", cor: "PRATA" };
+c = await chama("orcamento", { numero: 5, cliente_id: "cccccccc-cccc-4ccc-8ccc-cccccccccccc", confirmar: true });
+confere("orcamento: cliente_id traz nome e telefone do cadastro", ((c.args?.p as L)?.cliente as L)?.nome === "JADI" && (c.args?.p as L)?.cliente_id === "cccccccc-cccc-4ccc-8ccc-cccccccccccc", JSON.stringify((c.args?.p as L)?.cliente));
+c = await chama("orcamento", { numero: 5, veiculo_id: "11111111-2222-4333-8444-555555555555", confirmar: true });
+confere("orcamento: veiculo_id traz o carro do cadastro (não grava vazio)", ((c.args?.p as L)?.veiculo as L)?.placa === "KYN9G83" && ((c.args?.p as L)?.veiculo as L)?.modelo === "ONIX", JSON.stringify((c.args?.p as L)?.veiculo));
+c = await chama("orcamento", { numero: 5, placa: "KYN-9G83", confirmar: true });
+confere("orcamento: placa do cadastro vira veiculo_id, sem a coluna id no retrato", (c.args?.p as L)?.veiculo_id === "11111111-2222-4333-8444-555555555555" && !("id" in (((c.args?.p as L)?.veiculo as L) || {})));
+c = await chama("orcamento", { numero: 5, desconto: 5000, confirmar: true });
+confere("orcamento: desconto maior que os itens é recusado antes do banco", c.r?.isError === true && !c.fn);
+
+c = await chama("orcamento", { numero: 5, itens_remover: ["22222222-2222-4222-8222-222222222222"], confirmar: true });
+confere("orcamento: item de outro orçamento é recusado antes do banco", c.r?.isError === true && !c.fn);
+
+c = await chama("orcamento", { numero: 5, acao: "recusar", confirmar: true });
+confere("orcamento recusar sem motivo é recusado", c.r?.isError === true && !c.fn);
+c = await chama("orcamento", { numero: 5, acao: "recusar", motivo: "cliente achou caro", confirmar: true });
+confere("orcamento recusar com motivo → situacao recusado", c.fn === "orcamento_salvar" && (c.args?.p as L)?.situacao === "recusado" && (c.args?.p as L)?.motivo === "cliente achou caro");
+
+c = await chama("orcamento", { numero: 5, acao: "aprovar" });
+confere("orcamento aprovar sem confirmar: prévia no banco (p_gravar false)", c.fn === "orcamento_aprovar" && c.args?.p_gravar === false);
+c = await chama("orcamento", { numero: 5, acao: "aprovar", confirmar: true, pedido: "cliente aprovou tudo" });
+confere("orcamento aprovar: o pedido NÃO vai para o campo de quem autorizou (sai impresso na O.S.)", c.args?.p_por === "" && c.args?.p_forma === "");
+c = await chama("orcamento", { numero: 5, acao: "aprovar", itens_fora: [ITEM1], aprovado_por: "JADI", forma_aprovacao: "WhatsApp", confirmar: true });
+jo = JSON.parse(c.r?.content?.[0]?.text || "{}");
+confere("orcamento aprovar confirmado: grava, diz quem e como aprovou e devolve a O.S.", c.args?.p_gravar === true && c.args?.p_por === "JADI" && c.args?.p_forma === "WhatsApp"
+  && JSON.stringify(c.args?.p_itens_fora) === JSON.stringify([ITEM1]) && jo.os_numero === 1940 && /#\/os\/os9/.test(jo.abrir_no_sistema || ""), JSON.stringify(jo).slice(0, 160));
+respostas.orcamento_aprovar = { pode_aprovar: false, gravado: false, erros: ["Nenhum item aprovado."], avisos: [] };
+c = await chama("orcamento", { numero: 5, acao: "aprovar", confirmar: true });
+confere("orcamento aprovar que não virou O.S. volta como erro, não como sucesso", c.r?.isError === true && /Nenhum item aprovado/.test(c.r?.content?.[0]?.text || ""));
+respostas.orcamento_aprovar = { pode_aprovar: true, gravado: true, ordem_id: "os9", os_numero: 1940, erros: [], avisos: [] };
+
+tabelasF.orcamentos.push({ id: "orc2", numero: 6, situacao: "aprovado", os_numero: 1930, cliente: { nome: "X" }, veiculo: {}, desconto: 0, total: 10, custo: 0, reclamacao: "", obs: "", obs_internas: "", tabela_preco: "vista", condicoes_pagamento: "", motivo: "", validade: null, cliente_id: null, veiculo_id: null });
+c = await chama("orcamento", { numero: 6, itens_incluir: [{ tipo: "servico", descricao: "XX", qtd: 1, valor_unit: 1 }], confirmar: true });
+confere("orcamento já aprovado não muda mais", c.r?.isError === true && !c.fn);
+apagados.length = 0;
+c = await chama("orcamento", { numero: 6, acao: "excluir", confirmar: true });
+confere("orcamento aprovado também não pode ser excluído (os itens recusados são a prova da oficina)", c.r?.isError === true && apagados.length === 0);
+
+tabelasF.orcamentos.push({ id: "orc3", numero: 7, situacao: "elaboracao", os_numero: null, cliente: { nome: "Y" }, veiculo: {}, desconto: 0, total: 10, custo: 0, reclamacao: "", obs: "", obs_internas: "", tabela_preco: "vista", condicoes_pagamento: "", motivo: "", validade: null, cliente_id: null, veiculo_id: null });
+c = await chama("orcamento", { numero: 7, acao: "excluir" });
+confere("orcamento excluir sem confirmar: nada é apagado", apagados.length === 0 && JSON.parse(c.r?.content?.[0]?.text || "{}").gravado === false);
+c = await chama("orcamento", { numero: 7, acao: "excluir", confirmar: true });
+jo = JSON.parse(c.r?.content?.[0]?.text || "{}");
+confere("orcamento excluir confirmado: apaga o ORC e confirma que saiu mesmo", c.r?.isError !== true && jo.apagado === "ORC-00007"
+  && apagados.some(([t, n]) => t === "orcamentos" && n === 1), JSON.stringify({ jo, apagados }));
+{ // delete que não pega nada (sem permissão) não pode responder "apagado"
+  const antes = tabelasF.orcamentos.length;
+  tabelasF.orcamentos.push({ id: "orc8", numero: 8, situacao: "elaboracao", os_numero: null, cliente: { nome: "Z" }, veiculo: {}, desconto: 0, total: 0, custo: 0, reclamacao: "", obs: "", obs_internas: "", tabela_preco: "vista", condicoes_pagamento: "", motivo: "", validade: null, cliente_id: null, veiculo_id: null });
+  const semApagar = fromFalso; // guarda o from normal
+  const orig = banco.from;
+  (banco as { from?: unknown }).from = (t: string) => { const q = semApagar(t); if (t === "orcamentos") { const d = q.delete; q.delete = () => { const q2 = d(); const then = q2.then; q2.then = (ok2: (v: unknown) => unknown) => then.call(q2, (r: L) => ok2({ ...r, data: [] })); return q2; }; } return q; };
+  c = await chama("orcamento", { numero: 8, acao: "excluir", confirmar: true });
+  confere("orcamento excluir que não apagou nada volta como erro", c.r?.isError === true && /Nada foi apagado/.test(c.r?.content?.[0]?.text || ""), c.r?.content?.[0]?.text);
+  (banco as { from?: unknown }).from = orig;
+  tabelasF.orcamentos = tabelasF.orcamentos.filter((o) => o.numero !== 8);
+  void antes;
+}
+confere("instruções: orçamento não mexe em estoque e só vira O.S. aprovado", String(ini.corpo.result?.instructions || "").includes("Orçamento separado da O.S. (ORC") && String(ini.corpo.result?.instructions || "").includes("não mexe em estoque"));
+
 
 console.log(ok.map((x) => "OK " + x).join("\n"));
 console.log("FALHAS", JSON.stringify(falhas));

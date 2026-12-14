@@ -1,0 +1,27 @@
+#!/usr/bin/env python3
+"""Monta app/www: o que o APK leva dentro dele. O app de verdade abre do site (server.url em capacitor.config.json),
+então aqui vai só a tela "Sem internet" (offline.html, que vira index.html) com a logo.
+Uso: python3 app/montar_www.py   (o GitHub Actions roda isto antes de gerar o APK)"""
+import os, shutil
+
+AQUI = os.path.dirname(os.path.abspath(__file__))
+RAIZ = os.path.dirname(AQUI)
+WWW = os.path.join(AQUI, 'www')
+
+DO_SITE = ['icons/logo-branco-sm.png']
+
+
+def montar():
+    if os.path.isdir(WWW):
+        shutil.rmtree(WWW)
+    os.makedirs(WWW)
+    shutil.copy2(os.path.join(AQUI, 'offline.html'), os.path.join(WWW, 'index.html'))
+    for rel in DO_SITE:
+        destino = os.path.join(WWW, rel)
+        os.makedirs(os.path.dirname(destino), exist_ok=True)
+        shutil.copy2(os.path.join(RAIZ, rel), destino)
+    print('www montado em', WWW)
+
+
+if __name__ == '__main__':
+    montar()

@@ -9,9 +9,11 @@ import { lsGet, lsSet, norm, uuid, reais, fmtData, fmtTel, fmtDataHora, totais, 
 import { pode, SITUACOES_ORC, situacaoORC, TABELAS_PRECO } from "../regras.js";
 import { pdfOS, entregarArquivo } from "../pdf.js";
 import { ItemModal, ItemLinha } from "./ordem.js";
+import { LancarFicha } from "./lancarficha.js";
 import { CampoDesconto } from "./acoesos.js";
 import { LS_ORC_AGENDA } from "./agenda.js";
 import { usePlaca, PlacaBusca, soVazios, tirarPreenchidos, paraResumo } from "../placa.js";
+import { ClienteDigitado, copiaClienteDig, completarClienteNovo, erroClienteDig } from "../clientedig.js";
 
 const FALTA_V53 = e => /orcamento_aprovar|schema cache|could not find|404/i.test((e && e.message) || "");
 const FALTA_V52 = e => /orcamentos|orcamento_salvar|does not exist|schema cache|could not find|404/i.test((e && e.message) || "");
@@ -24,7 +26,15 @@ const Pill = ({ o }) => { const s = SITUACOES_ORC[situacaoORC(o)] || { t: o.situ
 export const paraPDF = (o, itens) => ({ ...o, status: "diagnostico", situacao: "", itens, validade_orcamento: o.validade, obs_execucao: o.obs, km_entrada: null,
   mecanico_nome: "", forma_pagamento: "", garantia_dias: null, fotos: [] });
 /** Texto do WhatsApp do orçamento separado: fala o número do orçamento, nunca número de O.S. */
-export const msgOrcamento = (o, itens, cfg) => { const t = totais(itens, o.desconto), v = o.veiculo || {};
+// itens do orçamento separados por tipo, sempre nesta ordem; bloco sem item não aparece (a não ser com `todos`,
+// que é o orçamento em edição: cada bloco tem o próprio botão de incluir, então os três ficam sempre na tela).
+// Tipo que não é peça nem serviço conta como serviço de terceiro (a mesma regra de `totais`).
+const INCLUIR = { peca: "+ Produto / peça", servico: "+ Serviço", terceiro: "+ Serviço de terceiro" };
+export const GRUPOS_ITENS = [["peca", "Peças"], ["servico", "Serviços"], ["terceiro", "Serviços de terceiros"]];
+export const gruposDosItens = (itens, todos = false) => GRUPOS_ITENS
+  .map(([tipo, nome]) => ({ tipo, nome, itens: (itens || []).filter(i => (i.tipo === "peca" || i.tipo === "servico" ? i.tipo : "terceiro") === tipo) }))
+  .filter(g => todos || g.itens.length);
+export const msgOrcamento =(o, itens, cfg) => { const t = totais(itens, o.desconto), v = o.veiculo || {};
   return [`Olá, ${primeiroNome((o.cliente || {}).nome)}! Aqui é da ${cfg.nome}. Segue o orçamento ${numORC(o.numero)}${v.placa || v.modelo ? " do seu " + nomeVeic(v) : ""}.`, "",
     ...itens.filter(i => i.aprovado !== false).map(i => "• " + i.descricao + (i.fornecida_cliente ? " (peça do cliente)" : "")), "",
     `*Total: ${reais(t.total)}*`, ...(o.validade ? [`Válido até ${fmtData(o.validade)}.`] : []), "",
@@ -54,7 +64,7 @@ export function Orcamentos() {
         : html`<div class="lista">${vis.map(o => { const v = o.veiculo || {};
           return html`<button type="button" key=${o.id} class="linha linha-orc" onClick=${() => ir("/orcamento/" + o.id)}>
             <span class="cod">${numORC(o.numero)}</span>
-            <span class="meio"><strong>${(o.cliente || {}).nome || "Sem nome"}</strong><span>${[[exPlaca(v.placa), v.marca, v.modelo].filter(Boolean).join(" "), o.reclamacao, o.validade ? "válido até " + fmtData(o.validade) : "", o.os_numero ? "virou O.S. " + o.os_numero : "", o.situacao === "recusado" && o.motivo ? "motivo: " + o.motivo : ""].filter(Boolean).join(" · ")}</span></span>
+            <span class="meio"><strong>${(o.cliente || {}).nome || "Sem nome"}${/^Pedido pelo app/.test(o.obs_internas || "") ? html` <span class="pill pill-app">Pedido pelo app</span>` : null}</strong><span>${[[exPlaca(v.placa), v.marca, v.modelo].filter(Boolean).join(" "), o.reclamacao, o.validade ? "válido até " + fmtData(o.validade) : "", o.os_numero ? "virou O.S. " + o.os_numero : "", o.situacao === "recusado" && o.motivo ? "motivo: " + o.motivo : ""].filter(Boolean).join(" · ")}</span></span>
             <span class="dir"><b>${reais(o.total)}</b><${Pill} o=${o} /></span></button>`; })}</div>`}
     </section></div>`;
 }
@@ -70,7 +80,7 @@ export function Orcamento({ id }) {
   const [daAgenda] = useState(() => { if (!novo) return null; const x = lsGet(LS_ORC_AGENDA); lsSet(LS_ORC_AGENDA, null); return x && x.agendaId ? x : null; });
   const [o, setO] = useState(() => !novo ? null : daAgenda ? { ...NOVO(cfg), cliente_id: daAgenda.cliente_id || "", veiculo_id: daAgenda.veiculo_id || "",
     cliente: { nome: "", telefone: "", ...(daAgenda.cliente || {}) }, veiculo: { placa: "", marca: "", modelo: "", ano: "", ...(daAgenda.veiculo || {}) }, reclamacao: daAgenda.reclamacao || "" } : NOVO(cfg)), [itens, setItens] = useState([]), [erro, setErro] = useState(""), [sujo, setSujo] = useState(false), [salvando, setSalvando] = useState(false);
-  const [modal, setModal] = useState(null), [recusa, setRecusa] = useState(null), [semCad, setSemCad] = useState(!!(daAgenda && !daAgenda.cliente_id)), [aprovar, setAprovar] = useState(false);
+  const [modal, setModal] = useState(null), [fichaAberta, setFichaAberta] = useState(false), [recusa, setRecusa] = useState(null), [semCad, setSemCad] = useState(!!(daAgenda && !daAgenda.cliente_id)), [aprovar, setAprovar] = useState(false);
   // Placa digitada (veículo sem cadastro) e sem marca/modelo: busca pela placa (v55). Placa que já está no cadastro usa o cadastro, sem consulta.
   // Só em orçamento novo ou depois de a placa ser digitada nesta tela: abrir um orçamento antigo não consulta nem muda nada sozinho.
   const [mexeuPlaca, setMexeuPlaca] = useState(novo);
@@ -84,7 +94,8 @@ export function Orcamento({ id }) {
   // aprovar: antes de abrir o quadro, grava o que estiver pendente (a aprovação lê o orçamento do banco)
   const abrirAprovar = async () => { if (!itens.length) return setErro("Inclua pelo menos um item antes de aprovar."); const base = sujo ? await gravar() : o; if (base) setAprovar(true); };
   const gestor = pode(perfil, "orcar"), ver = pode(perfil, "verValores");
-  const carregar = () => api.orcamentos.um(id).then(r => { if (!r) return setErro("Orçamento não encontrado."); setO(r); setItens(r.itens || []); setSujo(false); setSemCad(!r.cliente_id); })
+  const [baseRecl, setBaseRecl] = useState("");   // o "pedido" como estava no banco ao abrir/salvar (para juntar acréscimo do app)
+  const carregar = () => api.orcamentos.um(id).then(r => { if (!r) return setErro("Orçamento não encontrado."); setO(r); setItens(r.itens || []); setBaseRecl(r.reclamacao || ""); setSujo(false); setSemCad(!r.cliente_id); })
     .catch(e => setErro(FALTA_V52(e) ? AVISO_V52 : e.message));
   useEffect(() => { if (!novo) carregar(); }, [id]);
   if (erro && !o) return html`<div class="pagina"><div class="erros">${erro}</div><button type="button" class="btn" onClick=${() => ir("/orcamentos")}>Voltar aos orçamentos</button></div>`;
@@ -102,19 +113,37 @@ export function Orcamento({ id }) {
     set(v ? { veiculo_id: vid, veiculo: { placa: v.placa || "", marca: v.marca || "", modelo: v.modelo || "", ano: v.ano || "" } } : { veiculo_id: "" }); };
   const salvarItem = it => { const { _novo, _conta, ...i } = it; setItens(l => _novo ? l.concat([i]) : l.map(x => x.id === i.id ? i : x)); setSujo(true); setModal(null); };
   const excluirItem = it => { setItens(l => l.filter(x => x.id !== it.id)); setSujo(true); setModal(null); };
+  // óleo e filtros da ficha do veículo (etapa 3 estendida ao orçamento): só no veículo do cadastro e com ficha; não reserva estoque
+  const vFicha = o.veiculo_id ? dados.veiculos.find(v => v.id === o.veiculo_id) : null;
+  const lancarFicha = lista => { setItens(l => l.concat(lista.map(x => ({ codigo: "", fornecedor: "", desconto: 0, horas: null, servico_id: null, fornecida_cliente: false, aprovado: null, ...x })))); setSujo(true); setFichaAberta(false); };
   const incluir = tipo => setModal({ _novo: true, id: uuid(), tipo, descricao: "", codigo: "", fornecedor: "", qtd: 1, valor_unit: 0, custo_unit: 0, desconto: 0, horas: null, fornecida_cliente: false, qualidade: tipo === "peca" ? "original" : "", aprovado: null });
 
-  const validar = () => !String(o.cliente.nome || "").trim() ? "Informe o cliente: escolha no cadastro ou digite o nome." : Number(o.desconto) > t.subtotal + 0.001 ? "O desconto não pode ser maior que o valor dos itens." : "";
+  const validar = () => !String(o.cliente.nome || "").trim() ? "Informe o cliente: escolha no cadastro ou digite o nome." : (!o.cliente_id && erroClienteDig(o.cliente)) ? erroClienteDig(o.cliente) : Number(o.desconto) > t.subtotal + 0.001 ? "O desconto não pode ser maior que o valor dos itens." : "";
   /** grava cabeçalho e itens numa transação (orcamento_salvar); mudanças = troca de situação junto */
   const gravar = async (mudancas = {}, aviso = "Orçamento salvo.") => {
     const e = validar(); if (e) { setErro(e); return null; }
     setSalvando(true);
     try {
+      // o app do celular pode ter acrescentado itens/texto enquanto esta tela estava aberta (pedido pelo app, 18/11/2026): salvar daqui
+      // apagaria o acréscimo (orcamento_salvar troca a lista inteira). Então junta o que chegou e pede para conferir antes de salvar.
+      if (!novo && o.atualizado_em && !o._local) {
+        const atual = await api.orcamentos.um(o.id).catch(() => null);
+        if (atual && atual.atualizado_em && atual.atualizado_em !== o.atualizado_em) {
+          const meus = new Set(itens.map(i => i.id)), noBanco = (atual.itens || []).filter(i => !meus.has(i.id) && (!i.criado_em || i.criado_em > o.atualizado_em));
+          const extra = String(atual.reclamacao || "").startsWith(String(baseRecl || "")) ? String(atual.reclamacao || "").slice(String(baseRecl || "").length) : "";
+          if (noBanco.length || extra.trim()) {
+            setItens(l => l.concat(noBanco)); setO(x => ({ ...x, atualizado_em: atual.atualizado_em, reclamacao: (x.reclamacao || "") + extra })); setBaseRecl(atual.reclamacao || ""); setSujo(true);
+            setErro("Chegou acréscimo do app enquanto o orçamento estava aberto" + (noBanco.length ? " (" + noBanco.length + " item(ns))" : "") + ". Já entrou na lista: confira os valores e salve de novo.");
+            return null;
+          }
+          setO(x => ({ ...x, atualizado_em: atual.atualizado_em }));
+        }
+      }
       const r = await api.orcamentos.salvar({ ...(novo ? {} : { id: o.id }), cliente_id: o.cliente_id || "", veiculo_id: o.veiculo_id || "",
-        cliente: { nome: String(o.cliente.nome).trim(), telefone: o.cliente.telefone || "" }, veiculo: { ...o.veiculo, placa: normPlaca(o.veiculo.placa) },
+        cliente: o.cliente_id ? { nome: String(o.cliente.nome).trim(), telefone: o.cliente.telefone || "" } : copiaClienteDig(o.cliente), veiculo: { ...o.veiculo, placa: normPlaca(o.veiculo.placa) },
         reclamacao: o.reclamacao, obs: o.obs, obs_internas: o.obs_internas, tabela_preco: o.tabela_preco, condicoes_pagamento: o.condicoes_pagamento, desconto: Number(o.desconto) || 0,
         validade: o.validade || "", situacao: o.situacao, motivo: o.motivo || "", ...mudancas, itens: itens.map((i, n) => ({ ...i, posicao: n + 1 })) });
-      avisar(aviso); setO(r); setItens(r.itens || []); setSujo(false); setErro("");
+      avisar(aviso); setO(r); setItens(r.itens || []); setBaseRecl(r.reclamacao || ""); setSujo(false); setErro("");
       if (novo && daAgenda) await api.agenda.salvar({ id: daAgenda.agendaId, orcamento_id: r.id, orc_numero: r.numero }).catch(() => avisar("O orçamento foi salvo, mas não ficou ligado ao agendamento.", true));
       if (novo) ir("/orcamento/" + r.id);
       return r;
@@ -134,7 +163,7 @@ export function Orcamento({ id }) {
   return html`<div class="pagina orcamento">
     <div class="painel-topo"><div><button type="button" class="btn-link" onClick=${() => ir("/orcamentos")}>‹ Orçamentos</button>
         <h1>${novo ? "Novo orçamento" : "Orçamento " + numORC(o.numero)}</h1>
-        <span class="sub">${novo ? "Não abre O.S. e não mexe no estoque." : html`<${Pill} o=${o} /> ${o.consultor_nome ? " · " + o.consultor_nome : ""} · criado em ${fmtDataHora(o.criado_em)}${o.enviado_em ? " · enviado em " + fmtDataHora(o.enviado_em) : ""}`}</span></div>
+        <span class="sub">${novo ? "Não abre O.S. e não mexe no estoque." : html`<${Pill} o=${o} />${/^Pedido pelo app/.test(o.obs_internas || "") ? html` <span class="pill pill-app" title="Pedido escrito no app do celular: monte o orçamento e envie ao cliente">Pedido pelo app</span>` : null} ${o.consultor_nome ? " · " + o.consultor_nome : ""} · criado em ${fmtDataHora(o.criado_em)}${o.enviado_em ? " · enviado em " + fmtDataHora(o.enviado_em) : ""}`}</span></div>
       <div class="acoes">${!novo ? html`<button type="button" class="btn" onClick=${pdf}>PDF / imprimir</button>` : null}
         ${!novo && gestor ? html`<button type="button" class="btn" onClick=${whats}>WhatsApp</button>` : null}</div></div>
     ${o._local ? html`<div class="aviso">Sem internet: o orçamento está só para consulta.</div>` : null}
@@ -147,9 +176,7 @@ export function Orcamento({ id }) {
       ${edita ? html`<${Seg} rotulo="Cliente" opcoes=${[["Do cadastro", "info"], ["Sem cadastro", "info"]]} valor=${semCad ? "Sem cadastro" : "Do cadastro"}
         onEscolha=${v => { const s = v === "Sem cadastro"; setSemCad(s); if (s && o.cliente_id) set({ cliente_id: "", veiculo_id: "" }); }} />` : null}
       ${!semCad && edita ? html`<div class="campo"><label for="orc-cli">Cliente</label><${BuscaCliente} id="orc-cli" valor=${o.cliente_id} onEscolha=${escolherCliente} /></div>` : null}
-      ${semCad || !edita ? html`<div class="grade">
-        <${Campo} id="orc-nome" rotulo="Nome do cliente" obrig><${Texto} id="orc-nome" valor=${o.cliente.nome} disabled=${!edita} onMuda=${v => set({ cliente: { ...o.cliente, nome: v } })} /></${Campo}>
-        <${Campo} id="orc-tel" rotulo="Telefone (WhatsApp)"><${Texto} id="orc-tel" inputmode="tel" valor=${edita ? o.cliente.telefone : fmtTel(o.cliente.telefone)} disabled=${!edita} onMuda=${v => set({ cliente: { ...o.cliente, telefone: v } })} /></${Campo}></div>` : null}
+      ${semCad || !edita ? html`<${ClienteDigitado} p="orc" c=${o.cliente} disabled=${!edita || !!o.cliente_id} onMuda=${c => set({ cliente: c })} />` : null}
       ${edita && veiculosCli.length ? html`<div class="campo"><label for="orc-vei">Veículo do cadastro</label><select id="orc-vei" class="inp" value=${o.veiculo_id || ""} onChange=${e => escolherVeiculo(e.target.value)}>
         <option value="">Outro veículo (digitar)</option>${veiculosCli.map(v => html`<option value=${v.id}>${[exPlaca(v.placa), v.marca, v.modelo, v.ano].filter(Boolean).join(" ")}</option>`)}</select></div>` : null}
       <div class="grade orc-veic">
@@ -163,9 +190,11 @@ export function Orcamento({ id }) {
 
     <section class="card"><div class="secao-topo"><h3>Peças e serviços</h3>
         ${edita ? html`<label class="filtro orc-tabela"><span>Tabela de preço</span><select id="orc-tabela" class="inp" value=${o.tabela_preco} onChange=${e => set({ tabela_preco: e.target.value })}>${Object.entries(TABELAS_PRECO).map(([k, n]) => html`<option value=${k}>${n}</option>`)}</select></label>` : null}</div>
-      ${itens.length ? html`<div class="lista">${itens.map(i => html`<${ItemLinha} key=${i.id} i=${i} verValores=${ver} mostrarAprov=${false} onClick=${edita ? () => setModal(i) : null} rotuloExcluir="Excluir do orçamento" onExcluir=${edita ? () => excluirItem(i) : null} />`)}</div>`
+      ${itens.length || edita ? gruposDosItens(itens, edita).map(g => html`<div class="orc-grupo" key=${g.tipo} id=${"orc-grupo-" + g.tipo}>
+          <div class="orc-grupo-topo"><h4>${g.nome}</h4><span class="sub">${g.itens.length} ${g.itens.length === 1 ? "item" : "itens"}</span>${ver ? html`<b>${reais(totais(g.itens, 0).subtotal)}</b>` : null}</div>
+          ${g.itens.length ? html`<div class="lista">${g.itens.map(i => html`<${ItemLinha} key=${i.id} i=${i} verValores=${ver} mostrarAprov=${false} onClick=${edita ? () => setModal(i) : null} rotuloExcluir="Excluir do orçamento" onExcluir=${edita ? () => excluirItem(i) : null} />`)}</div>` : html`<p class="sub orc-grupo-vazio">Nenhum item neste bloco.</p>`}
+          ${edita ? html`<div class="acoes orc-incluir"><button type="button" class="btn" id=${"orc-incluir-" + g.tipo} onClick=${() => incluir(g.tipo)}>${INCLUIR[g.tipo]}</button>${g.tipo === "peca" && vFicha && vFicha.ficha_oleo ? html`<button type="button" class="btn" id="orc-ficha-oleo" onClick=${() => setFichaAberta(true)}>Óleo e filtros da ficha</button>` : null}</div>` : null}</div>`)
         : html`<${Vazio}>Nenhum item ainda.</${Vazio}>`}
-      ${edita ? html`<div class="acoes orc-incluir"><button type="button" class="btn" onClick=${() => incluir("peca")}>+ Produto / peça</button><button type="button" class="btn" onClick=${() => incluir("servico")}>+ Serviço</button><button type="button" class="btn" onClick=${() => incluir("terceiro")}>+ Serviço de terceiro</button></div>` : null}
       ${ver ? html`<div class="orc-totais">
         ${t.pecas ? html`<div><span>Produtos</span><b>${reais(t.pecas)}</b></div>` : null}${t.servicos ? html`<div><span>Serviços</span><b>${reais(t.servicos)}</b></div>` : null}${t.terceiros ? html`<div><span>Serviços de terceiros</span><b>${reais(t.terceiros)}</b></div>` : null}
         <div class="orc-desc"><label for="orc-desconto">Desconto</label><${CampoDesconto} id="orc-desconto" subtotal=${t.subtotal} valor=${o.desconto} disabled=${!edita} onMuda=${v => set({ desconto: v })} /></div>
@@ -191,9 +220,10 @@ export function Orcamento({ id }) {
           <button type="button" class=${"btn" + (novo || sujo ? " btn-pri" : "")} disabled=${salvando || (!sujo && !novo)} onClick=${() => gravar()}>${salvando ? "Salvando…" : "Salvar orçamento"}</button>
           ${!novo ? html`<button type="button" class=${"btn btn-aprovar" + (sujo ? "" : " btn-pri")} disabled=${salvando} onClick=${abrirAprovar}>Cliente aprovou: virar O.S.</button>` : null}`}
     </div>` : null}
-    ${aprovar ? html`<${AprovarModal} o=${o} itens=${itens} ver=${ver} onFechar=${() => setAprovar(false)} onFeito=${r => { setAprovar(false); avisar("Orçamento aprovado: virou a O.S. " + r.os_numero + "."); recarregar(["ordens", "clientes", "veiculos", "produtos"]); ir("/os/" + r.ordem_id); }} />` : null}
+    ${aprovar ? html`<${AprovarModal} o=${o} itens=${itens} ver=${ver} onFechar=${() => setAprovar(false)} onFeito=${(r, faltou) => { setAprovar(false); avisar("Orçamento aprovado: virou a O.S. " + r.os_numero + "." + (faltou ? " Atenção: " + faltou : ""), !!faltou); recarregar(["ordens", "clientes", "veiculos", "produtos"]); ir("/os/" + r.ordem_id); }} />` : null}
 
-    ${modal ? html`<${ItemModal} item=${modal} tabela=${o.tabela_preco} orcamento onSalvar=${salvarItem} onExcluir=${() => excluirItem(modal)} onFechar=${() => setModal(null)} />` : null}
+    ${fichaAberta && vFicha ? html`<${LancarFicha} o=${o} v=${vFicha} itens=${itens} tabela=${o.tabela_preco} orcamento onFechar=${() => setFichaAberta(false)} onLancar=${lancarFicha} />` : null}
+    ${modal ? html`<${ItemModal} item=${modal} veiculo=${{ ...(o.veiculo || {}), ...((o.veiculo_id && dados.veiculos.find(v => v.id === o.veiculo_id)) || {}) }} tabela=${o.tabela_preco} orcamento onSalvar=${salvarItem} onExcluir=${() => excluirItem(modal)} onFechar=${() => setModal(null)} />` : null}
     ${recusa !== null ? html`<${Modal} titulo="Cliente recusou o orçamento" onFechar=${() => setRecusa(null)}>
       <p class="sub">O orçamento continua na consulta, com o motivo. Serve para saber por que a oficina perde serviço.</p>
       <div class="chips">${["Achou caro", "Fez em outra oficina", "Desistiu do serviço", "Vai fazer depois", "Não respondeu"].map(m => html`<button type="button" key=${m} class=${"chip-f" + (recusa === m ? " ativo" : "")} onClick=${() => setRecusa(m)}>${m}</button>`)}</div>
@@ -220,15 +250,19 @@ function AprovarModal({ o, itens, ver, onFechar, onFeito }) {
   const vao = itens.filter(i => !fora.includes(i.id)), t = totais(vao.map(i => ({ ...i, aprovado: null })), o.desconto);
   const confirmar = async () => { setOcupado(true); setErro("");
     try { const r = await api.orcamentos.aprovar(o.id, { itensFora: fora, por: por.trim(), forma, gravar: true });
-      if (!r.gravado) { setPrevia(r); setOcupado(false); return; } onFeito(r); }
+      if (!r.gravado) { setPrevia(r); setOcupado(false); return; }
+      // cliente só digitado que o banco acabou de cadastrar: o CPF/CNPJ, o nascimento e o endereço do orçamento vão para o cadastro novo
+      let faltou = "";
+      if (r.cliente_novo && !o.cliente_id) faltou = await completarClienteNovo(api, r.ordem_id, o.cliente);
+      onFeito(r, faltou); }
     catch (e) { setErro(e.message); setOcupado(false); } };
   const erros = (previa && previa.erros) || [], avisos = (previa && previa.avisos) || [];
   return html`<${Modal} titulo=${"Aprovar " + numORC(o.numero) + " e abrir a O.S."} largo onFechar=${onFechar}>
     <p class="sub">Desmarque o que o cliente <b>não</b> aprovou. O que ficar marcado vai para a O.S., já aprovado. O que for desmarcado não vai: fica registrado no orçamento e numa observação da O.S. como apontado pela oficina e não aprovado pelo cliente.</p>
-    <div class="lista orc-aprov-lista">${itens.map(i => html`<label key=${i.id} class=${"linha orc-aprov-item" + (fora.includes(i.id) ? " fora" : "")}>
+    <div class="lista orc-aprov-lista">${gruposDosItens(itens).map(g => html`<div class="orc-grupo-topo orc-grupo-aprov" key=${"g" + g.tipo}><h4>${g.nome}</h4><span class="sub">${g.itens.length} ${g.itens.length === 1 ? "item" : "itens"}</span></div>${g.itens.map(i => html`<label key=${i.id} class=${"linha orc-aprov-item" + (fora.includes(i.id) ? " fora" : "")}>
       <input type="checkbox" class="prod-check" checked=${!fora.includes(i.id)} disabled=${jaRecusados.has(i.id)} onChange=${e => marca(i.id, e.target.checked)} />
       <span class="meio"><strong>${i.descricao}</strong><span>${[{ peca: "Produto / peça", servico: "Serviço", terceiro: "Serviço de terceiro" }[i.tipo], fora.includes(i.id) ? "não aprovado pelo cliente" : "vai para a O.S."].join(" · ")}</span></span>
-      ${ver ? html`<span class="dir"><b>${i.fornecida_cliente ? "—" : reais(i.qtd * i.valor_unit - (Number(i.desconto) || 0))}</b></span>` : null}</label>`)}</div>
+      ${ver ? html`<span class="dir"><b>${i.fornecida_cliente ? "—" : reais(i.qtd * i.valor_unit - (Number(i.desconto) || 0))}</b></span>` : null}</label>`)}`)}</div>
     ${ver ? html`<div class="total-item"><span>${vao.length} item(ns) na O.S.${Number(o.desconto) ? " · desconto " + reais(o.desconto) : ""}</span><b id="orc-aprov-total">${reais(t.total)}</b></div>` : null}
     <div class="grade">
       <${Campo} id="orc-aprov-por" rotulo="Quem aprovou"><${Texto} id="orc-aprov-por" valor=${por} onMuda=${setPor} /></${Campo}>

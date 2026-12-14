@@ -17,17 +17,41 @@
 // v36 (motor 3.3): guarda também qual mensagem foi citada com "Responder" (responde_a): é assim que o banco sabe para qual
 // cliente é a resposta que o Danilo manda em cima do aviso.
 // Biblioteca: SOMENTE o pacote oficial "baileys" (WhiskeySockets), versão travada no package.json.
-import makeWASocket, { BufferJSON, Browsers, DisconnectReason, initAuthCreds, makeCacheableSignalKeyStore, proto, downloadMediaMessage } from "baileys";
+import makeWASocket, { BufferJSON, Browsers, DisconnectReason, initAuthCreds, makeCacheableSignalKeyStore, proto, downloadMediaMessage, fetchLatestWaWebVersion, fetchLatestBaileysVersion } from "baileys";
 import { readFileSync } from "node:fs";
 import { homedir, hostname, platform, release } from "node:os";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { randomUUID } from "node:crypto";
-import { paraGuardar, jidParaEnvio, midiaParaBaixar, enviarComArquivo, pdfConfere } from "./whats.js";
+import { paraGuardar, grupoParaGuardar, jidParaEnvio, midiaParaBaixar, enviarComArquivo, pdfConfere, conferirGrupoAgora, listarGrupos, numeroDoSock } from "./whats.js";
 
-export const VERSAO = "3.4";
+export const VERSAO = "3.10";
+
+/** Versão do WhatsApp Web que o servidor aceita HOJE (cópia em supabase/functions/zap/index.ts: mudou aqui, mude lá).
+ *  A versão que vem embutida na biblioteca envelhece. Quando o WhatsApp corta as antigas, ele recusa a conexão com
+ *  "Connection Failure" (405, cliente velho demais) ANTES de mandar o QR: o motor para de enviar e de receber, o QR Code
+ *  não aparece na tela e no registro não fica erro nenhum que explique. Foi o que parou a oficina em 01/12/2026 (a
+ *  baileys 7.0.0-rc14 anuncia 2.3000.1043857760, que o WhatsApp passou a recusar de madrugada).
+ *  Por isso a versão é buscada ao vivo em web.whatsapp.com antes de conectar; sem resposta, tenta o repositório da
+ *  biblioteca e, por último, devolve undefined (a biblioteca usa a embutida — melhor tentar do que não conectar).
+ *  Fica guardada por 1 hora para não pedir a cada reconexão (o motor reconecta sozinho várias vezes por dia). */
+export const VERSAO_WA_MS = 3600000;
+let versaoWa = null;
+export async function versaoWaWeb(doWeb = fetchLatestWaWebVersion, daBiblioteca = fetchLatestBaileysVersion, agora = Date.now, limiteMs = 8000) {
+  if (versaoWa && agora() - versaoWa.em < VERSAO_WA_MS) return versaoWa.v;
+  for (const buscar of [doWeb, daBiblioteca]) {
+    let t;
+    try {
+      const r = await Promise.race([buscar({}),
+        new Promise((_, x) => { t = setTimeout(() => x(new Error("não respondeu a tempo")), limiteMs); })]);
+      if (r && !r.error && Array.isArray(r.version) && r.version.length === 3) { versaoWa = { v: r.version, em: agora() }; return r.version; }
+    } catch (e) { console.error(hora(), "versão do WhatsApp Web", e.message); } finally { clearTimeout(t); }
+  }
+  return versaoWa ? versaoWa.v : undefined;
+}
 export const PULSO_MS = 30000;          // sinal ao banco
 export const SEM_PULSO_MS = 70000;      // sem sinal aceito há isso: larga a conexão (a vez vence em 90 s)
+export const ROBO_EMAIL_MS = 5 * 60000; // robô do e-mail (v64): de quanto em quanto tempo dar o pulso na função "email"
 export const PACOTE_MAX = 8;              // tentativas por sinal (envios + esperas curtas)
 export const PACOTE_MS = 20000;          // não começa outra depois disso desde o último sinal (o seguinte continua o pacote)
 export const PACOTE_ESPERA_MS = 5000;    // só espera intervalo até isso (o do pacote é 3 s)
@@ -59,14 +83,15 @@ function registro(saida) {
 
 export function criarMotor({ config, buscar = globalThis.fetch, criarSocket = makeWASocket, saida = console, agora = Date.now,
                              relogio = { iniciar: setTimeout, parar: clearTimeout }, recarregar = null, esperasGravar = [0, 1000, 3000], esperarDigitando,
-                             baixarMidia = downloadMediaMessage, esperarPacote = (ms) => new Promise((r) => setTimeout(r, ms)) } = {}) {
+                             baixarMidia = downloadMediaMessage, esperarPacote = (ms) => new Promise((r) => setTimeout(r, ms)),
+                             versaoWa = versaoWaWeb } = {}) {
   const id = randomUUID();
   const log = (...a) => saida.log(hora(), ...a);
   const blog = registro(saida);
   const st = { sock: null, aberto: false, conectando: false, parado: false, semVinculo: false, chaveRuim: false,
     ultimoPulsoOk: 0, tentativas: 0, proximaTentativa: 0, desde: null, recebidas: 0, ultimaRecebida: null, erros: 0,
     numero: "", situacaoGravada: "", inicio: agora(), guarda: null, ultimaGravacao: null,
-    enviadas: 0, ultimoEnvio: null, motivoFila: "", aGuardar: [], resultados: [],
+    enviadas: 0, ultimoEnvio: null, motivoFila: "", aGuardar: [], aGuardarGrupo: [], gruposOuvidos: [], gruposEm: 0, resultados: [],
     entregas: [], midias: [], midiasFeitas: 0, midiasErro: 0, semEntregaNoBanco: false };
   let fila = Promise.resolve(); // gravações da sessão em ordem
   // mudanças da sessão ainda não confirmadas pelo banco (chave -> valor serializado; null = apagar). Ficam aqui até
@@ -171,7 +196,9 @@ export function criarMotor({ config, buscar = globalThis.fetch, criarSocket = ma
         st.semVinculo = true; st.conectando = false; st.proximaTentativa = agora() + 60000; return;
       }
       st.semVinculo = false;
-      const s = criarSocket({ auth: { creds, keys: makeCacheableSignalKeyStore(keys, blog) }, logger: blog, browser: Browsers.ubuntu("DTCar Gestão"),
+      // versão do WhatsApp Web ao vivo: sem isso, o WhatsApp recusa a conexão quando corta as versões antigas (405)
+      const versao = await versaoWa();
+      const s = criarSocket({ version: versao, auth: { creds, keys: makeCacheableSignalKeyStore(keys, blog) }, logger: blog, browser: Browsers.ubuntu("DTCar Gestão"),
         printQRInTerminal: false, markOnlineOnConnect: false, syncFullHistory: false, shouldSyncHistoryMessage: () => false,
         connectTimeoutMs: 30000, keepAliveIntervalMs: 25000, defaultQueryTimeoutMs: 30000 });
       st.sock = s;
@@ -188,6 +215,9 @@ export function criarMotor({ config, buscar = globalThis.fetch, criarSocket = ma
       s.ev.on("messages.upsert", ({ messages, type }) => {
         const lista = (messages || []).map(paraGuardar).filter(Boolean);
         if (lista.length) { st.aGuardar.push(...lista); guardarMensagens(); }
+        // v68: grupo escolhido na tela (só estes; qualquer outro grupo é ignorado aqui, sem guardar)
+        const doGrupo = (messages || []).map((m) => grupoParaGuardar(m, st.gruposOuvidos)).filter(Boolean);
+        if (doGrupo.length && st.aGuardarGrupo.length < 2000) { st.aGuardarGrupo.push(...doGrupo); guardarGrupo(); }
         if (type !== "notify") return;
         // v32: áudio e foto recebidos vão para a função zap (depois que a mensagem estiver gravada no banco)
         for (const m of messages || []) { const md = midiaParaBaixar(m); if (md && st.midias.length < 50) st.midias.push({ ...md, m, tentativas: 0 }); }
@@ -246,6 +276,22 @@ export function criarMotor({ config, buscar = globalThis.fetch, criarSocket = ma
       .finally(() => { guardando = null; });
     return guardando;
   }
+  /** v68: quais grupos ouvir (os escolhidos em Sistema › WhatsApp); renova a cada 5 min. Sem o v68 no banco, não ouve nenhum. */
+  async function atualizarGruposOuvidos() {
+    if (agora() - st.gruposEm < 300000) return;
+    st.gruposEm = agora();
+    try { const r = await rpc("whatsapp_motor_grupos_ler", { p_chave: config.chave }); st.gruposOuvidos = (Array.isArray(r) ? r : []).filter((x) => x && x.jid); }
+    catch (e) { if (chaveInvalida(e)) throw e; if (!/function|does not exist|PGRST202/i.test(e.message)) log("grupos a ouvir (tenta de novo):", e.message); st.gruposEm = agora() - 240000; }
+  }
+  let guardandoGrupo = null;
+  function guardarGrupo() {
+    if (guardandoGrupo || !st.aGuardarGrupo.length) return guardandoGrupo || Promise.resolve();
+    const lote = st.aGuardarGrupo.splice(0, 200);
+    guardandoGrupo = rpc("whatsapp_motor_grupo_mensagens", { ...base(), p_msgs: lote })
+      .catch((e) => { if (/function|does not exist|PGRST202/i.test(e.message)) return; st.aGuardarGrupo.unshift(...lote); log("não guardou mensagens de grupo (tenta de novo):", e.message); })
+      .finally(() => { guardandoGrupo = null; });
+    return guardandoGrupo;
+  }
   /** v32: manda os tiques ao banco (em lote). Sem o v32 no banco, descarta (não há onde guardar). */
   async function mandarEntregas() {
     while (st.entregas.length) {
@@ -272,6 +318,35 @@ export function criarMotor({ config, buscar = globalThis.fetch, criarSocket = ma
     } catch (e) { if (e.name === "AbortError") throw new Error("a função zap não respondeu a tempo"); throw e; }
     finally { clearTimeout(t); }
   }
+  // ---------- robô do e-mail (v64, 24/11/2026) ----------
+  // O mesmo tablet que roda o WhatsApp dá o pulso do robô do e-mail. Quem faz o trabalho é a função "email"
+  // (a chave da Microsoft nunca sai do servidor); aqui só chamamos de tempos em tempos, com a MESMA chave do motor.
+  // Fica ISOLADO de propósito: erro no e-mail não pode derrubar o WhatsApp, que é o serviço principal deste aparelho.
+  let roboEm = 0;
+  async function roboEmail() {
+    const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 120000);
+    try {
+      const r = await buscar(`${config.url}/functions/v1/email`, { method: "POST", signal: ctl.signal,
+        headers: { apikey: config.publica, "content-type": "application/json", "x-dtcar-motor": config.chave },
+        body: JSON.stringify({ acao: "robo" }) });
+      const txt = await r.text(); let j = null; try { j = txt ? JSON.parse(txt) : null; } catch (_) { j = null; }
+      if (!r.ok) throw new Error((j && (j.erro || j.detalhe)) || `HTTP ${r.status}`);
+      return j || {};
+    } catch (e) { if (e.name === "AbortError") throw new Error("a função email não respondeu a tempo"); throw e; }
+    finally { clearTimeout(t); }
+  }
+  async function pulsoRoboEmail() {
+    if (agora() - roboEm < ROBO_EMAIL_MS) return;
+    roboEm = agora();
+    try {
+      const r = await roboEmail();
+      if (r && r.novos) log(`robô do e-mail: ${r.novos} novo(s), ${r.avisados || 0} avisado(s), ${r.pendencias || 0} com pendência`);
+    } catch (e) {
+      // função não publicada, e-mail desconectado, internet caindo: anota e tenta na volta seguinte
+      log("robô do e-mail:", e.message);
+    }
+  }
+
   function processarMidias() {
     if (processandoMidia || !st.midias.length || st.aGuardar.length || !st.sock || !st.aberto) return processandoMidia || Promise.resolve();
     const s = st.sock;
@@ -340,9 +415,18 @@ export function criarMotor({ config, buscar = globalThis.fetch, criarSocket = ma
     }
     const m = r.mensagem; let res;
     try {
-      const jid = await jidParaEnvio(s, m.telefone);
-      if (!jid) res = { p_ok: false, p_erro: "Número sem WhatsApp." };
-      else {
+      // v65: destino pode ser um grupo. A conferência dos participantes é AGORA, não a da escolha:
+      // entrou alguém que não é o Danilo nem o sócio, a mensagem não sai (e o motivo fica na fila).
+      let jid = null;
+      if (m.grupo && m.grupo.jid) {
+        const c = await conferirGrupoAgora(s, m.grupo, st.numero || numeroDoSock(s));
+        if (c.ok) jid = m.grupo.jid;
+        else res = { p_ok: false, p_erro: "Grupo não liberado: " + c.motivo + ". Nada foi enviado." };
+      } else {
+        jid = await jidParaEnvio(s, m.telefone);
+        if (!jid) res = { p_ok: false, p_erro: "Número sem WhatsApp." };
+      }
+      if (!res) {
         let pdf = null;
         if (m.arquivo) { try { pdf = await baixarPdf(m); } catch (e) { pdf = null; res = { p_ok: false, p_erro: "PDF não baixado (nada foi enviado): " + e.message }; } }
         if (!res) {
@@ -373,6 +457,21 @@ export function criarMotor({ config, buscar = globalThis.fetch, criarSocket = ma
         continue;
       }
     }
+  }
+
+  /** v65: pedido da tela "buscar os grupos". Lista os grupos do WhatsApp da oficina, já conferidos
+   *  pela regra (só o Danilo e o sócio), e grava para a tela mostrar. Sem conexão agora, o pedido
+   *  fica no banco e o próximo sinal tenta de novo. */
+  async function listarGruposAPedido() {
+    const s = st.sock;
+    if (!s || !st.aberto) return;
+    log("pedido da tela: buscar os grupos do WhatsApp");
+    try {
+      const autorizados = (await rpc("whatsapp_motor_autorizados", { p_chave: config.chave })) || [];
+      const lista = await listarGrupos(s, autorizados, st.numero || numeroDoSock(s));
+      await rpc("whatsapp_motor_grupos", { ...base(), p_lista: lista });
+      log("grupos gravados:", lista.length);
+    } catch (e) { log("grupos não listados (tenta de novo no próximo sinal):", e.message); }
   }
 
   async function desconectarAPedido() {
@@ -408,6 +507,8 @@ export function criarMotor({ config, buscar = globalThis.fetch, criarSocket = ma
 
   async function pulso() {
     if (st.parado) return;
+    // o robô do e-mail não depende da vez, do WhatsApp vinculado nem da conexão: vai antes e sem travar o resto
+    pulsoRoboEmail();
     if (st.chaveRuim) tentarChaveNova();
     let r;
     try { r = await rpc("whatsapp_motor_pulso", { ...base(), p_info: info() }); }
@@ -442,8 +543,9 @@ export function criarMotor({ config, buscar = globalThis.fetch, criarSocket = ma
     }
     if (!r.continua && st.sock) fechar("a vez foi interrompida: reabre com a sessão do banco");
     if (r.pedido === "desconectar") return desconectarAPedido();
+    if (r.pedido === "grupos") return listarGruposAPedido();
     await tentarPendentes();
-    await mandarResultados(); await guardarMensagens(); await mandarEntregas();
+    await mandarResultados(); await guardarMensagens(); await guardarGrupo(); await atualizarGruposOuvidos().catch(() => {}); await mandarEntregas();
     processarMidias(); // em segundo plano
     if (!st.sock && !st.conectando && agora() >= st.proximaTentativa) await conectar();
     else if (st.aberto) await enviarSeguidas();
@@ -454,7 +556,7 @@ export function criarMotor({ config, buscar = globalThis.fetch, criarSocket = ma
     try { await tentarPendentes(); await fila.catch(() => {}); await rpc("whatsapp_motor_soltar", base()); } catch (_) { /* a vez vence sozinha em 90 s */ }
   }
 
-  return { id, st, pulso, encerrar, info, rpc, pendentes, guardarMensagens, mandarEntregas, processarMidias, _aoMudarConexao: aoMudarConexao };
+  return { id, st, pulso, encerrar, info, rpc, pendentes, guardarMensagens, mandarEntregas, processarMidias, pulsoRoboEmail, _aoMudarConexao: aoMudarConexao };
 }
 
 // ---------- execução direta ----------

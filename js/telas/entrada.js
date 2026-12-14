@@ -5,15 +5,19 @@ import { fila, servidorResponde } from "../fila.js";
 import { local, erroDeRede } from "../local.js";
 import { useApp, Placa, Campo, Texto, Area, Seg, Abas, SecaoChecklist, PadAssinatura, Foto } from "../ui.js";
 import { usePlaca, PlacaBusca, tirarPreenchidos, paraResumo, anoFabMod } from "../placa.js";
+import { useCPF, CpfBusca, ehAdmin } from "../cpf.js";
+import { CampoCep, fmtCep } from "../cep.js";
 import { soDig, norm, uuid, docValido, fmtDoc, fmtTel, normPlaca, placaValida, exPlaca, fmtKm, fmtDataHora, lsGet, lsSet, reduzirImagem, numOS, endCompleto } from "../util.js";
 import { SECOES_CHECKLIST, SECOES_EXTERNO, COMBUSTIVEL, COMBUSTIVEIS, SLOTS_FOTO, SLOTS_OBRIG, extrasDe, secoesCheckin, achados, termoEntradaFinal } from "../regras.js";
+import { useCNPJ, CnpjAviso, soEmBranco, tirarPostos } from "../cnpj.js";
+import { MAIUSC } from "../maiusculas.js";
 
 export const LS_NOVA = "dtcar-nova-os-v1";
 export const ORIGENS = ["Indicação", "Cliente antigo", "Google", "Instagram / Facebook", "Passou em frente", "Outro"];
 
 function vazioNova() {
   return { placa: "", veiculoId: "", vNovo: { marca: "", modelo: "", ano: "", cor: "", motor: "", combustivel: "" }, clienteId: "", modoCliente: "busca",
-    cNovo: { nome: "", telefone: "", doc: "", endereco: "", bairro: "", origem: "" }, buscaCliente: "", km: "", kmConfirmado: false, reclamacao: "", consultorId: "", box: "", contato: "", agendaId: "" };
+    cNovo: { nome: "", telefone: "", doc: "", cep: "", endereco: "", bairro: "", cidade: "", uf: "", origem: "" }, buscaCliente: "", km: "", kmConfirmado: false, reclamacao: "", consultorId: "", box: "", contato: "", agendaId: "" };
 }
 /** Deixa a Nova O.S. pré-preenchida com um veículo (usado em Cadastros) */
 export function prepararNovaOS(v) { lsSet(LS_NOVA, { ...vazioNova(), placa: v.placa, veiculoId: v.id, clienteId: v.cliente_id || "" }); }
@@ -26,7 +30,10 @@ export function prepararNovaOSAgenda(ag, dados) {
   const clienteId = ag.cliente_id || (vCad && vCad.cliente_id) || "";
   lsSet(LS_NOVA, { ...vazioNova(), agendaId: ag.id, placa: vCad ? vCad.placa : placa, veiculoId: vCad ? vCad.id : "", clienteId,
     vNovo: { ...vazioNova().vNovo, marca: vc.marca || "", modelo: vc.modelo || "", ano: vc.ano || "" },
-    modoCliente: clienteId ? "busca" : "novo", cNovo: { ...vazioNova().cNovo, nome: clienteId ? "" : c.nome || "", telefone: clienteId ? "" : c.telefone || "" },
+    modoCliente: clienteId ? "busca" : "novo",
+    // cliente só digitado no agendamento: o CPF/CNPJ, o nascimento e o endereço que estavam lá seguem para o cadastro do cliente novo
+    cNovo: clienteId ? { ...vazioNova().cNovo } : { ...vazioNova().cNovo, nome: c.nome || "", telefone: c.telefone || "", doc: c.doc ? fmtDoc(c.doc) : "", cep: c.cep || "", endereco: c.rua || "", bairro: c.bairro || "",
+      cidade: c.cidade || "", uf: c.uf || "", ...(c.doc && c.nascimento ? { doCPF: { cpf: soDig(c.doc), nome: "", nascimento: c.nascimento } } : {}) },
     reclamacao: ag.servico || "" });
 }
 /** chegada registrada sem internet na O.S. de um orçamento (v53): guarda para marcar "Chegou" nos agendamentos dele quando voltar a internet */
@@ -41,7 +48,16 @@ async function ligarAgenda(agendaId, ordem, online) {
   lsSet(LS_VINCULOS, (lsGet(LS_VINCULOS) || []).filter(x => x.agendaId !== agendaId).concat([{ agendaId, ordemId: ordem.id }]));
 }
 
-function validarNova(f, dados) {
+/** Quem pode ser consultor da O.S.: administradores e consultores ativos da lista de perfis mais, quando faltar nela, o próprio
+ *  usuário logado (sem internet a lista do servidor vem vazia; o perfil de quem entrou fica guardado no aparelho). */
+export function listaConsultores(perfis, perfil) {
+  const ehConsultor = p => p && p.ativo !== false && (p.papel === "admin" || p.papel === "consultor");
+  const l = (perfis || []).filter(ehConsultor);
+  if (ehConsultor(perfil) && !l.some(c => c.id === perfil.id)) l.push({ id: perfil.id, nome: perfil.nome || perfil.email || "Eu", papel: perfil.papel, ativo: true });
+  return l;
+}
+
+function validarNova(f, dados, consultores) {
   const e = [], v = dados.veiculos.find(x => x.id === f.veiculoId);
   if (!placaValida(f.placa)) e.push("Informe uma placa válida (ABC1234 ou ABC1D23).");
   if (!f.veiculoId && placaValida(f.placa)) {
@@ -67,7 +83,9 @@ function validarNova(f, dados) {
   if (f.km === "" || !(km >= 0)) e.push("Informe o KM de entrada.");
   else if (v && v.km_atual && km < v.km_atual && !f.kmConfirmado) e.push("O KM informado é menor que o último registrado (" + fmtKm(v.km_atual) + "). Confira o painel ou confirme a divergência.");
   if (!f.reclamacao.trim()) e.push("Descreva o motivo da visita ou a reclamação do cliente.");
-  if (!f.consultorId) e.push("Selecione o consultor responsável.");
+  // Sem ninguém para escolher (lista de perfis ainda não carregada, ou sem internet num aparelho sem cópia), a O.S. NÃO fica travada:
+  // ela abre sem consultor e o nome pode ser posto depois, na própria O.S. Com alguém na lista, continua obrigatório.
+  if (!f.consultorId && consultores.length) e.push("Selecione o consultor responsável.");
   return e;
 }
 
@@ -82,13 +100,16 @@ function anosENumeros(f) {
 
 export function NovaOS() {
   const { dados, cfg, perfil, avisar, confirmar, ir, recarregar, atualizarPendentes } = useApp();
-  const consultores = dados.perfis.filter(p => p.ativo !== false && (p.papel === "admin" || p.papel === "consultor"));
+  // Consultores = administradores e consultores ativos. SEM INTERNET a lista de perfis pode vir vazia (entrou com a sessão do PC):
+  // quem está logado, sendo administrador ou consultor, entra na lista pelo próprio perfil guardado no aparelho — assim o sistema
+  // reconhece o mesmo consultor com ou sem internet e a Nova O.S. nunca fica sem opção para quem pode abrir.
+  const consultores = listaConsultores(dados.perfis, perfil);
   const [f, setF] = useState(() => { const r = lsGet(LS_NOVA); return r && r.vNovo ? { ...vazioNova(), ...r } : vazioNova(); });
   const [erros, setErros] = useState([]);
   const [salvando, setSalvando] = useState("");
   const topo = useRef(null);
   useEffect(() => { lsSet(LS_NOVA, f); }, [f]);
-  useEffect(() => { if (!f.consultorId && consultores.some(c => c.id === perfil.id)) setF(o => ({ ...o, consultorId: perfil.id })); }, [dados.perfis]);
+  useEffect(() => { if (!f.consultorId && consultores.some(c => c.id === perfil.id)) setF(o => ({ ...o, consultorId: perfil.id })); }, [dados.perfis, perfil && perfil.id]);
   const muda = p => setF(o => ({ ...o, ...p }));
   // Placa nova (fora do cadastro) e sem marca/modelo digitados: busca os dados pela placa (v55) e preenche só o que está em branco.
   // vNovo.daPlaca guarda de qual placa veio o preenchimento, o que foi posto na tela (campos) e o que a consulta trouxe além
@@ -101,22 +122,41 @@ export function NovaOS() {
   useEffect(() => { if (f.veiculoId || !placaValida(f.placa)) return; const v = dados.veiculos.find(x => x.placa === f.placa); if (v) setF(o => o.veiculoId || o.placa !== v.placa ? o : { ...o, veiculoId: v.id, clienteId: v.cliente_id || o.clienteId }); }, [dados.veiculos, f.placa]);
   // a placa foi trocada depois do preenchimento (mesmo num rascunho reaberto): o que veio da placa antiga sai dos campos
   useEffect(() => { const p = f.vNovo.daPlaca; if (p && p.placa !== f.placa) setF(o => { const { daPlaca, ...v } = tirarPreenchidos(o.vNovo, (o.vNovo.daPlaca || {}).campos || {}); return { ...o, vNovo: v }; }); }, [f.placa]);
+  // Cliente novo com CPF que não está no cadastro e nome em branco: busca o nome e o nascimento pelo CPF (só administrador) e
+  // preenche só o que está em branco. cNovo.doCPF guarda de qual CPF veio, o nome posto na tela e o nascimento (que vai para o cadastro).
+  const cpfNovo = soDig(f.cNovo.doc);
+  const autoCPF = useCPF(f.cNovo.doc, { pode: ehAdmin(perfil), auto: cfg.cpfAuto !== false,
+    falta: !f.clienteId && f.modoCliente === "novo" && !f.cNovo.nome.trim() && !dados.clientes.some(c => soDig(c.doc) === cpfNovo),
+    onDados: (dd, r) => setF(o => ({ ...o, cNovo: { ...o.cNovo, nome: o.cNovo.nome.trim() ? o.cNovo.nome : dd.nome, doCPF: { cpf: r.cpf || soDig(o.cNovo.doc), nome: o.cNovo.nome.trim() ? "" : dd.nome, nascimento: dd.nascimento || "" } } })) });
+  // o CPF foi trocado depois do preenchimento (mesmo num rascunho reaberto): o nome que veio do CPF antigo sai do campo
+  useEffect(() => { const p = f.cNovo.doCPF; if (p && p.cpf !== cpfNovo) setF(o => { const { doCPF, ...c } = o.cNovo; return { ...o, cNovo: { ...c, nome: doCPF && doCPF.nome && c.nome === doCPF.nome ? "" : c.nome } }; }); }, [cpfNovo]);
+  /** nascimento que veio da consulta do CPF que está no campo (vai para o cadastro do cliente novo) */
+  const nascDoCPF = () => { const p = f.cNovo.doCPF; return p && p.cpf === soDig(f.cNovo.doc) && p.nascimento ? { nascimento: p.nascimento } : {}; };
+  // CNPJ no cliente novo (empresa) e nome em branco: busca a razão social, o telefone e o endereço e preenche só o que está em branco
+  const atualC = useRef(f.cNovo); atualC.current = f.cNovo; const doCNPJ = useRef(null);
+  const autoCNPJ = useCNPJ(f.cNovo.doc, { falta: !f.clienteId && f.modoCliente === "novo" && !f.cNovo.nome.trim() && !dados.clientes.some(c => soDig(c.doc) === cpfNovo),
+    onDados: e => { const postos = soEmBranco(atualC.current, { nome: e.razao, telefone: e.telefone ? fmtTel(e.telefone) : "", cep: e.cep, endereco: e.rua, bairro: e.bairro, cidade: e.cidade, uf: e.uf }, doCNPJ.current || {});
+      doCNPJ.current = postos; if (Object.keys(postos).length) setF(o => ({ ...o, cNovo: { ...o.cNovo, ...postos } })); },
+    onTrocou: () => { const t = tirarPostos(atualC.current, doCNPJ.current); doCNPJ.current = null; if (Object.keys(t).length) setF(o => ({ ...o, cNovo: { ...o.cNovo, ...t } })); } });
+  /** endereço do cliente novo: rua e bairro da tela; cidade e UF do CEP (sem CEP, Colatina/ES, como sempre foi) */
+  const endNovo = () => { const rua = f.cNovo.endereco.trim(), bairro = (f.cNovo.bairro || "").trim(), cep = soDig(f.cNovo.cep).length === 8 ? fmtCep(f.cNovo.cep) : "";
+    const cidade = (cep && (f.cNovo.cidade || "").trim()) || "Colatina", uf = (cep && (f.cNovo.uf || "").trim()) || "ES";
+    return { rua, bairro, cidade, uf, ...(cep ? { cep } : {}), endereco: [rua, bairro, cidade + "/" + uf].filter(Boolean).join(", ") }; };
   const veiculo = dados.veiculos.find(v => v.id === f.veiculoId);
   const cliente = dados.clientes.find(c => c.id === f.clienteId);
   const abertaDoVeiculo = veiculo ? dados.ordens.find(o => o.veiculo_id === veiculo.id && ["diagnostico", "aguardando", "execucao", "pronto"].includes(o.status)) : null;
 
   const descartar = async () => { if (!await confirmar({ titulo: "Limpar formulário", texto: "Os dados preenchidos serão apagados.", botao: "Limpar", perigo: true })) return; lsSet(LS_NOVA, null); setF(vazioNova()); setErros([]); };
   const abrir = async (comChecklist) => {
-    const e = validarNova(f, dados); setErros(e);
+    const e = validarNova(f, dados, consultores); setErros(e);
     if (e.length) { topo.current && topo.current.scrollIntoView({ behavior: "smooth" }); return; }
     if (abertaDoVeiculo && !await confirmar({ titulo: "Veículo com O.S. aberta", texto: `Este veículo já tem a ${numOS(abertaDoVeiculo.numero)} em andamento. Abrir outra O.S. mesmo assim?`, botao: "Abrir outra" })) return;
     setSalvando(comChecklist ? "ck" : "os");
     if (atualizarPendentes && !(await servidorResponde(api))) { await abrirSemInternet(); setSalvando(""); return; }
     try {
       let cli = cliente, cliId = f.clienteId;
-      if (!cliId) { const rua = f.cNovo.endereco.trim(), bairro = (f.cNovo.bairro || "").trim();
-        cli = await api.clientes.salvar({ nome: f.cNovo.nome.trim(), telefone: soDig(f.cNovo.telefone), doc: soDig(f.cNovo.doc), rua, bairro, cidade: "Colatina", uf: "ES",
-          endereco: [rua, bairro, "Colatina/ES"].filter(Boolean).join(", "), origem: f.cNovo.origem || "" }); cliId = cli.id; }
+      if (!cliId) {
+        cli = await api.clientes.salvar({ nome: MAIUSC(f.cNovo.nome), telefone: soDig(f.cNovo.telefone), doc: soDig(f.cNovo.doc), ...endNovo(), origem: f.cNovo.origem || "", ...nascDoCPF() }); cliId = cli.id; }
       const km = parseInt(soDig(f.km), 10);
       let vei = veiculo;
       if (!vei) vei = await api.veiculos.salvar({ placa: f.placa, marca: f.vNovo.marca.trim(), modelo: f.vNovo.modelo.trim(), ...anosENumeros(f),
@@ -129,7 +169,7 @@ export function NovaOS() {
         veiculo: { placa: vei.placa, marca: vei.marca, modelo: vei.modelo, ano: vei.ano, cor: vei.cor || "", motor: vei.combustivel || vei.motor || "" },
         km_entrada: km, reclamacao: f.reclamacao.trim(), box: (f.box || "").trim(), contato: (f.contato || "").trim(),
         checkin: { feito: false, kmAnterior: veiculo ? veiculo.km_atual : null, kmDivergente: !!(veiculo && veiculo.km_atual && km < veiculo.km_atual) },
-        consultor_id: f.consultorId, consultor_nome: cons ? cons.nome : "",
+        consultor_id: f.consultorId || null, consultor_nome: cons ? cons.nome : "",
         garantia_dias: Number(cfg.garantiaDias) || 90, condicoes_pagamento: cfg.condicoesPadrao || "",
       });
       // agenda (v54): ligada logo depois de criar a O.S., antes do histórico (se o histórico falhar, o agendamento não fica sem a O.S.)
@@ -147,9 +187,8 @@ export function NovaOS() {
     try {
       const agora = new Date().toISOString(), ordemId = uuid(), prov = fila.proximoProvisorio();
       let cli = cliente, cliId = f.clienteId, novoCli = null;
-      if (!cliId) { const rua = f.cNovo.endereco.trim(), bairro = (f.cNovo.bairro || "").trim(); cliId = uuid();
-        novoCli = { id: cliId, nome: f.cNovo.nome.trim(), telefone: soDig(f.cNovo.telefone), doc: soDig(f.cNovo.doc), rua, bairro, cidade: "Colatina", uf: "ES",
-          endereco: [rua, bairro, "Colatina/ES"].filter(Boolean).join(", "), origem: f.cNovo.origem || "" }; cli = novoCli; }
+      if (!cliId) { cliId = uuid();
+        novoCli = { id: cliId, nome: MAIUSC(f.cNovo.nome), telefone: soDig(f.cNovo.telefone), doc: soDig(f.cNovo.doc), ...endNovo(), origem: f.cNovo.origem || "", ...nascDoCPF() }; cli = novoCli; }
       const km = parseInt(soDig(f.km), 10);
       let vei = veiculo, novoVei = null, veiAtual = null;
       if (!vei) { novoVei = { id: uuid(), placa: f.placa, marca: f.vNovo.marca.trim(), modelo: f.vNovo.modelo.trim(), ...anosENumeros(f),
@@ -162,7 +201,7 @@ export function NovaOS() {
         veiculo: { placa: vei.placa, marca: vei.marca, modelo: vei.modelo, ano: vei.ano, cor: vei.cor || "", motor: vei.combustivel || vei.motor || "" },
         km_entrada: km, reclamacao: f.reclamacao.trim(), box: (f.box || "").trim(), contato: (f.contato || "").trim(),
         checkin: { feito: false, kmAnterior: veiculo ? veiculo.km_atual : null, kmDivergente: !!(veiculo && veiculo.km_atual && km < veiculo.km_atual), offline: { provisorio: prov, aberta_em: agora } },
-        consultor_id: f.consultorId, consultor_nome: cons ? cons.nome : "",
+        consultor_id: f.consultorId || null, consultor_nome: cons ? cons.nome : "",
         garantia_dias: Number(cfg.garantiaDias) || 90, condicoes_pagamento: cfg.condicoesPadrao || "",
       };
       await fila.adicionar({ id: ordemId, tipo: "abrir_os", criado_em: agora, provisorio: prov, usuario_nome: perfil.nome, cliente: novoCli, veiculo: novoVei, veiculoAtualizar: veiAtual, ordem,
@@ -210,10 +249,12 @@ export function NovaOS() {
             return r.length ? html`<div class="lista">${r.map(c => html`<button type="button" key=${c.id} class="linha" onClick=${() => muda({ clienteId: c.id })}><span class="meio"><strong>${c.nome}</strong><span>${fmtTel(c.telefone)}${c.doc ? " · " + fmtDoc(c.doc) : ""}</span></span><span class="btn btn-sm">Selecionar</span></button>`)}</div>`
               : html`<div class="vazio">Nenhum cliente encontrado. <button type="button" class="btn-link" onClick=${() => muda({ modoCliente: "novo", cNovo: { ...f.cNovo, nome: qd.length ? "" : f.buscaCliente, telefone: qd.length >= 10 ? fmtTel(qd) : f.cNovo.telefone } })}>Cadastrar novo</button></div>`; })()}`
         : html`<div class="grade">
-          <${Campo} id="c-nome" rotulo="Nome completo" obrig><${Texto} id="c-nome" autocomplete="off" valor=${f.cNovo.nome} onMuda=${v => muda({ cNovo: { ...f.cNovo, nome: v } })} /></${Campo}>
-          <${Campo} id="c-tel" rotulo="Telefone / WhatsApp" obrig><input id="c-tel" class="inp" inputmode="tel" value=${f.cNovo.telefone} onBlur=${e => muda({ cNovo: { ...f.cNovo, telefone: fmtTel(e.target.value) } })} onInput=${e => muda({ cNovo: { ...f.cNovo, telefone: e.target.value } })} /></${Campo}>
           <${Campo} id="c-doc" rotulo="CPF ou CNPJ" dica="Opcional. Necessário para nota fiscal em nome do cliente." erro=${f.cNovo.doc && soDig(f.cNovo.doc).length >= 11 && !docValido(f.cNovo.doc) ? "Número inválido" : ""}>
-            <input id="c-doc" class="inp" inputmode="numeric" value=${f.cNovo.doc} onBlur=${e => muda({ cNovo: { ...f.cNovo, doc: fmtDoc(e.target.value) } })} onInput=${e => muda({ cNovo: { ...f.cNovo, doc: e.target.value } })} /></${Campo}>
+            <input id="c-doc" class="inp" inputmode="numeric" value=${f.cNovo.doc} onBlur=${e => muda({ cNovo: { ...f.cNovo, doc: fmtDoc(e.target.value) } })} onInput=${e => muda({ cNovo: { ...f.cNovo, doc: e.target.value } })} /><${CpfBusca} c=${autoCPF} /><${CnpjAviso} c=${autoCNPJ} /></${Campo}>
+          <${Campo} id="c-nome" rotulo="Nome completo" obrig><${Texto} id="c-nome" class="inp maiusc" autocomplete="off" valor=${f.cNovo.nome} onMuda=${v => muda({ cNovo: { ...f.cNovo, nome: v } })} /></${Campo}>
+          <${Campo} id="c-tel" rotulo="Telefone / WhatsApp" obrig><input id="c-tel" class="inp" inputmode="tel" value=${f.cNovo.telefone} onBlur=${e => muda({ cNovo: { ...f.cNovo, telefone: fmtTel(e.target.value) } })} onInput=${e => muda({ cNovo: { ...f.cNovo, telefone: e.target.value } })} /></${Campo}>
+          <${CampoCep} id="c-cep" valor=${f.cNovo.cep || ""} atual=${f.cNovo} chaves=${{ rua: "endereco" }}
+            onMuda=${v => setF(o => ({ ...o, cNovo: { ...o.cNovo, cep: v, ...(soDig(v).length === 8 ? {} : { cidade: "", uf: "" }) } }))} onAplica=${m => setF(o => ({ ...o, cNovo: { ...o.cNovo, ...m } }))} />
           <${Campo} id="c-end" rotulo="Endereço (rua e número)"><${Texto} id="c-end" valor=${f.cNovo.endereco} onMuda=${v => muda({ cNovo: { ...f.cNovo, endereco: v } })} /></${Campo}>
           <${Campo} id="c-bairro" rotulo="Bairro"><${Texto} id="c-bairro" valor=${f.cNovo.bairro || ""} onMuda=${v => muda({ cNovo: { ...f.cNovo, bairro: v } })} /></${Campo}>
         </div>
@@ -233,7 +274,7 @@ export function NovaOS() {
         <${Area} id="recl" valor=${f.reclamacao} onMuda=${v => muda({ reclamacao: v })} /></${Campo}>
       <div class="campo"><label>Consultor responsável <i>*</i></label>
         ${consultores.length ? html`<${Seg} rotulo="Consultor" opcoes=${consultores.map(c => [c.nome, "info"])} valor=${(consultores.find(c => c.id === f.consultorId) || {}).nome} onEscolha=${v => muda({ consultorId: consultores.find(c => c.nome === v).id })} />`
-          : html`<span class="dica">Nenhum consultor liberado. O administrador libera em Mais › Equipe.</span>`}</div>
+          : html`<span class="dica">Nenhum consultor liberado. O administrador libera em Mais › Equipe. A O.S. pode ser aberta assim mesmo e o consultor entra depois.</span>`}</div>
     </section>
     <p class="dica">O checklist de entrada (combustível, avarias, pneus, fotos e assinatura) é opcional e pode ser feito agora ou depois, dentro da O.S.</p>
     ${f.placa || f.clienteId || f.reclamacao ? html`<button type="button" class="btn-link" onClick=${descartar}>Limpar formulário</button>` : null}

@@ -12,9 +12,14 @@ import { PrazoReceber, validarPrazo, lancarParcelas, ReceberParcelaModal, Combin
 import { BuscaFornecedor } from "./financeiro.js";
 import { NotasOSModal } from "./notasos.js";
 import { EnvioZapModal } from "./zapos.js";
+import { LancarFicha } from "./lancarficha.js";
 import { guardarChegadaAgenda } from "./entrada.js";
 import { MSG, itensDaMensagem, primeiroNome as primeiroNomeCli } from "../mensagens.js";
 import { osQuitada } from "../osrecibo.js";
+import { MAIUSC } from "../maiusculas.js";
+import { perfilNoApp } from "../modoapp.js";
+import { PecasVeiculo } from "./pecasveiculo.js";
+import { codigoParaItem } from "../pecas.js";
 
 /* ---------------- Mensagens de WhatsApp: textos em js/mensagens.js (os mesmos que o Claude manda pelo WhatsApp da oficina) ---------------- */
 export { MSG };
@@ -24,7 +29,7 @@ const primeiroNome = o => primeiroNomeCli(((o || {}).cliente || {}).nome);
 const NOME_TIPO = { servico: "serviço", peca: "produto / peça", terceiro: "serviço de terceiro" };
 // orcamento = true (orçamento separado da O.S., v52): não lança conta do prestador nem barra por falta de estoque
 // (orçamento não mexe em estoque nem em financeiro) e os textos falam "orçamento" em vez de "O.S.".
-export function ItemModal({ item, tabela, onSalvar, onExcluir, onFechar, orcamento = false }) {
+export function ItemModal({ item, tabela, onSalvar, onExcluir, onFechar, orcamento = false, veiculo = null }) {
   const { cfg, dados, perfil } = useApp();
   const [i, setI] = useState({ desconto: 0, ...item });
   const [busca, setBusca] = useState(""), [erroEst, setErroEst] = useState("");
@@ -50,6 +55,13 @@ export function ItemModal({ item, tabela, onSalvar, onExcluir, onFechar, orcamen
     else set({ descricao: p.descricao, produto_id: p.id, codigo: p.referencia || String(p.codigo), valor_unit: precoTabela(p, tabela), custo_unit: Number(p.custo) || 0, qualidade: i.qualidade || "original" });
     setBusca(""); setEtapa("detalhe");
   };
+  // peça escolhida no catálogo de peças do veículo (js/pecas.js): não é produto do cadastro nem do estoque; o valor é digitado na O.S.
+  const usarDoCatalogo = p => { set({ produto_id: null, descricao: MAIUSC(p.descricao + (p.medidas ? " " + p.medidas : "")), codigo: codigoParaItem(p), qualidade: "paralela" }); setEtapa("detalhe"); };
+  // produtos ativos com saldo e referência: a busca de peças do veículo mostra primeiro a peça que está no estoque
+  const estoquePecas = useMemo(() => dados.produtos.filter(p => p.ativo !== false && p.tipo === "produto" && p.referencia && Number(p.estoque_atual) > 0).map(p => ({ id: p.id, ref: p.referencia, descricao: p.descricao, qtd: Number(p.estoque_atual) })), [dados.produtos]);
+  const temVeiculo = i.tipo === "peca" && veiculo && String(veiculo.modelo || "").trim();
+  if (etapa === "pecasveic") return html`<${Modal} titulo="Peças que servem neste veículo" largo onFechar=${onFechar}>
+    <${PecasVeiculo} veiculo=${veiculo} onUsar=${usarDoCatalogo} onVoltar=${() => setEtapa("catalogo")} estoque=${estoquePecas} onUsarProduto=${id => { const p = dados.produtos.find(x => x.id === id); if (p) usar(p); }} /></${Modal}>`;
   const porHora = i.tipo === "servico" && i.horas !== null && i.horas !== undefined;
   const bruto = (Number(i.qtd) || 0) * (Number(i.valor_unit) || 0);
   const erro = !i.descricao.trim() ? "Informe a descrição." : !(Number(i.qtd) > 0) ? "Quantidade deve ser maior que zero." : Number(i.desconto) > bruto + 0.001 ? "O desconto não pode ser maior que o valor do item." : "";
@@ -66,7 +78,8 @@ export function ItemModal({ item, tabela, onSalvar, onExcluir, onFechar, orcamen
   if (etapa === "catalogo") return html`<${Modal} titulo=${"Incluir " + NOME_TIPO[i.tipo]} largo onFechar=${onFechar}>
     <div class="cat-topo"><input id="cat-busca" class="inp" type="search" autofocus autocomplete="off" aria-label=${"Buscar " + plural}
         placeholder=${i.tipo === "servico" ? "Buscar serviço: alinhamento, pastilha…" : i.tipo === "terceiro" ? "Buscar serviço de terceiro: retífica, torno, guincho…" : "Buscar por descrição, código, referência, marca ou aplicação"} value=${busca} onInput=${e => setBusca(e.target.value)} />
-      <button type="button" class="btn" onClick=${() => { set({ produto_id: null, descricao: busca.trim(), ...(i.tipo === "terceiro" && !i.valor_unit ? { custo_unit: 0, valor_unit: 0 } : {}) }); setEtapa("detalhe"); }}>+ Cadastrar só ${doc}</button></div>
+      <button type="button" class="btn" onClick=${() => { set({ produto_id: null, descricao: busca.trim(), ...(i.tipo === "terceiro" && !i.valor_unit ? { custo_unit: 0, valor_unit: 0 } : {}) }); setEtapa("detalhe"); }}>+ Cadastrar só ${doc}</button>
+      ${temVeiculo ? html`<button type="button" class="btn btn-pri" id="cat-pecas-veic" onClick=${() => setEtapa("pecasveic")}>Peças deste veículo</button>` : null}</div>
     <span class="dica">Tabela de preço: ${TABELAS_PRECO[tabela].toLowerCase()}. ${cat.length === 80 ? "Mostrando os 80 primeiros; refine a busca." : cat.length + " " + plural + " no cadastro."}</span>
     <div class="catalogo">${cat.map(p => { const est = p.tipo === "produto" && p.controla_estoque; const zerado = est && Number(p.estoque_atual) <= 0;
       return html`<button type="button" key=${p.id} class=${"cat-item" + (zerado ? " zerado" : "")} onClick=${() => usar(p)}>
@@ -227,7 +240,8 @@ function ImprimirModal({ o, verValores, onFechar }) {
 
 /* ---------------- Tela da O.S. ---------------- */
 export function Ordem({ id, params = {} }) {
-  const { cfg, perfil, dados, avisar, confirmar, ir, recarregar, pendentes: filaPend = [] } = useApp();
+  const { cfg, perfil: perfilReal, dados, avisar, confirmar, ir, recarregar, pendentes: filaPend = [] } = useApp();
+  const perfil = perfilNoApp(perfilReal); // no app do celular, só o administrador altera a O.S.
   const [o, setO] = useState(null);
   const [erroCarga, setErroCarga] = useState("");
   const [aba, setAba] = useState("principal");
@@ -327,13 +341,14 @@ export function Ordem({ id, params = {} }) {
   };
   const acao = async (rotulo, fn) => { setOcupado(rotulo); try { await fn(); } catch (e) { avisar(e.message, true); } finally { setOcupado(""); } };
 
-  const novoItem = tipo => setModal({ tipo: "item", item: { id: uuid(), _novo: true, tipo, descricao: "", codigo: "", fornecedor: "", qtd: 1, valor_unit: 0, custo_unit: 0, desconto: 0, horas: null, servico_id: null, produto_id: null, fornecida_cliente: false, qualidade: tipo === "peca" ? "original" : "", adicional: st !== "diagnostico", aprovado: jaAprovada ? true : null, executado: st === "pronto" || st === "entregue" } });
+  const itemVazio = tipo => ({ id: uuid(), _novo: true, tipo, descricao: "", codigo: "", fornecedor: "", qtd: 1, valor_unit: 0, custo_unit: 0, desconto: 0, horas: null, servico_id: null, produto_id: null, fornecida_cliente: false, qualidade: tipo === "peca" ? "original" : "", adicional: st !== "diagnostico", aprovado: jaAprovada ? true : null, executado: st === "pronto" || st === "entregue" });
+  const novoItem = tipo => setModal({ tipo: "item", item: itemVazio(tipo) });
   const podeGravarAgora = gestor && (ETAPAS_ABERTAS.includes(etapaOS(o)) || st === "execucao");
   const salvarItem = async it => {
     let x = { ...it };
     if (x._cadastrar) {
       try {
-        const p = await api.produtos.salvar({ tipo: x.tipo === "servico" ? "servico" : "produto", descricao: x.descricao.trim(), referencia: x.codigo || "", unidade: x.tipo === "servico" ? "SERV" : "UN", custo: x.custo_unit || 0,
+        const p = await api.produtos.salvar({ tipo: x.tipo === "servico" ? "servico" : "produto", descricao: MAIUSC(x.descricao), referencia: x.codigo || "", unidade: x.tipo === "servico" ? "SERV" : "UN", custo: x.custo_unit || 0,
           preco_vista: x.valor_unit || 0, preco_prazo: x.valor_unit || 0, preco_atacado: x.valor_unit || 0, margem_vista: x.custo_unit > 0 ? arred((x.valor_unit / x.custo_unit - 1) * 100) : 0,
           cobranca: x.horas ? "hora" : "fixo", horas: x.horas || 0, controla_estoque: x.tipo === "peca", avisar_estoque_baixo: false, vender_sem_estoque: true });
         x.produto_id = p.id; avisar("Incluído no cadastro com o código " + p.codigo + "."); recarregar(["produtos"]);
@@ -344,6 +359,12 @@ export function Ordem({ id, params = {} }) {
     setItens(nova); setSujo(true); setModal(null);
     // grava na hora (como o Imprimir e o WhatsApp fazem), para o item não se perder se sair da O.S. sem clicar em "Salvar O.S."
     if (podeGravarAgora) { setGravando(true); try { await acao("salvar", () => salvar({}, false, nova)); } finally { setGravando(false); } } // "O.S. salva." vem antes dos avisos de total/parcelas, que continuam visíveis
+  };
+  // etapa 3 de óleo e filtros: lança de uma vez os itens escolhidos na ficha do veículo (mesmo caminho do salvarItem: grava na hora)
+  const lancarFicha = async lista => {
+    const nova = itens.concat(lista.map(x => ({ ...itemVazio("peca"), ...x, _novo: false })));
+    setItens(nova); setSujo(true); setModal(null);
+    if (podeGravarAgora) { setGravando(true); try { await acao("salvar", () => salvar({}, false, nova)); } finally { setGravando(false); } }
   };
   const excluirItem = it => { setItens(l => l.filter(x => x.id !== it.id)); if (!it._novo) setRemovidos(r => r.concat([it.id])); setSujo(true); setModal(null); };
 
@@ -510,7 +531,7 @@ export function Ordem({ id, params = {} }) {
         <${Campo} id="os-box" rotulo="Box / prisma">${editaInfo ? html`<${Texto} id="os-box" valor=${campos.box} onMuda=${v => setCampo({ box: v.slice(0, 10) })} />` : html`<b>${o.box || "—"}</b>`}</${Campo}>
         <${Campo} id="os-sit" rotulo="Situação">${editaInfo ? html`<select id="os-sit" class="inp" value=${campos.situacao} onChange=${e => setCampo({ situacao: e.target.value })}><option value="">—</option>${situacoes.map(x => html`<option value=${x}>${x}</option>`)}</select>` : html`<b>${o.situacao || "—"}</b>`}</${Campo}>
         <div class="campo"><label>Consultor</label><b>${o.consultor_nome || "—"}</b></div>
-        <${Campo} id="mec" rotulo="Técnico responsável"><select id="mec" class="inp" disabled=${!aberta || !(gestor || st === "execucao")} value=${valorTec} onChange=${e => salvarMecanico(e.target.value)}>
+        <${Campo} id="mec" rotulo="Técnico responsável"><select id="mec" class="inp" disabled=${!aberta || !(gestor || (st === "execucao" && pode(perfil, "executar")))} value=${valorTec} onChange=${e => salvarMecanico(e.target.value)}>
           <option value="">${o.mecanico_nome && !valorTec ? o.mecanico_nome : "Selecione"}</option>${tecFora ? html`<option value=${tecFora.v}>${tecFora.nome}</option>` : null}${listaTec.map(m => html`<option key=${m.v} value=${m.v}>${m.nome}</option>`)}</select></${Campo}>
       </div>
       ${verValores ? html`<div class="campo"><label>Tabela de preços</label>${editavelOrc ? html`<${Seg} rotulo="Tabela de preços" opcoes=${Object.values(TABELAS_PRECO).map(t => [t, "info"])} valor=${TABELAS_PRECO[campos.tabela_preco]} onEscolha=${t => setCampo({ tabela_preco: Object.keys(TABELAS_PRECO).find(k => TABELAS_PRECO[k] === t) })} />
@@ -533,6 +554,8 @@ export function Ordem({ id, params = {} }) {
 
   /* ===== aba Veículo ===== */
   const vCad = dados.veiculos.find(v => v.id === o.veiculo_id);
+  // para "Peças deste veículo": o cadastro (tem motor e combustível) completado pela cópia guardada na O.S.
+  const veiculoDaOS = { ...(o.veiculo || {}), ...(vCad || {}) };
   const kv = (rot, x) => x ? html`<div><span>${rot}</span><b>${x}</b></div>` : null;
   const abaVeiculo = html`<section class="card"><div class="secao-topo"><h3>Dados do veículo</h3>
       ${vCad ? html`<button type="button" class="btn btn-sm" onClick=${() => setModal({ tipo: "veiculo" })}>${pode(perfil, "cadastrar") ? "Editar ficha" : "Ver ficha"}</button><button type="button" class="btn btn-sm" onClick=${() => ir("/veiculo/" + vCad.id)}>Serviços executados</button>` : null}</div>
@@ -550,7 +573,7 @@ export function Ordem({ id, params = {} }) {
     const g = itens.filter(i => i.tipo === tipo);
     const podeEditar = editaItens;
     if (!g.length && !podeEditar) return null;
-    return html`<div class="grupo-itens"><div class="secao-topo"><h4>${titulo}</h4>${podeEditar ? html`<button type="button" class="btn btn-sm" onClick=${() => novoItem(tipo)}>+ Incluir</button>` : null}</div>
+    return html`<div class="grupo-itens"><div class="secao-topo"><h4>${titulo}</h4>${podeEditar ? html`<span class="secao-botoes">${tipo === "peca" && vCad && vCad.ficha_oleo ? html`<button type="button" class="btn btn-sm" id="os-ficha-oleo" onClick=${() => setModal({ tipo: "ficha" })}>Óleo e filtros da ficha</button>` : null}<button type="button" class="btn btn-sm" onClick=${() => novoItem(tipo)}>+ Incluir</button></span>` : null}</div>
       ${g.length ? html`<div class="lista">${g.map(i => html`<${ItemLinha} key=${i.id} i=${i} verValores=${verValores} mostrarAprov=${st !== "diagnostico"}
         exec=${execOn && i.aprovado === true ? { disabled: st !== "execucao" || !pode(perfil, "executar") || !!ocupado, onMuda: v => marcarExecutado(i, v) } : null}
         onClick=${editaItens ? () => setModal({ tipo: "item", item: i }) : null}
@@ -569,7 +592,7 @@ export function Ordem({ id, params = {} }) {
           : podeDescontoDepois ? html`<span class="desc-depois"><b>${reais(tAtual.desconto)}</b><button type="button" class="btn btn-sm" disabled=${!!ocupado} onClick=${abrirSalvo("desconto")}>Alterar</button></span>`
           : html`<b>${reais(tAtual.desconto)}</b>`}</div>
         <div class="tot"><span>Valor total${usaAprov ? " aprovado" : ""}</span><b>${reais(tAtual.total)}</b></div>
-        <div class="interno"><span>Custo de peças e terceiros</span><b>${reais(tAtual.custo)}</b></div>
+        <div class="interno"><span>Custo (peças, terceiros e comissão)</span><b>${reais(tAtual.custo)}</b></div>
         <div class="interno"><span>Margem bruta</span><b class=${tAtual.margemPct < 30 && tAtual.total > 0 ? "c-warn" : ""}>${reais(tAtual.margem)} · ${tAtual.margemPct.toLocaleString("pt-BR", { maximumFractionDigits: 1 })}%</b></div>
       </div>` : null}</section>
     ${verValores ? html`<section class="card"><h3>Pagamento</h3>
@@ -593,7 +616,7 @@ export function Ordem({ id, params = {} }) {
     ${gestor ? html`<section class="card"><h3>Observações internas</h3><span class="dica">Não saem na impressão.</span>
       ${editaInfo ? html`<${Area} id="obs-int" valor=${campos.obs_internas} onMuda=${v => setCampo({ obs_internas: v })} />` : html`<p class="texto-pre">${o.obs_internas || "—"}</p>`}</section>` : null}
     ${execOn ? html`<section class="card"><div class="secao-topo"><h3>Fotos do serviço</h3>
-      ${st === "execucao" ? html`<label class="btn btn-sm" for="foto-exec">${ocupado === "foto" ? "Enviando…" : "+ Foto"}</label><input id="foto-exec" class="vh" type="file" accept="image/*" capture="environment" onChange=${e => { const a = e.target.files[0]; e.target.value = ""; if (a) enviarFotoExec(a); }} />` : null}</div>
+      ${st === "execucao" && pode(perfil, "executar") ? html`<label class="btn btn-sm" for="foto-exec">${ocupado === "foto" ? "Enviando…" : "+ Foto"}</label><input id="foto-exec" class="vh" type="file" accept="image/*" capture="environment" onChange=${e => { const a = e.target.files[0]; e.target.value = ""; if (a) enviarFotoExec(a); }} />` : null}</div>
       ${(o.fotos || []).filter(f => f.etapa !== "entrada").length ? html`<div class="fotos">${o.fotos.filter(f => f.etapa !== "entrada").map(f => html`<button type="button" class="foto" key=${f.id} onClick=${() => setModal({ tipo: "foto", f })}><div class="img"><${Foto} caminho=${f.caminho} alt=${f.rotulo} /></div><div class="rot">${f.rotulo}</div></button>`)}</div>`
         : html`<span class="dica">Fotos de peças substituídas e do serviço feito ajudam a justificar o orçamento e a garantia.</span>`}</section>` : null}
     ${st === "entregue" ? html`<section class="card"><h3>Entrega</h3><div class="kv"><div><span>Entregue em</span><b>${fmtDataHora(o.entregue_em)}</b></div><div><span>KM saída</span><b>${fmtKm(o.km_saida)}</b></div>
@@ -671,7 +694,8 @@ export function Ordem({ id, params = {} }) {
     ${podeSalvar ? html`<div class="rodape-acoes"><div class="in"><button type="button" class="btn" onClick=${carregar}>Descartar alterações</button><button type="button" class="btn btn-pri" disabled=${!!ocupado} onClick=${() => acao("salvar", () => salvar())}>${ocupado === "salvar" ? "Salvando…" : "Salvar O.S."}</button></div></div>` : null}
 
     ${modal && modal.tipo === "notas" ? html`<${NotasOSModal} o=${o} onFechar=${() => setModal(null)} onMudou=${setNNotas} />` : null}
-    ${modal && modal.tipo === "item" ? html`<${ItemModal} item=${modal.item} tabela=${campos.tabela_preco || "vista"} onFechar=${() => setModal(null)} onSalvar=${salvarItem} onExcluir=${() => excluirItem(modal.item)} />` : null}
+    ${modal && modal.tipo === "ficha" && vCad ? html`<${LancarFicha} o=${o} v=${vCad} itens=${itens} tabela=${campos.tabela_preco || "vista"} onFechar=${() => setModal(null)} onLancar=${lancarFicha} />` : null}
+    ${modal && modal.tipo === "item" ? html`<${ItemModal} item=${modal.item} veiculo=${veiculoDaOS} tabela=${campos.tabela_preco || "vista"} onFechar=${() => setModal(null)} onSalvar=${salvarItem} onExcluir=${() => excluirItem(modal.item)} />` : null}
     ${modal && modal.tipo === "aprovar" ? html`<${AprovacaoModal} o=${o} pendentes=${pendentes} onFechar=${() => setModal(null)} onConfirmar=${confirmarAprovacao} />` : null}
     ${modal && modal.tipo === "entrega" ? html`<${EntregaModal} o=${{ ...o, total: tAprov.total }} cfg=${cfg} saldo=${arred(Math.max(0, tAprov.total - recebido))} comPrazo=${comPrazo} onFechar=${() => setModal(null)} onConfirmar=${confirmarEntrega} />` : null}
     ${modal && modal.tipo === "encerrar" ? html`<${EncerrarModal} o=${o} onFechar=${() => setModal(null)} onFeito=${() => { setModal(null); carregar(); carregarRecibos(); carregarParcelas(); }}

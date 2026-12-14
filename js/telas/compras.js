@@ -1,11 +1,13 @@
 // Entrada de mercadoria pelo XML da NF-e e cadastro de fornecedores
-import { html, useState, useEffect, useMemo } from "../lib.js";
+import { html, useState, useEffect, useMemo, useRef } from "../lib.js";
 import { api } from "../api.js";
 import { useApp, Campo, Texto, Area, Seg, Modal, Vazio, Dinheiro } from "../ui.js";
 import { norm, soDig, docValido, reais, qtdFmt, fmtData, fmtDataHora, fmtDoc, fmtTel, parseValor, precoPelaMargem, arred } from "../util.js";
 import { pode, UNIDADES, gruposDeProdutos, grupoCanonico } from "../regras.js";
 import { lerNFe, reconhecer, linkImagem } from "../nfe.js";
 import { contasDaNota, somaMes } from "./financeiro.js";
+import { CampoCep, fmtCep } from "../cep.js";
+import { useCNPJ, CnpjAviso, soEmBranco, tirarPostos } from "../cnpj.js";
 
 const COMO = { vinculo: ["Já vinculado a este fornecedor", "ok"], ean: ["Encontrado pelo código de barras", "ok"], referencia: ["Encontrado pela referência", "info"], parecido: ["Há produtos parecidos", "warn"], nenhum: ["Produto novo", "muted"] };
 
@@ -157,6 +159,12 @@ export function FormFornecedor({ inicial, onFechar, onSalvo }) {
   const [f, setF] = useState({ ...FORN_VAZIO, ...inicial, cnpj: fmtDoc(inicial.cnpj || ""), telefone: fmtTel(inicial.telefone || "") }), [erro, setErro] = useState(""), [notas, setNotas] = useState(null);
   useEffect(() => { if (f.id) api.notas.listar().then(l => setNotas(l.filter(n => n.fornecedor_id === f.id))).catch(() => setNotas([])); }, []);
   const set = o => { setF(x => ({ ...x, ...o })); setErro(""); };
+  // CNPJ novo (fora do cadastro) e razão social em branco: busca a empresa pelo CNPJ e preenche só o que está em branco
+  const atualF = useRef(f); atualF.current = f; const doCNPJ = useRef(null);
+  const autoCNPJ = useCNPJ(f.cnpj, { falta: pode(perfil, "cadastrar") && !f.id && !String(f.razao || "").trim() && !dados.fornecedores.some(x => soDig(x.cnpj) && soDig(x.cnpj) === soDig(f.cnpj)),
+    onDados: e => { const postos = soEmBranco(atualF.current, { razao: e.razao, fantasia: e.fantasia, telefone: e.telefone ? fmtTel(e.telefone) : "", email: e.email, cep: e.cep, endereco: e.rua, bairro: e.bairro, cidade: e.cidade, uf: e.uf }, doCNPJ.current || {});
+      doCNPJ.current = postos; if (Object.keys(postos).length) set(postos); },
+    onTrocou: () => { const t = tirarPostos(atualF.current, doCNPJ.current); doCNPJ.current = null; if (Object.keys(t).length) set(t); } });
   const T = (k, rot, attr = {}) => html`<${Campo} id=${"fo-" + k} rotulo=${rot}><${Texto} id=${"fo-" + k} valor=${f[k]} onMuda=${v => set({ [k]: v })} ...${attr} /></${Campo}>`;
   const salvar = async () => {
     if (!f.razao.trim()) return setErro("Informe a razão social.");
@@ -165,7 +173,7 @@ export function FormFornecedor({ inicial, onFechar, onSalvo }) {
     if (doc && dados.fornecedores.some(x => x.id !== f.id && soDig(x.cnpj) === doc)) return setErro("Já existe um fornecedor com este CNPJ/CPF.");
     const tel = soDig(f.telefone); if (tel && (tel.length < 10 || tel.length > 11)) return setErro("Informe o telefone com DDD.");
     const { id, criado_em, atualizado_em, ...resto } = f;
-    try { const r = await api.fornecedores.salvar({ ...(id ? { id } : {}), ...resto, razao: f.razao.trim(), cnpj: soDig(f.cnpj), telefone: soDig(f.telefone) }); avisar("Fornecedor salvo."); await recarregar(["fornecedores"]); onSalvo ? onSalvo(r) : onFechar(); }
+    try { const r = await api.fornecedores.salvar({ ...(id ? { id } : {}), ...resto, razao: f.razao.trim(), cnpj: soDig(f.cnpj), telefone: soDig(f.telefone), cep: fmtCep(f.cep) }); avisar("Fornecedor salvo."); await recarregar(["fornecedores"]); onSalvo ? onSalvo(r) : onFechar(); }
     catch (e) { setErro(/duplicate/.test(e.message) ? "Já existe um fornecedor com este CNPJ." : e.message); }
   };
   const excluir = async () => { if (!await confirmar({ titulo: "Excluir fornecedor", texto: "Os vínculos de códigos deste fornecedor com os seus produtos também serão apagados.", botao: "Excluir", perigo: true })) return;
@@ -173,12 +181,11 @@ export function FormFornecedor({ inicial, onFechar, onSalvo }) {
   return html`<${Modal} titulo=${f.id ? "Fornecedor" : "Novo fornecedor"} largo onFechar=${onFechar}>
     ${erro ? html`<div class="erros">${erro}</div>` : null}
     <fieldset disabled=${!pode(perfil, "cadastrar")} class="sem-borda form-ficha">
-      <div class="grade">${T("razao", "Razão social")}${T("fantasia", "Nome fantasia")}
-        <${Campo} id="fo-cnpj" rotulo="CNPJ / CPF"><input id="fo-cnpj" class="inp" inputmode="numeric" value=${f.cnpj} onBlur=${e => set({ cnpj: fmtDoc(e.target.value) })} onInput=${e => set({ cnpj: e.target.value })} /></${Campo}>
-        ${T("ie", "Inscrição estadual")}</div>
+      <div class="grade"><${Campo} id="fo-cnpj" rotulo="CNPJ / CPF"><input id="fo-cnpj" class="inp" inputmode="numeric" value=${f.cnpj} onBlur=${e => set({ cnpj: fmtDoc(e.target.value) })} onInput=${e => set({ cnpj: e.target.value })} /><${CnpjAviso} c=${autoCNPJ} /></${Campo}>
+        ${T("razao", "Razão social")}${T("fantasia", "Nome fantasia")}${T("ie", "Inscrição estadual")}</div>
       <div class="grade"><${Campo} id="fo-tel" rotulo="Telefone / WhatsApp"><input id="fo-tel" class="inp" inputmode="tel" value=${f.telefone} onBlur=${e => set({ telefone: fmtTel(e.target.value) })} onInput=${e => set({ telefone: e.target.value })} /></${Campo}>
         ${T("email", "E-mail", { type: "email" })}${T("contato", "Vendedor / contato")}</div>
-      <div class="grade">${T("endereco", "Endereço")}${T("bairro", "Bairro")}${T("cidade", "Cidade")}${T("uf", "UF", { maxlength: 2 })}${T("cep", "CEP")}</div>
+      <div class="grade"><${CampoCep} id="fo-cep" valor=${f.cep} onMuda=${v => set({ cep: v })} atual=${f} chaves=${{ rua: "endereco" }} onAplica=${set} />${T("endereco", "Endereço")}${T("bairro", "Bairro")}${T("cidade", "Cidade")}${T("uf", "UF", { maxlength: 2 })}</div>
       <div class="grade"><${Campo} id="fo-cat" rotulo="Categoria das contas" dica="Usada ao lançar boletos deste fornecedor."><${Texto} id="fo-cat" list="fo-cats" valor=${f.categoria_padrao} onMuda=${v => set({ categoria_padrao: v })} /><datalist id="fo-cats">${(cfg.categoriasDespesa || []).map(x => html`<option value=${x} />`)}</datalist></${Campo}></div>
       <label class="linha-check"><input type="checkbox" checked=${!!f.prestador} onChange=${e => set({ prestador: e.target.checked })} /><span>Presta serviços para a oficina (retífica, torno, guincho, funilaria…)</span></label>
       <${Campo} id="fo-obs" rotulo="Observações"><${Area} id="fo-obs" valor=${f.obs} onMuda=${v => set({ obs: v })} /></${Campo}>

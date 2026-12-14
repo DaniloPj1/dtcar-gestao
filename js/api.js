@@ -1,8 +1,9 @@
 // Camada de dados. Usa o Supabase; nos testes automáticos, window.__API_MOCK substitui tudo.
-import { local, erroDeRede } from "./local.js";
+import { local, erroDeRede, semTabelaComissao, semTabelaApontamentos, semV66 } from "./local.js";
 import { replicaDisponivel, replicaPronta, replicaProntaJa, leitorLocal as L, tabelaLocal, removerLocal, gravarLocal, trocarOrdemLocal } from "./replica.js";
 import { versaoOS, tocarOS } from "./fila.js";
 import { alterarOrdemOffline, salvarItensOffline, eventoOffline, iguais, temPendente, comTrava, podeAlterarSemInternet } from "./alteracoes.js";
+import { MAIUSC } from "./maiusculas.js";
 
 const LS_CONEXAO = "dtcar-conexao";
 export function conexao() {
@@ -35,7 +36,7 @@ export function traduzErro(e) {
 
 const COLS_ORDENS = "id,numero,status,cliente,veiculo,cliente_id,veiculo_id,km_entrada,total,custo,desconto,criado_em,atualizado_em,entregue_em,consultor_nome,mecanico_id,mecanico_nome,previsao_entrega,previsao_hora,orcamento_enviado_em,validade_orcamento,reclamacao,forma_pagamento,garantia_dias,km_saida,box,situacao,contato,ck_feito:checkin->feito,legado:checkin->legado->numero,legado_receber:checkin->legado->a_receber";
 const COLS_V11 = ",recebido,finalizada_em,motivo_cancelamento"; // colunas do supabase/v11.sql
-let temV11 = true, temReceber = true, temV18 = null, temBoletos = null;
+let temV11 = true, temReceber = true, temV18 = null, temBoletos = null, semV60 = false;   // semV60: v60 (mecânico no agendamento, serviço pelo app) ainda não rodado, descoberto na 1ª gravação
 let temFixas = null, fixasGeradasEm = 0; // despesa fixa (supabase/v43.sql)
 /** grava sem a coluna nova da v18 (conta de origem/destino) se o banco ainda não tiver o supabase/v18.sql */
 async function semColunaV18(linha, coluna, gravar) {
@@ -52,13 +53,14 @@ export const definirSemRede = v => { const antes = semRede; semRede = !!v;
   if (semRede) { for (const c of ativos) c.abort(semConexao("sem internet")); ativos.clear(); if (!antes) window.dispatchEvent(new Event("dtcar-sem-rede")); } };
 export const estaSemRede = () => semRede;
 const LIMITE_MS = 15000, LIMITE_ARQUIVO_MS = 120000;
-// WhatsApp (função "zap"): a função espera o WhatsApp responder por até 40 s antes de devolver o resultado
-const LIMITE_ZAP_MS = 60000;
+// WhatsApp (função "zap"): a função espera o WhatsApp responder por até 40 s antes de devolver o resultado.
+// Compras (função "compras"): entra em até 3 portais e busca até 6 códigos em cada um — pode passar de 15 s.
+const LIMITE_ZAP_MS = 60000, LIMITE_COMPRAS_MS = 90000;
 // erro de rede "final": o nome AbortError faz a biblioteca do Supabase não repetir a tentativa (cada repetição esperava de novo)
 const semConexao = motivo => { const e = new Error("Failed to fetch (" + motivo + ")"); e.name = "AbortError"; return e; };
 function fetchComLimite(url, opts = {}) {
   if (semRede || !navigator.onLine) return Promise.reject(semConexao("sem internet"));
-  const ctl = new AbortController(), lim = /\/storage\/v1\//.test(String(url)) ? LIMITE_ARQUIVO_MS : /\/functions\/v1\/zap\b/.test(String(url)) ? LIMITE_ZAP_MS : LIMITE_MS;
+  const ctl = new AbortController(), lim = /\/storage\/v1\//.test(String(url)) ? LIMITE_ARQUIVO_MS : /\/functions\/v1\/zap\b/.test(String(url)) ? LIMITE_ZAP_MS : /\/functions\/v1\/compras\b/.test(String(url)) ? LIMITE_COMPRAS_MS : LIMITE_MS;
   const t = setTimeout(() => { ativos.delete(ctl); ctl.abort(semConexao("tempo esgotado")); }, lim); // o motivo vira o erro, inclusive na leitura do corpo
   ativos.add(ctl);
   if (opts.signal) { if (opts.signal.aborted) ctl.abort(); else opts.signal.addEventListener("abort", () => ctl.abort()); }
@@ -112,6 +114,25 @@ function criarApiSupabase() {
       guardadaVencida: s => !!(s && s.expires_at && s.expires_at * 1000 < Date.now() + 60000),
       aoMudar: cb => { const { data } = sb.auth.onAuthStateChange((evento, s) => cb(s, evento)); return () => data.subscription.unsubscribe(); },
       entrar: async (email, senha) => ok(await sb.auth.signInWithPassword({ email, password: senha })),
+      /**
+       * Confere se o login e a senha digitados AGORA são de um administrador ativo, sem trocar quem
+       * está logado no aparelho. Usado para autorizar a gravação de dado no módulo do carro (decisão
+       * do Danilo, 21/11/2026). Abre uma sessão à parte, que não é guardada, e a encerra em seguida.
+       * A senha não é guardada em lugar nenhum: vai do campo para o Supabase e some.
+       */
+      conferirAdmin: async (email, senha) => {
+        const outro = window.supabase.createClient(cx.url, cx.key, { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false, storageKey: "dtcar-autoriza" },
+          global: { fetch: fetchComLimite } });   // mesma regra de rede do resto: tempo-limite, nunca fica pendurado (Codex, 21/11/2026)
+        try {
+          const r = await outro.auth.signInWithPassword({ email: String(email || "").trim(), password: senha });
+          if (r.error || !r.data || !r.data.user) return { ok: false, motivo: "Login ou senha não conferem." };
+          const p = await outro.from("perfis").select("id,nome,papel,ativo").eq("id", r.data.user.id).maybeSingle();
+          if (p.error || !p.data) return { ok: false, motivo: "Não deu para conferir o perfil deste login." };
+          if (p.data.papel !== "admin" || p.data.ativo === false) return { ok: false, motivo: "Este login não é de administrador." };
+          return { ok: true, id: p.data.id, nome: p.data.nome || "" };
+        } catch (e) { return { ok: false, motivo: "Sem internet: a autorização do administrador precisa de conexão." }; }
+        finally { outro.auth.signOut({ scope: "local" }).catch(() => {}); }   // não espera: a sessão à parte não é guardada e some sozinha
+      },
       cadastrar: async (nome, email, senha) => ok(await sb.auth.signUp({ email, password: senha, options: { data: { nome }, emailRedirectTo: location.origin + location.pathname } })),
       recuperar: async email => ok(await sb.auth.resetPasswordForEmail(email, { redirectTo: location.origin + location.pathname })),
       novaSenha: async senha => ok(await sb.auth.updateUser({ password: senha })),
@@ -135,8 +156,10 @@ function criarApiSupabase() {
     salvarPerfil: async (id, patch) => ok(await sb.from("perfis").update(patch).eq("id", id)),
     config: async () => { const r = ok(await sb.from("config").select("dados").eq("id", 1).maybeSingle()); return (r && r.dados) || {}; },
     salvarConfig: async dados => ok(await sb.from("config").upsert({ id: 1, dados, atualizado_em: new Date().toISOString() })),
-    clientes: tabela("clientes"), veiculos: tabela("veiculos"), servicos: tabela("servicos"),
-    produtos: { ...tabela("produtos"),
+    // cadastros em letras maiúsculas (regra do Danilo, 15/11/2026): nome do cliente e descrição de produtos e serviços, o que quer que a tela mande
+    clientes: { ...tabela("clientes"), salvar: async obj => tabela("clientes").salvar(typeof obj.nome === "string" ? { ...obj, nome: MAIUSC(obj.nome) } : obj) },
+    veiculos: tabela("veiculos"), servicos: tabela("servicos"),
+    produtos: { ...tabela("produtos"), salvar: async obj => tabela("produtos").salvar(typeof obj.descricao === "string" ? { ...obj, descricao: MAIUSC(obj.descricao) } : obj),
       // grupos de produtos: troca a categoria de vários produtos de uma vez (renomear/juntar grupos ou marcar itens na lista); uma instrução só
       trocarGrupo: async ({ ids, de, para }) => { const cat = String(para ?? "").trim(); let q = sb.from("produtos").update({ categoria: cat, atualizado_em: new Date().toISOString() });
         if (ids && ids.length) q = q.in("id", ids); else if (de && de.length) q = q.in("categoria", de); else return 0;
@@ -153,6 +176,11 @@ function criarApiSupabase() {
     alterados: async (nome, desde) => todos(() => sb.from(nome).select("*").gt("atualizado_em", desde).order("id")),
     idsDe: async nome => todos(() => sb.from(nome).select("id").order("id")).then(r => r.map(x => x.id)),
     recibos: {
+      /** das vendas dadas, as que têm recibo NÃO cancelado em qualquer data (o recibo pode vir noutro mês/ano);
+          usado pelo caixa para a venda de balcão entrar uma vez só (achado do Codex, 22/11/2026) */
+      dasVendas: async ids => { const out = new Set(); for (let i = 0; i < (ids || []).length; i += 200) {
+        const r = ok(await sb.from("recibos").select("venda_id,cancelado").in("venda_id", ids.slice(i, i + 200)));
+        for (const x of r) if (x.venda_id && !x.cancelado) out.add(x.venda_id); } return [...out]; },
       listar: async ({ ordemId, de, ate } = {}) => { let q = sb.from("recibos").select("*"); if (ordemId) q = q.eq("ordem_id", ordemId); if (de) q = q.gte("data", de); if (ate) q = q.lte("data", ate); return ok(await q.order("numero", { ascending: false }).limit(1000)); },
       um: async id => ok(await sb.from("recibos").select("*").eq("id", id).single()),
       /** todos os recibos a partir de uma data, sem limite (saldo por conta) */
@@ -208,6 +236,7 @@ function criarApiSupabase() {
       },
     },
     temBoletos: () => temBoletos,
+    semV60: () => semV60,
     /** Dados do veículo pela placa, pela função "placa" (API Placas; a chave fica no servidor; v55).
      *  Devolve { ok, encontrado, dados, origem } ou { ok: false, erro, desligada?, sem_saldo?, semRede? }. Não lança erro. */
     placa: async body => {
@@ -222,6 +251,77 @@ function criarApiSupabase() {
         return { ok: false, erro: m || "Falha na consulta da placa." };
       }
       return data || { ok: false, erro: "Sem resposta da consulta de placa." };
+    },
+    /** Equipe (pedido do Danilo, 16/11/2026): o administrador cria o login e a senha do colaborador e troca senha pela função "equipe".
+     *  equipe.criar({ nome, email, senha, papel }) → { ok, id }; equipe.senha({ id, senha }) → { ok }. Lança erro com a mensagem em português. */
+    /** Chama uma função do Supabase publicada pelo painel (equipe, pedido). Função que ainda NÃO foi publicada responde 404 sem cabeçalho
+     *  de CORS, e o navegador não deixa ler a resposta: cai como erro de rede. Por isso, quando a chamada falha "sem resposta", confere se
+     *  o servidor está no ar (o /auth/v1/health responde sempre): no ar → a função não foi publicada; fora do ar → sem internet mesmo. */
+    chamarFuncao: async (nome, body, oQueFaz) => {
+      const semFuncao = () => new Error(oQueFaz + " ainda não foi ligado no servidor: falta publicar a função \"" + nome + "\" no Supabase. Avise o administrador.");
+      const semRede = async () => {
+        let noAr = false;
+        try { const r = await fetch(cx.url + "/auth/v1/health", { method: "GET", cache: "no-store", signal: AbortSignal.timeout ? AbortSignal.timeout(6000) : undefined }); noAr = r.ok; } catch (e) {}
+        return noAr ? semFuncao() : new Error("Sem resposta do servidor. Confira a internet e tente de novo.");
+      };
+      let data, error;
+      try { ({ data, error } = await sb.functions.invoke(nome, { body })); }
+      catch (e) { throw await semRede(); }
+      if (error) {
+        const st = error.context && error.context.status; let m = error.message || "";
+        if (error.name === "FunctionsFetchError" || !error.context || /failed to (send|fetch)|networkerror|load failed/i.test(m)) throw await semRede();
+        try { const j = await error.context.json(); if (j && j.erro) m = j.erro; } catch (e) {}
+        if (st === 404 || /not found/i.test(m)) throw semFuncao();
+        throw new Error(m || "Falha ao falar com o servidor.");
+      }
+      if (!data || data.ok !== true) throw new Error((data && data.erro) || "Falha ao falar com o servidor.");
+      return data;
+    },
+    equipe: {
+      chamar: async body => metodos.chamarFuncao("equipe", body, "Criar acesso pelo sistema"),
+      criar: async d => metodos.equipe.chamar({ acao: "criar", ...d }),
+      senha: async d => metodos.equipe.chamar({ acao: "senha", ...d }),
+    },
+    /** Avisos do app para o sistema (pedido do Danilo, 16/11/2026): pedidos de orçamento feitos pelo app (orçamento aberto com a marca
+     *  "Pedido pelo app" em obs_internas) e "itens a orçar" escritos na O.S. pelo app (eventos a_orcar, últimos 30 dias). A chave do aviso
+     *  é o id + quantos acréscimos ("— Nome, data: ...") o pedido tem: salvar o orçamento no sistema muda atualizado_em, mas não gera
+     *  aviso novo (revisão de 16/11/2026). Só leitura; devolve [] sem internet. */
+    acrescimosDoPedido: texto => (String(texto || "").match(/\n— /g) || []).length,
+    avisosApp: async () => {
+      if (semRede) return [];
+      const desde = new Date(Date.now() - 30 * 86400000).toISOString();
+      const [orcs, evs] = await Promise.all([
+        ok(await sb.from("orcamentos").select("id,numero,situacao,veiculo,cliente,reclamacao,obs_internas,consultor_nome,criado_em,atualizado_em").in("situacao", ["elaboracao", "enviado"]).like("obs_internas", "Pedido pelo app%").order("atualizado_em", { ascending: false }).limit(100)),
+        ok(await sb.from("eventos").select("id,ordem_id,texto,usuario_nome,criado_em").eq("tipo", "a_orcar").gt("criado_em", desde).order("criado_em", { ascending: false }).limit(100)),
+      ]);
+      const ids = [...new Set((evs || []).map(e => e.ordem_id))];
+      const ordens = ids.length ? ok(await sb.from("ordens").select("id,numero,veiculo,status").in("id", ids)) : [];
+      const porId = Object.fromEntries((ordens || []).map(o => [o.id, o]));
+      return [...(orcs || []).map(o => ({ chave: "orc:" + o.id + ":" + metodos.acrescimosDoPedido(o.reclamacao), tipo: "orcamento", id: o.id, numero: o.numero, veiculo: o.veiculo || {}, cliente: o.cliente || {}, texto: o.reclamacao || "", quem: o.consultor_nome || "", quando: o.atualizado_em || o.criado_em, acrescimo: metodos.acrescimosDoPedido(o.reclamacao) > 0 })),
+        ...(evs || []).filter(e => porId[e.ordem_id]).map(e => ({ chave: "ev:" + e.id, tipo: "os", id: e.ordem_id, numero: porId[e.ordem_id].numero, veiculo: porId[e.ordem_id].veiculo || {}, cliente: {}, texto: e.texto || "", quem: e.usuario_nome || "", quando: e.criado_em, acrescimo: false }))]
+        .sort((a, b) => String(b.quando).localeCompare(String(a.quando)));
+    },
+    /** Pedido de orçamento pelo app do celular (função "pedido": qualquer pessoa da equipe escreve o que é para orçar; o Danilo
+     *  monta o orçamento no sistema). `novo` cria o orçamento em elaboração; `acrescentar` junta mais coisas a um orçamento aberto. */
+    pedido: {
+      chamar: async body => metodos.chamarFuncao("pedido", body, "O pedido de orçamento pelo app"),
+      novo: async d => metodos.pedido.chamar({ acao: "novo", ...d }),
+      acrescentar: async (id, texto, itens = []) => metodos.pedido.chamar({ acao: "acrescentar", id, texto, ...(itens.length ? { itens } : {}) }),
+    },
+    /** Nome e nascimento do cliente pelo CPF, pela função "cpf" (API CPF; a chave fica no servidor; só administrador).
+     *  Devolve { ok, encontrado, dados, origem } ou { ok: false, erro, desligada?, limite?, semRede? }. Não lança erro. */
+    cpf: async body => {
+      let data, error;
+      const SEM_RESPOSTA = { ok: false, semRede: true, erro: "Sem resposta da consulta de CPF (sem conexão, ou a consulta ainda não foi ligada no Supabase)." };
+      try { ({ data, error } = await sb.functions.invoke("cpf", { body })); } catch (e) { return SEM_RESPOSTA; }
+      if (error) {
+        const st = error.context && error.context.status; let m = error.message || "";
+        if (error.name === "FunctionsFetchError" || !error.context || /failed to (send|fetch)|networkerror|load failed/i.test(m)) return SEM_RESPOSTA;
+        try { const j = await error.context.json(); if (j && j.erro) m = j.erro; } catch (e) {}
+        if (st === 404 || /not found/i.test(m)) return { ok: false, desligada: true, erro: "A consulta de CPF ainda não foi ligada: falta publicar a função \"cpf\" no Supabase." };
+        return { ok: false, erro: m || "Falha na consulta do CPF." };
+      }
+      return data || { ok: false, erro: "Sem resposta da consulta de CPF." };
     },
     /** Consultas de placa pagas desde uma data (tela Ajustes: quantidade e gasto do mês). Só administrador e consultor leem. */
     placaUso: async desde => ok(await sb.from("placa_consultas").select("tipo,valor_centavos,saldo_centavos,em").gte("em", desde).order("em", { ascending: false }).limit(2000)),
@@ -240,6 +340,8 @@ function criarApiSupabase() {
     },
     vendas: {
       listar: async ({ de, ate } = {}) => { let q = sb.from("vendas").select("*"); if (de) q = q.gte("criado_em", de); if (ate) q = q.lt("criado_em", ate); return ok(await q.order("numero", { ascending: false }).limit(1000)); },
+      /** o período inteiro, sem o teto de 1.000 (Painel Financeiro, DRE e Inteligência leem o ano todo) */
+      periodo: async ({ de, ate } = {}) => todos(() => { let q = sb.from("vendas").select("*"); if (de) q = q.gte("criado_em", de); if (ate) q = q.lt("criado_em", ate); return q.order("numero"); }),
       uma: async id => { const v = ok(await sb.from("vendas").select("*").eq("id", id).single()); v.itens = ok(await sb.from("venda_itens").select("*").eq("venda_id", id).order("posicao")); return v; },
       finalizar: async p => ok(await sb.rpc("finalizar_venda", { p })),
       cancelar: async (id, motivo) => ok(await sb.rpc("cancelar_venda", { p_id: id, p_motivo: motivo || "" })),
@@ -275,17 +377,149 @@ function criarApiSupabase() {
       excluir: async id => { ok(await sb.from("orcamentos").delete().eq("id", id)); },
     },
     // agenda da oficina (v54). A tela grava direto na tabela (regras de acesso e gatilho do v54 decidem remarcação e quem criou)
+    /** Diagnóstico OBD pelo app (v62, pedido do Danilo em 19/11/2026): registro de quem apagou a falha de qual carro.
+     *  Linha gravada não muda mais (o banco não tem política de update). Sem o v62 rodado, listar devolve vazio e
+     *  registrar avisa com todas as letras — apagar sem registrar é justamente o que não pode acontecer. */
+    obd: {
+      listar: async ({ placa, desde, limite = 20, tipo } = {}) => {
+        let q = sb.from("obd_leituras").select("*").order("criado_em", { ascending: false }).limit(limite);
+        if (tipo) q = q.eq("tipo", tipo);
+        if (placa) q = q.eq("placa", String(placa).toUpperCase());
+        if (desde) q = q.gte("criado_em", desde);
+        const r = await q;
+        if (r.error && /obd_leituras|schema cache|PGRST205/i.test(r.error.message || "")) return [];
+        return ok(r);
+      },
+      registrar: async linha => { const r = await sb.from("obd_leituras").insert(linha).select().single();
+        if (r.error && /obd_leituras|schema cache|PGRST205/i.test(r.error.message || "")) throw new Error("O registro do OBD ainda não foi ligado no banco: falta rodar o supabase/v62.sql.");
+        if (r.error && /obd_leituras_tipo_check|column .*(dados|selo)|violates check/i.test(r.error.message || "")) throw new Error("O banco ainda não aceita este tipo de registro: falta rodar o supabase/v63.sql.");
+        return ok(r); },
+    },
+
+    /** banco ainda sem o v60: a TABELA não existe. Erro de duplicidade ou de permissão não entra aqui — tem de aparecer como é. */
+    /** Serviço pelo mecânico no app (v60, pedido do Danilo em 16/11/2026 à noite): apontamentos de início, pausa, fim, itens executados e
+     *  indicações de responsável. Só online. Sem o v60 no banco, "listar" devolve [] (a tela avisa) e as gravações explicam. */
+    apontamentos: {
+      listar: async ({ perfil_id, ordem_id, abertos, desde, ate } = {}) => {
+        let q = sb.from("servico_apontamentos").select("*");
+        if (perfil_id) q = q.eq("perfil_id", perfil_id); if (ordem_id) q = q.eq("ordem_id", ordem_id); if (abertos) q = q.neq("situacao", "finalizado");
+        if (desde) q = q.gte("inicio", desde); if (ate) q = q.lte("inicio", ate);
+        const r = await q.order("inicio", { ascending: false }).limit(2000);
+        if (r.error && semTabelaApontamentos(r.error)) return [];
+        return ok(r);
+      },
+      /** com ordem_id: serviço dentro da O.S. Sem ordem_id e com placa (v66, 28/11/2026): o mecânico começa pela placa, antes de
+       *  existir O.S.; quando a O.S. dessa placa for aberta, o banco liga o apontamento nela sozinho. */
+      abrir: async d => { const avulso = !d.ordem_id;
+        const linha = { ordem_id: d.ordem_id || null, os_numero: d.os_numero || null, perfil_id: d.perfil_id, perfil_nome: d.perfil_nome || "", situacao: "andamento" };
+        if (avulso) Object.assign(linha, { placa: String(d.placa || "").toUpperCase().replace(/[^A-Z0-9]/g, ""), veiculo_id: d.veiculo_id || null, avulso: true });
+        const r = await sb.from("servico_apontamentos").insert(linha).select().single();
+        if (r.error && avulso && semV66(r.error)) throw new Error("Iniciar serviço sem O.S. ainda não foi ligado: falta rodar o supabase/v66.sql no banco. Por enquanto, peça a abertura da O.S.");
+        if (r.error && /servico_apontamentos_aberto_placa/i.test(r.error.message || "")) throw new Error("Você já tem um serviço aberto neste carro.");
+        if (r.error && /duplicate|unique|servico_apontamentos_aberto/i.test(r.error.message || "")) throw new Error("Este mecânico já tem um apontamento aberto nesta O.S.");
+        if (r.error && semTabelaApontamentos(r.error)) throw new Error("Iniciar serviço pelo app ainda não foi ligado: falta rodar o supabase/v60.sql no banco.");
+        return ok(r); },
+      atualizar: async (id, patch) => ok(await sb.from("servico_apontamentos").update(patch).eq("id", id).select().single()),
+      /** tira o apontamento (só administrador, pela política do v60): usado quando a O.S. foi puxada para o mecânico errado */
+      excluir: async id => { const r = await sb.from("servico_apontamentos").delete().eq("id", id); if (r.error) throw new Error(r.error.message); },
+      visto: async id => { ok(await sb.rpc("apontamento_visto", { p_id: id })); },
+      /** indicações feitas PARA esta pessoa ainda não vistas (aviso no app) */
+      indicadasPara: async perfil_id => { const l = await metodos.apontamentos.listar({ desde: new Date(Date.now() - 60 * 86400000).toISOString() });
+        return l.flatMap(s => (Array.isArray(s.indicacoes) ? s.indicacoes : []).filter(i => i.para_id === perfil_id && !i.visto_em).map(i => ({ ...i, apontamento_id: s.id, ordem_id: s.ordem_id, os_numero: s.os_numero, de_nome: s.perfil_nome }))); },
+    },
+    /** Comissão por quinzena (v61, pedido do Danilo em 18/11/2026). A comissão vira custo do item de serviço na O.S. e
+     *  lançamento na folha. Só administrador. Sem o v61 no banco, "quinzena" devolve null e a tela avisa. */
+    comissao: {
+      quinzena: async (inicio, fim, funcionarioId = null, itens = []) => {
+        const r = await sb.rpc("comissao_quinzena", { p_inicio: inicio, p_fim: fim, p_funcionario: funcionarioId, p_itens: itens });
+        if (r.error && /comissao_quinzena|schema cache|PGRST202|404/i.test(r.error.message || "")) return null;
+        return ok(r) || [];
+      },
+      /** lançamentos de uma quinzena (ou de uma competência da folha) */
+      lancamentos: async ({ inicio, fim, competencia, funcionarioId, comId } = {}) => {
+        let q = sb.from("comissoes").select("*");
+        if (inicio) q = q.eq("inicio", inicio); if (fim) q = q.eq("fim", fim);
+        if (competencia) q = q.eq("competencia", competencia);
+        if (funcionarioId) q = q.eq("funcionario_id", funcionarioId); if (comId) q = q.eq("id", comId);
+        const r = await q.order("criado_em", { ascending: false });
+        if (semTabelaComissao(r.error)) return [];   // banco ainda sem o v61: não existe comissão lançada
+        return ok(r);
+      },
+      itens: async comId => { const r = await sb.from("comissao_itens").select("*").eq("comissao_id", comId).order("os_numero");
+        if (semTabelaComissao(r.error)) return []; return ok(r); },
+      lancar: async p => { const r = await sb.rpc("comissao_lancar", { p });
+        if (r.error && /comissao_lancar|schema cache|PGRST202|404/i.test(r.error.message || "")) throw new Error("A comissão ainda não foi ligada: falta rodar o supabase/v61.sql no banco.");
+        return ok(r); },
+      cancelar: async (id, motivo = "") => ok(await sb.rpc("comissao_cancelar", { p_id: id, p_motivo: motivo })),
+    },
     agenda: {
       listar: async ({ de, ate } = {}) => todos(() => { let q = sb.from("agendamentos").select("*"); if (de) q = q.gte("data", de); if (ate) q = q.lte("data", ate);
         return q.order("data").order("hora", { nullsFirst: false }).order("id"); }),
       um: async id => ok(await sb.from("agendamentos").select("*").eq("id", id).maybeSingle()),
       salvar: async a => { const { id, criado_em, atualizado_em, criado_por, criado_por_nome, remarcacoes, data_anterior, hora_anterior, ...resto } = a;
-        return id ? ok(await sb.from("agendamentos").update(resto).eq("id", id).select().single()) : ok(await sb.from("agendamentos").insert(resto).select().single()); },
+        const grava = d => id ? sb.from("agendamentos").update(d).eq("id", id).select().single() : sb.from("agendamentos").insert(d).select().single();
+        let r = await grava(resto);
+        // banco ainda sem o v60 (mecânico do agendamento): grava sem a coluna e avisa a tela (api.semV60)
+        if (r.error && /mecanico_(id|nome)/.test(r.error.message || "") && /column|schema cache|PGRST204/i.test(r.error.message || "")) { semV60 = true; const { mecanico_id, mecanico_nome, ...semMec } = resto; r = await grava(semMec); }
+        return ok(r); },
       excluir: async id => { ok(await sb.from("agendamentos").delete().eq("id", id)); },
       /** chegada registrada na O.S. que veio de um orçamento aprovado: o agendamento desse orçamento fica "Chegou" com a O.S. */
       chegouPeloOrcamento: async (orcamentoId, ordem) => ok(await sb.from("agendamentos").update({ situacao: "chegou", ordem_id: ordem.id, os_numero: ordem.numero })
         .eq("orcamento_id", orcamentoId).in("situacao", ["agendado", "confirmado"]).select("id")),
     },
+    // Compras (v59): fornecedores conectados, preços por fornecedor, carrinho e pedidos (um por fornecedor). Sem o v59 no banco,
+    // toda chamada avisa para rodar o SQL (a tela mostra o aviso em vez de quebrar). A senha do fornecedor só vai pela
+    // compras_gravar_acesso (fica em segredos e nunca volta).
+    compras: (() => {
+      const v59 = async f => { try { return await f(); } catch (e) { const m = (e && e.message) || ""; if (/compras_/.test(m) && /does not exist|schema cache|Could not find/i.test(m)) throw new Error("Para usar Compras, rode o supabase/v59.sql no Supabase."); throw e; } };
+      const tab = nome => ({
+        listar: () => v59(() => todos(() => sb.from(nome).select("*").order("criado_em").order("id"))),
+        excluir: id => v59(async () => { ok(await sb.from(nome).delete().eq("id", id)); }),
+      });
+      return {
+        conexoes: { ...tab("compras_fornecedores"),
+          salvar: c => v59(async () => { const { id, criado_em, atualizado_em, situacao, detalhe, ...resto } = c;
+            return id ? ok(await sb.from("compras_fornecedores").update(resto).eq("id", id).select().single()) : ok(await sb.from("compras_fornecedores").insert(resto).select().single()); }) },
+        /** [{ id, gravado_em }] das conexões com senha guardada (nunca o valor) */
+        acessos: () => v59(async () => ok(await sb.rpc("compras_acessos")) || []),
+        /** grava (ou, com senha vazia, apaga) a senha/chave do fornecedor em segredos */
+        gravarAcesso: (conexaoId, senha) => v59(async () => ok(await sb.rpc("compras_gravar_acesso", { p_conexao: conexaoId, p_senha: senha || "" }))),
+        /** Consulta AO VIVO nos portais dos fornecedores pela função "compras" (etapa 2): o servidor entra com o login guardado em segredos,
+         *  busca os códigos e grava os preços em compras_precos com origem "ao_vivo". { termos: [códigos], conexoes?: [ids] } ou
+         *  { acao: "testar", conexao: id }. Devolve { ok, resultados: [{ conexao, nome, ok, ofertas, erro, no_pc }] } ou { ok: false, erro, desligada?, semRede? }. Não lança erro. */
+        aoVivo: async body => {
+          let data, error;
+          const SEM_RESPOSTA = { ok: false, semRede: true, erro: "Sem resposta da consulta aos fornecedores (sem conexão, ou a função ainda não foi publicada no Supabase)." };
+          try { ({ data, error } = await sb.functions.invoke("compras", { body })); } catch (e) { return SEM_RESPOSTA; }
+          if (error) {
+            const st = error.context && error.context.status; let m = error.message || "";
+            if (error.name === "FunctionsFetchError" || !error.context || /failed to (send|fetch)|networkerror|load failed/i.test(m)) return SEM_RESPOSTA;
+            try { const j = await error.context.json(); if (j && j.erro) m = j.erro; } catch (e) {}
+            if (st === 404 || /not found/i.test(m)) return { ok: false, desligada: true, erro: "A consulta aos fornecedores ainda não foi ligada: falta publicar a função \"compras\" no Supabase." };
+            return { ok: false, erro: m || "Falha na consulta aos fornecedores." };
+          }
+          return data || { ok: false, erro: "Sem resposta da consulta aos fornecedores." };
+        },
+        precos: { ...tab("compras_precos"),
+          /** o mesmo código no mesmo fornecedor atualiza o preço (o banco grava a data e a origem "manual") */
+          salvar: p => v59(async () => { const { id, criado_em, atualizado_em, consultado_em, criado_por_nome, origem, ...resto } = p;
+            return ok(await sb.from("compras_precos").upsert({ ...resto, codigo_norm: String(resto.codigo || "").toUpperCase().replace(/[^A-Z0-9]/g, "") }, { onConflict: "fornecedor_id,codigo_norm" }).select().single()); }) },
+        carrinho: { ...tab("compras_carrinho"),
+          incluir: i => v59(async () => ok(await sb.from("compras_carrinho").insert(i).select().single())),
+          atualizar: (id, patch) => v59(async () => ok(await sb.from("compras_carrinho").update(patch).eq("id", id).select().single())) },
+        pedidos: {
+          /** pedidos (os mais novos primeiro, até 300) com os itens */
+          listar: () => v59(async () => { const ps = ok(await sb.from("compras_pedidos").select("*").order("numero", { ascending: false }).limit(300));
+            // itens em lotes de 60 pedidos (como itensDasOrdens): a lista de ids vai na URL, que tem limite
+            const its = []; for (let i = 0; i < ps.length; i += 60) its.push(...await todos(() => sb.from("compras_pedido_itens").select("*").in("pedido_id", ps.slice(i, i + 60).map(p => p.id)).order("posicao").order("id")));
+            return ps.map(p => ({ ...p, itens: its.filter(i => i.pedido_id === p.id) })); }),
+          /** carrinho → um pedido por fornecedor (ids = itens escolhidos; vazio = o carrinho inteiro) */
+          gerar: ids => v59(async () => ok(await sb.rpc("compras_gerar_pedidos", { p_itens: ids && ids.length ? ids : null }))),
+          voltar: id => v59(async () => ok(await sb.rpc("compras_pedido_voltar", { p_pedido: id }))),
+          atualizar: (id, patch) => v59(async () => ok(await sb.from("compras_pedidos").update(patch).eq("id", id).select().single())),
+        },
+      };
+    })(),
     preNotas: {
       listar: async ({ de, ate } = {}) => todos(() => { let q = sb.from("pre_notas").select("*").neq("situacao", "cancelada"); if (de) q = q.gte("data", de); if (ate) q = q.lte("data", ate); return q.order("data").order("id"); }),
       /** em aberto de um fornecedor (pelo cadastro ou pelo nome sem cadastro), para conferir no pagamento */
@@ -319,9 +553,10 @@ function criarApiSupabase() {
     whatsapp: {
       // com o v24 a tela lê só as colunas liberadas (com o v25, também as regras de envio) (o resumo da chave do motor fica de fora); sem ele, lê tudo
       situacao: async () => {
-        let r = await sb.from("whatsapp_conexao").select(COLS_ZAP + ",regras,proximo_envio,alertas,alerta_telefone,vigiado_em").eq("id", 1).maybeSingle();
-        if (r.error && /column|alertas|alerta_telefone|vigiado_em/i.test(r.error.message) && !/whatsapp_conexao" does not exist|relation/i.test(r.error.message)) r = await sb.from("whatsapp_conexao").select(COLS_ZAP + ",regras,proximo_envio").eq("id", 1).maybeSingle(); // sem o v32
-        if (r.error && /column|regras|proximo_envio/i.test(r.error.message) && !/whatsapp_conexao" does not exist|relation/i.test(r.error.message)) r = await sb.from("whatsapp_conexao").select(COLS_ZAP).eq("id", 1).maybeSingle(); // sem o v25
+        let r = await sb.from("whatsapp_conexao").select(COLS_ZAP + ",regras,proximo_envio,alertas,alerta_telefone,vigiado_em,grupos").eq("id", 1).maybeSingle();
+        if (r.error && /column|grupos|permission denied/i.test(r.error.message) && !/whatsapp_conexao" does not exist|relation/i.test(r.error.message)) r = await sb.from("whatsapp_conexao").select(COLS_ZAP + ",regras,proximo_envio,alertas,alerta_telefone,vigiado_em").eq("id", 1).maybeSingle(); // sem o v65 (grupos)
+        if (r.error && /column|alertas|alerta_telefone|vigiado_em|permission denied/i.test(r.error.message) && !/whatsapp_conexao" does not exist|relation/i.test(r.error.message)) r = await sb.from("whatsapp_conexao").select(COLS_ZAP + ",regras,proximo_envio").eq("id", 1).maybeSingle(); // sem o v32
+        if (r.error && /column|regras|proximo_envio|permission denied/i.test(r.error.message) && !/whatsapp_conexao" does not exist|relation/i.test(r.error.message)) r = await sb.from("whatsapp_conexao").select(COLS_ZAP).eq("id", 1).maybeSingle(); // sem o v25
         if (r.error && /column|dono_ate|motor_|pedido/i.test(r.error.message) && !/whatsapp_conexao" does not exist|relation/i.test(r.error.message)) r = await sb.from("whatsapp_conexao").select("*").eq("id", 1).maybeSingle();
         if (r.error && /whatsapp_conexao|schema cache|does not exist/i.test(r.error.message)) throw new Error("Falta rodar o supabase/v22.sql no Supabase.");
         return ok(r) || { situacao: "desligado" }; },
@@ -333,7 +568,8 @@ function criarApiSupabase() {
       // fila e mensagens (v25)
       fila: async () => {
         const cols = "id,telefone,cliente_nome,texto,status,erro,criado_em,enviada_em,origem,ordem_numero,fora_horario";
-        let r = await sb.from("whatsapp_fila").select(cols + ",entrega,entregue_em,lida_em,arquivo,modelo").order("id", { ascending: false }).limit(20);
+        let r = await sb.from("whatsapp_fila").select(cols + ",entrega,entregue_em,lida_em,arquivo,modelo,grupo_jid").order("id", { ascending: false }).limit(20);
+        if (r.error && /column|grupo_jid/i.test(r.error.message)) r = await sb.from("whatsapp_fila").select(cols + ",entrega,entregue_em,lida_em,arquivo,modelo").order("id", { ascending: false }).limit(20); // sem o v65
         if (r.error && /column|arquivo|modelo/i.test(r.error.message)) r = await sb.from("whatsapp_fila").select(cols + ",entrega,entregue_em,lida_em").order("id", { ascending: false }).limit(20); // sem o v34
         if (r.error && /column|entrega|lida_em/i.test(r.error.message)) r = await sb.from("whatsapp_fila").select(cols).order("id", { ascending: false }).limit(20); // sem o v32
         return ok(r); },
@@ -358,6 +594,68 @@ function criarApiSupabase() {
         if (data && data.erro) throw new Error(data.erro);
         return data;
       },
+    },
+    // Linha pessoal do WhatsApp (supabase/v72.sql): o número do Danilo monitorado pelo robô do tablet, com o filtro
+    // trabalho × pessoal em cfg.zapPessoal. Só administrador. A sessão e o resumo da chave do robô nunca saem do banco.
+    zapPessoal: {
+      situacao: async () => {
+        const cols = "id,situacao,numero,detalhe,qr_svg,pedido,motor_chave_em,motor_visto,motor_info,dono_ate,respostas_dia,respostas_data,vigiado_em,alertas,atualizado_em";
+        const r = await sb.from("whatsapp_pessoal_conexao").select(cols).eq("id", 1).maybeSingle();
+        if (r.error && /whatsapp_pessoal_conexao|schema cache|does not exist/i.test(r.error.message))
+          throw new Error("Falta rodar o supabase/v72.sql no Supabase.");
+        return ok(r) || { situacao: "desligado" }; },
+      resumo: async () => { const r = await sb.rpc("whatsapp_pessoal_resumo");
+        if (r.error && /whatsapp_pessoal_resumo|schema cache|404/i.test(r.error.message)) throw new Error("Falta rodar o supabase/v72.sql no Supabase.");
+        return ok(r); },
+      mensagensDe: async tel => ok(await sb.rpc("whatsapp_pessoal_mensagens_de", { p_tel: tel })),
+      /** chave do robô da linha pessoal: gera uma nova (a anterior deixa de valer) e devolve UMA vez */
+      novaChave: async () => { const r = await sb.rpc("whatsapp_pessoal_nova_chave");
+        if (r.error && /whatsapp_pessoal_nova_chave|schema cache|404/i.test(r.error.message)) throw new Error("Falta rodar o supabase/v72.sql no Supabase.");
+        return ok(r); },
+      revogar: async () => ok(await sb.rpc("whatsapp_pessoal_revogar")),
+      /** v73: a pausa do almoço só vale no robô depois do SQL rodado (como api.temV12()).
+       *  Só a função inexistente conta como "falta o v73"; erro de rede ou de sessão não vira aviso falso. */
+      temPausa: async () => { const r = await sb.rpc("whatsapp_pessoal_tem_pausa");
+        return !(r.error && /whatsapp_pessoal_tem_pausa|schema cache|404/i.test(r.error.message)); },
+      /** v74: a resposta à ligação não atendida só vale depois do SQL rodado */
+      temLigacao: async () => { const r = await sb.rpc("whatsapp_pessoal_tem_ligacao");
+        return !(r.error && /whatsapp_pessoal_tem_ligacao|schema cache|404/i.test(r.error.message)); },
+      /** v76: contatos do "Meu número" (agenda do WhatsApp + clientes + quem já escreveu). Só funciona depois do SQL. */
+      temContatos: async () => { const r = await sb.rpc("whatsapp_pessoal_tem_contatos");
+        return !(r.error && /whatsapp_pessoal_tem_contatos|schema cache|404/i.test(r.error.message)); },
+      contatos: async (busca = "", grupo = "", limite = 50, pular = 0) =>
+        ok(await sb.rpc("whatsapp_pessoal_contatos_lista", { p_busca: busca, p_grupo: grupo, p_limite: limite, p_pular: pular })),
+      contatoSalvar: async (telefone, nome, grupoId, resposta) =>
+        ok(await sb.rpc("whatsapp_pessoal_contato_salvar", { p_telefone: telefone, p_nome: nome || "", p_grupo_id: grupoId || null, p_resposta: resposta || "padrao" })),
+      limparAgenda: async () => ok(await sb.rpc("whatsapp_pessoal_contatos_limpar_agenda")),
+      pedir: async pedido => ok(await sb.rpc("whatsapp_pessoal_pedir", { p_pedido: pedido })),
+      // v77 (Central do número): responder pelo número pessoal, pela fila que o robô do tablet já esvazia
+      temEnviar: async () => { const r = await sb.rpc("whatsapp_pessoal_tem_enviar");
+        return !(r.error && /whatsapp_pessoal_tem_enviar|schema cache|404/i.test(r.error.message)); },
+      enviar: async (telefone, texto) => ok(await sb.rpc("whatsapp_pessoal_enviar", { p_telefone: telefone, p_texto: texto })),
+      filaDe: async tel => ok(await sb.rpc("whatsapp_pessoal_fila_de", { p_tel: tel })),
+      // v78 (Central do meu número). Sem o SQL rodado a tela avisa e deixa os recursos novos desligados (como api.temV12()).
+      temCentral: async () => { const r = await sb.rpc("whatsapp_pessoal_tem_central");
+        return !(r.error && /whatsapp_pessoal_tem_central|schema cache|404/i.test(r.error.message)); },
+      centralResumo: async () => ok(await sb.rpc("whatsapp_pessoal_central_resumo")),
+      conversas: async (limite = 60) => ok(await sb.rpc("whatsapp_pessoal_conversas", { p_limite: limite })),
+      lidas: async (limite = 100) => ok(await sb.rpc("whatsapp_pessoal_lidas", { p_limite: limite })),
+      contatosResumo: async () => ok(await sb.rpc("whatsapp_pessoal_contatos_resumo")),
+      /** ficha do contato: marcas gravadas (grupo, Padrão/Sempre/Nunca, PARAR) e o grupo que vale hoje */
+      contatoFicha: async tel => ok(await sb.rpc("whatsapp_pessoal_contato_ficha", { p_tel: tel })),
+      /** PARAR só da linha pessoal (não mexe no PARAR da oficina) */
+      contatoParar: async (telefone, nome, parar) => ok(await sb.rpc("whatsapp_pessoal_contato_parar", { p_telefone: telefone, p_nome: nome || "", p_parar: !!parar })),
+      contatoTirar: async telefone => ok(await sb.rpc("whatsapp_pessoal_contato_tirar", { p_telefone: telefone })),
+      pinEstado: async () => ok(await sb.rpc("whatsapp_pessoal_pin_estado")),
+      pinCriar: async pin => ok(await sb.rpc("whatsapp_pessoal_pin_criar", { p_pin: pin })),
+      pinAlterar: async (atual, novo) => ok(await sb.rpc("whatsapp_pessoal_pin_alterar", { p_atual: atual, p_novo: novo })),
+      /** nova chave do robô, SÓ com o PIN certo (a contagem de erros e o bloqueio de 5 min ficam no servidor) */
+      novaChavePin: async pin => ok(await sb.rpc("whatsapp_pessoal_nova_chave_pin", { p_pin: pin })),
+      /** link temporário (10 min) para tocar o áudio guardado no servidor; lança "Áudio apagado (prazo de guarda)." se já saiu */
+      audioUrl: async path => { const { data, error } = await sb.functions.invoke("zap", { body: { acao: "audio_pessoal", path } });
+        if (error) { let m = error.message; try { const j = await error.context.json(); if (j && j.erro) m = j.erro; } catch (e) {} throw new Error(m); }
+        if (data && data.erro) throw new Error(data.erro);
+        return data.url; },
     },
     // Documentos do RH (supabase/v30.sql): PDFs da contabilidade na pasta privada "rh" (só administrador)
     rh: {
@@ -405,6 +703,12 @@ function criarApiSupabase() {
         if (r.error && /anexos/.test(r.error.message)) r = await q("id,em,tipo,para,assunto,resumo,resposta_a,por"); // antes do v33
         return ok(r) || []; },
       ligar: async v => { const r = await sb.rpc("email_ligar", { p_ligado: !!v }); if (r.error && /email_ligar|schema cache|404/i.test(r.error.message)) throw new Error("Falta rodar o supabase/v29.sql no Supabase."); return ok(r); },
+      /** o que o robô do e-mail já conferiu (v64). Sem o v64 devolve null: a tela avisa para rodar o SQL. */
+      robo: async (limite = 40) => {
+        const r = await sb.from("email_robo").select("*").order("conferido_em", { ascending: false }).limit(limite);
+        if (r.error && /email_robo|schema cache|does not exist|PGRST205/i.test(r.error.message || "")) return null;
+        return ok(r) || [];
+      },
     },
     sefaz: {
       config: async () => ok(await sb.from("sefaz_config").select("*").eq("id", 1).maybeSingle()),
@@ -424,6 +728,8 @@ function criarApiSupabase() {
         return data;
       },
     },
+    /** descrições já lançadas (sem preço), para o corretor do pedido no App DTCar (22/11/2026) — as mesmas que o app do mecânico lê */
+    descricoesItens: async () => ok(await sb.from("os_itens").select("descricao,tipo").order("criado_em", { ascending: false }).limit(3000)),
     relatorioItens: async (ini, fim, base) => todos(() => sb.rpc("relatorio_itens", { p_ini: ini, p_fim: fim, p_base: base || "entrega" }).order("numero").order("item_id")),
     /** réplica no banco do PC (etapa 2): o que mudou desde uma data e o que foi apagado (supabase/v13.sql) */
     replica: {
@@ -600,6 +906,7 @@ function comBancoDoPC(a) {
     meuPerfil: ler(a.meuPerfil, perfilDoPC), perfis: ler(a.perfis, L.perfis), config: ler(a.config, L.config),
     clientes: t("clientes"), veiculos: t("veiculos"), produtos: t("produtos"), fornecedores: t("fornecedores"),
     ordens: ler(a.ordens, L.ordens), alterados: ler(a.alterados, L.alterados), itensDasOrdens: ler(a.itensDasOrdens, L.itensDasOrdens),
+    avisosApp: async () => { if (semRede) return []; return a.avisosApp(); },
     // O.S.: banco do PC primeiro quando sem rede; a cópia da O.S. aberta (local.js) continua valendo como reserva
     // O.S.: no programa, sem rede vem do banco do PC; a cópia da O.S. aberta (local.js) é só reserva
     ordem: async id => {
@@ -633,6 +940,16 @@ function comBancoDoPC(a) {
       aprovar: soOnline(a.orcamentos.aprovar, "Sem conexão com a internet: aprovar o orçamento cria a O.S. no servidor e precisa de internet."),
       excluir: soOnline(a.orcamentos.excluir, "Sem conexão com a internet: o orçamento só pode ser excluído com internet.") },
     // agenda: sem internet, só consulta (do banco do PC); gravar precisa de internet
+    obd: { ...a.obd, registrar: soOnline(a.obd.registrar, "Sem conexão com a internet: o apagamento precisa ficar registrado, então só com internet.") },
+    apontamentos: { ...a.apontamentos, abrir: soOnline(a.apontamentos.abrir, "Sem conexão com a internet: o serviço só pode ser iniciado com internet."),
+      atualizar: soOnline(a.apontamentos.atualizar, "Sem conexão com a internet: tente de novo quando a internet voltar."), visto: soOnline(a.apontamentos.visto, "Sem conexão com a internet.") },
+    // comissão: lançar e cancelar mexem em O.S. e na folha no servidor; sem internet, nem consulta (não vai para o banco do PC)
+    comissao: { ...a.comissao,
+      // consultar os lançamentos funciona sem internet (pelo banco do PC): a folha PRECISA saber que a quinzena já foi
+      // lançada, senão volta a calcular a comissão automática por cima do que já foi lançado
+      lancamentos: ler(a.comissao.lancamentos, L.comissoes), itens: ler(a.comissao.itens, L.comissaoItens),
+      lancar: soOnline(a.comissao.lancar, "Sem conexão com a internet: a comissão só pode ser lançada com internet."),
+      cancelar: soOnline(a.comissao.cancelar, "Sem conexão com a internet: o lançamento só pode ser cancelado com internet.") },
     agenda: { ...a.agenda, listar: ler(a.agenda.listar, L.agenda), um: ler(a.agenda.um, L.agendaUm),
       salvar: soOnline(a.agenda.salvar, "Sem conexão com a internet: a agenda só pode ser alterada com internet."),
       excluir: soOnline(a.agenda.excluir, "Sem conexão com a internet: a agenda só pode ser alterada com internet."),
@@ -642,7 +959,7 @@ function comBancoDoPC(a) {
     contas: { ...a.contas, listar: ler(a.contas.listar, L.contasListar), abertas: ler(a.contas.abertas, L.contasAbertas), pagasDesde: ler(a.contas.pagasDesde, de => L.contasListar({ de, campo: "pago_em", status: "paga" })),
       ...(a.contas.fixas ? { fixas: ler(a.contas.fixas, L.contasFixas) } : {}) },
     receber: { ...a.receber, abertas: ler(a.receber.abertas, L.receberAbertas), listar: ler(a.receber.listar, L.receberListar), daOrdem: ler(a.receber.daOrdem, L.receberDaOrdem) },
-    vendas: { ...a.vendas, listar: ler(a.vendas.listar, L.vendasListar), uma: ler(a.vendas.uma, L.vendaUma) },
+    vendas: { ...a.vendas, listar: ler(a.vendas.listar, L.vendasListar), periodo: ler(a.vendas.periodo, L.vendasListar), uma: ler(a.vendas.uma, L.vendaUma) },
     funcionarios: { ...a.funcionarios, listar: ler(a.funcionarios.listar, L.funcionarios), lancamentos: ler(a.funcionarios.lancamentos, L.lancamentos), ordensEntregues: ler(a.funcionarios.ordensEntregues, L.ordensEntregues) },
     estoque: { ...a.estoque, movimentos: ler(a.estoque.movimentos, L.movimentos) },
     sefaz: { ...a.sefaz, notas: ler(a.sefaz.notas, L.sefazNotas), config: ler(a.sefaz.config, async () => null), novas: ler(a.sefaz.novas, async () => (await tabelaLocal("nfe_recebidas")).filter(n => n.status === "nova" && n.situacao !== "cancelada").length) },

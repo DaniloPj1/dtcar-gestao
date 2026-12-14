@@ -13,13 +13,47 @@ Tudo o que aparece na tela, nos textos e nos comentários do código fica em **p
   `js/pasta.js` grava a cópia na pasta "DTCar Gestão" do computador.
 
 ## Onde fica cada coisa
-- `js/app.js`: menu lateral (`LATERAL`), rotas, carga e sincronização dos dados, permissões por rota (`restrito`).
+- `js/app.js`: menu do computador (`LATERAL`; desde 22/11/2026 é uma BARRA PRETA NO TOPO, layout aberto: os grupos descem com as opções no hover/foco — o menu lateral acabou e com ele o limite de altura em 1366x768), rotas, carga e sincronização dos dados, permissões por rota (`restrito`).
 - `js/api.js`: todas as chamadas ao Supabase. Telas não falam com o Supabase diretamente.
 - `js/regras.js`: regras do negócio: status e **etapas da O.S.**, papéis e permissões (`pode(perfil, acao)`), textos padrão.
 - `js/ui.js`: componentes comuns (Campo, Modal, Seg, Dinheiro, Status…). `js/util.js`: formatação (reais, datas, placa, telefone).
 - `js/placa.js`: consulta do veículo pela placa (v55), usada pelas telas que têm campo de placa.
+- `js/cep.js`: **busca do endereço pelo CEP** (pedido do Danilo em 15/11/2026; sem SQL, sem chave e sem função no Supabase). O navegador consulta o
+  ViaCEP e, se ele cair ou não conhecer o CEP, o OpenCEP (mesmo formato de resposta). Uma consulta por CEP digitado, nunca em lote (o ViaCEP bloqueia
+  uso em massa); CEP já consultado fica guardado no aparelho (`localStorage`, chave `dtcar-cep`, 200 mais recentes). `CampoCep` está na ficha do
+  cliente e na do fornecedor: busca quando o CEP fica com 8 números e é diferente do que estava ao abrir; **só preenche campo em branco**, o que a
+  própria busca preencheu ou a cidade/UF padrão (Colatina/ES) — nunca troca o que a pessoa digitou (`juntarEndereco`). Sem internet não consulta nem
+  avisa; serviços fora ou CEP desconhecido: aviso embaixo do campo e o endereço segue à mão. O CEP é gravado como `00000-000`. O código IBGE vem na
+  resposta mas não é gravado (não há coluna). Teste: `python3 teste/teste_cep.py` (ViaCEP e OpenCEP de mentira, PC e celular).
+- `js/cpf.js`: consulta do cliente pelo CPF (só administrador), usada na Nova O.S. e no cadastro de cliente.
+- `js/cnpj.js`: busca da empresa pelo CNPJ (BrasilAPI + Minha Receita, sem chave). `js/clientedig.js`: cliente só digitado do orçamento e da agenda. `js/maiusculas.js`: regra dos cadastros em letras maiúsculas.
 - `js/telas/*.js`: uma tela por arquivo. `css/app.css`: estilos (tema claro e escuro; azul, preto e cinza-escuro da DTCar).
-- `supabase/*.sql`: mudanças no banco, numeradas (`v3.sql` … `v16.sql`, `v17_virada.sql`, `v18.sql`, `v19.sql`, `v20.sql`, `v21.sql`, `v22.sql`, `v23.sql`, `v24.sql`, `v25.sql`, `v26.sql`, `v27.sql`, `v28.sql`, `v29.sql`, `v30.sql`, `v31.sql`, `v32.sql`, `v33.sql`, `v34.sql`, `v35.sql`, `v36.sql`, `v37.sql`, `v38.sql`, `v39.sql`, `v40.sql`, `v41.sql`, `v42.sql`, `v43.sql`, `v44.sql`, `v45.sql`, `v46.sql`, `v47.sql`, `v48.sql`, `v49.sql`, `v50.sql`, `v51.sql`, `v52.sql`, `v53.sql`, `v54.sql`, `v55.sql`, `v56.sql`). `worker/`: robô da SEFAZ (GitHub Actions; consulta de notas só às 8h e 16h de Brasília ou quando pedida na tela, para não esgotar o limite da SEFAZ do CNPJ, que o ObjetivaWeb também usa — teste em `teste/teste_sefaz_horarios.mjs`). **v49 (pedido do Danilo em 09/11/2026):** o agendamento `*/10` do GitHub atrasa ou pula horários (08/11: a consulta das 8h saiu perto das 13h15), então o Supabase dispara o workflow `sefaz.yml` NA HORA: pg_cron `dtcar-sefaz-08h`/`dtcar-sefaz-16h` (11h/19h UTC) → `sefaz_disparar(h)` → pg_net `POST /repos/DaniloPj1/dtcar-gestao/actions/workflows/sefaz.yml/dispatches` (ref `main`), com o token fine-grained (só este repositório, só Actions: Read and write) gravado à mão em `segredos` (chave `github_actions`; nunca no repositório). Vigia `sefaz_vigiar(h)` às 9h/17h (`dtcar-sefaz-vigia-09h`/`-17h`): `sefaz_config.ultima_consulta` não passou do horário de hoje → aviso interno no WhatsApp (`whatsapp_alerta_na_fila`), um por horário, com o motivo (sem pedido, resposta do GitHub em `net._http_response` — 401 = token vencido —, espera da SEFAZ, erro do robô, fila do GitHub). Sem token ou com a busca desligada: não fazem nada. Log em `sefaz_disparos` (fora do backup, do banco do PC e do espelho). Quem decide SE consulta continua sendo o `worker/sefaz.mjs` (`ultimoHorario`, espera de 1 hora, pedido da tela); o `*/10` do GitHub fica de reserva. Teste: `bash teste/teste_v49.sh` (GitHub falso).
+- `supabase/*.sql`: mudanças no banco, numeradas (`v3.sql` … `v16.sql`, `v17_virada.sql`, `v18.sql`, `v19.sql`, `v20.sql`, `v21.sql`, `v22.sql`, `v23.sql`, `v24.sql`, `v25.sql`, `v26.sql`, `v27.sql`, `v28.sql`, `v29.sql`, `v30.sql`, `v31.sql`, `v32.sql`, `v33.sql`, `v34.sql`, `v35.sql`, `v36.sql`, `v37.sql`, `v38.sql`, `v39.sql`, `v40.sql`, `v41.sql`, `v42.sql`, `v43.sql`, `v44.sql`, `v45.sql`, `v46.sql`, `v47.sql`, `v48.sql`, `v49.sql`, `v50.sql`, `v51.sql`, `v52.sql`, `v53.sql`, `v54.sql`, `v55.sql`, `v57.sql`, `v58.sql`, `v59.sql`). `worker/`: robô da SEFAZ (GitHub Actions; consulta de notas só às 8h e 16h de Brasília ou quando pedida na tela, para não esgotar o limite da SEFAZ do CNPJ, que o ObjetivaWeb também usa — teste em `teste/teste_sefaz_horarios.mjs`). **v49 (pedido do Danilo em 09/11/2026):** o agendamento `*/10` do GitHub atrasa ou pula horários (08/11: a consulta das 8h saiu perto das 13h15), então o Supabase dispara o workflow `sefaz.yml` NA HORA: pg_cron `dtcar-sefaz-08h`/`dtcar-sefaz-16h` (11h/19h UTC) → `sefaz_disparar(h)` → pg_net `POST /repos/DaniloPj1/dtcar-gestao/actions/workflows/sefaz.yml/dispatches` (ref `main`), com o token fine-grained (só este repositório, só Actions: Read and write) gravado à mão em `segredos` (chave `github_actions`; nunca no repositório). Vigia `sefaz_vigiar(h)` às 9h/17h (`dtcar-sefaz-vigia-09h`/`-17h`): `sefaz_config.ultima_consulta` não passou do horário de hoje → aviso interno no WhatsApp (`whatsapp_alerta_na_fila`), um por horário, com o motivo (sem pedido, resposta do GitHub em `net._http_response` — 401 = token vencido —, espera da SEFAZ, erro do robô, fila do GitHub). Sem token ou com a busca desligada: não fazem nada. Log em `sefaz_disparos` (fora do backup, do banco do PC e do espelho). Quem decide SE consulta continua sendo o `worker/sefaz.mjs` (`ultimoHorario`, espera de 1 hora, pedido da tela); o `*/10` do GitHub fica de reserva. Teste: `bash teste/teste_v49.sh` (GitHub falso).
+
+- `mecanico/`: **app do mecânico** (página instalável separada, `/mecanico/`). **Etapa 1 (14/11/2026): login real e só LEITURA.** Entra com o
+  e-mail e a senha do sistema, por enquanto só o papel `admin` (`aposLogin` em `mecanico/app.js`); o login fica guardado em separado
+  (`storageKey: "dtcar-mecanico-auth"`), para o "Sair" do app não tirar o login do DTCar Gestão no mesmo aparelho. Fora do horário comercial
+  (segunda a sábado, 7h às 18h, relógio de Brasília — `dentroDoHorario`) o app sai e pede a senha. Lê: `perfis`, `ordens` com
+  `mecanico_id` = o usuário (status diagnostico/aguardando/execucao/pronto), `os_itens` **sem colunas de preço**, `veiculos`/`clientes` (nome)
+  pela placa, `tecnicos_lista()`, a função `placa` (ação `basico`, paga, só quando a placa não está no cadastro) e o catálogo de óleo
+  (`js/catalogo.js`). **Não grava nada no banco:** início/pausa/fim, apontamentos, KM final, sugestões e o orçamento ficam só na tela
+  (o teste confere que não sai nenhuma gravação). **Corretor da lista** (`corrigirFrase` em `mecanico/app.js`): abreviação e palavra errada viram a
+  palavra que a oficina usa ("coxim do amort" → COXIM DO AMORTECEDOR; "ortecedor" → AMORTECEDOR); o vocabulário vem das 3.000 descrições mais
+  recentes de `os_itens` (só `descricao` e `tipo`) mais um glossário fixo, e frase que a oficina já lançou volta com a escrita mais repetida.
+  Aba de óleo aceita placa (cadastro primeiro; placa nova usa a consulta paga, uma vez por placa). **Pré-lista** (`montarPrelista`): os serviços
+  que a oficina mais lança, por sistema do carro (`SISTEMAS`), para marcar em vez de escrever; a lista acumula ("+ Adicionar mais itens").
+  **Perguntas por item** (`criarItem`/`nomeFinal`): posição e lado quando a peça pede e o texto não disse (não conclui sem responder; "N/A"
+  serve de saída) e quantidade nas peças. **Segurar para falar** (`segurar`/`soltar`): ouve só com o botão apertado, pelo ditado do Chrome, e
+  diz o motivo quando não funciona. Tem manifesto e service worker próprios (`mecanico/sw.js`, cache `dtcar-mecanico-tN`, que só
+  apaga as próprias cópias); **não entra em ARQUIVOS nem em INTEGRIDADE do `sw.js` do sistema** e o programa do Windows não a usa.
+  `index.html` traz o modelo das telas (`<template id="tela">`, com `{{campo}}`, `<sc-if>` e `<sc-for>`) e `app.js` traz o desenhador e a
+  lógica (`class Component`). **Itens por sistema (15/11/2026):** a tela de itens do orçamento (Freios, Susp. dianteira/traseira, Direção, Motor, Transmissão)
+  vem de `js/appmecanico.js` (padrão + mescla; fonte única do app e da tela do administrador) e do que o administrador ajusta em
+  `cfg.appMecanico` (tabela `config`, sem tabela nova e sem SQL: já entra no backup e no banco do PC). Tela do administrador: `js/telas/appmecanico.js`
+  (rota `/app-mecanico`, atalho em Ajustes e no menu Mais; permissão `ajustes`): esconder/mostrar, renomear, opções multi-escolha, acrescentar com ícone.
+  Mudou `js/appmecanico.js`? Ele está no cache do app (`mecanico/sw.js`) e do sistema (`tools_sw.py`). Testes: `teste/teste_app_mecanico.py` e `teste/teste_app_mecanico_admin.py`.
+  Mudou algo na pasta: troque a versão de CACHE do `mecanico/sw.js`. Teste: `python3 teste/teste_app_mecanico.py`
+  (Supabase de mentira). Regras combinadas e próximas etapas: documento "App do mecânico".
 
 ## Regras do negócio que não podem quebrar
 - **O.S. em 4 etapas**: Orçamento → Aprovado (execução) → Aguardando pagamento → Fechada (`ETAPAS` e `etapaOS()` em `js/regras.js`).
@@ -193,6 +227,178 @@ Tudo o que aparece na tela, nos textos e nos comentários do código fica em **p
   acaba, saem mesmo fora do horário comercial (sem o motor, o agendamento de 1 min acorda a zap para elas: v39). IA: depois de uma falha, nova tentativa só depois de 45 s. Configuração em `whatsapp_conexao.avisos`
   (padrões em `whatsapp_avisos_cfg()`). Tabelas fora do backup, do banco do PC e do espelho. Mudou `paraGuardar`/`mensagemCitada`? Mude
   as duas cópias e marque `motor-vX.Y`. Testes: `python3 teste/teste_v36.py` (Postgres local) e `deno run -A teste/teste_zap.ts`.
+  **Grupos do WhatsApp (v65 envio; v68 leitura, 01/12/2026):** os grupos são escolhidos em Sistema › WhatsApp, cada um pelo apelido em
+  `cfg.zapGrupos` (`financeiro`, `servicos` = "Orçamentos e serviços"; só vale grupo cujos participantes sejam os números autorizados). O motor 3.9
+  pede `whatsapp_motor_grupos_ler` (renova a cada 5 min) e manda ao banco, por `whatsapp_motor_grupo_mensagens`, SÓ as mensagens dos grupos
+  escolhidos (`grupoParaGuardar` em `motor-zap/whats.js`); o banco confere de novo (`whatsapp_grupo_por_jid`) e descarta o resto. Ficam em
+  `whatsapp_grupo_mensagens` por 30 dias (limpeza `whatsapp_grupo_limpar`, cron 06h UTC), só o administrador lê, FORA de `whatsapp_mensagens`
+  (conversa de cliente, avisos e resumo não veem grupo), do backup, do banco do PC e do espelho. Parte 1 só guarda (v68). **Parte 2 (v69, 01/12/2026): a IA
+  interpreta o grupo "servicos".** A função `zap` (ação `grupo`, acordada por cron `dtcar-zap-grupo` de 1 min via `whatsapp_grupo_acordar`) pega as
+  mensagens novas (`whatsapp_grupo_pegar`; ignora as do próprio sistema `de_mim` e as de mais de 6 h), a IA (Haiku) só CLASSIFICA e devolve JSON
+  (agendamento | contato | duvida | conversa) e o BANCO (`whatsapp_grupo_resultado`) confere placa/data/telefone e grava: agendamento na Agenda
+  (não duplica carro+dia; exige nome do cliente), contato em `clientes` (não duplica telefone). Sempre manda um aviso ao número privado do Danilo
+  (`whatsapp_interno`); dúvida = pergunta lá, e a resposta dele (Responder em cima do aviso) reabre a mensagem com contexto. O resumo do
+  agendamento só vai ao grupo com **OK** do Danilo em cima do aviso (`whatsapp_comando` agora é um porteiro: resposta a uma proposta é tratada
+  em `whatsapp_grupo_propostas`; o resto cai em `whatsapp_comando_cliente`, o comando antigo do v36). CANCELAR não posta e NÃO desfaz a agenda.
+  Motor 3.10 lê o telefone do vCard de contato mandado no grupo (`contatosDaMensagem`). **Áudio sem texto no grupo é ignorado (07/12/2026, pedido do Danilo):** o motor só guarda "[audio]" (a transcrição existe só nas conversas individuais), então `audioSemTexto` em `zap/index.ts` dá a mensagem como lida (conversa) sem chamar a IA e sem avisar o Danilo; áudio já transcrito segue para a IA. `whatsapp_grupo_propostas` é log de 30 dias (fora do backup,
+  como as mensagens do grupo). Testes: `bash teste/teste_v68.sh`, `bash teste/teste_v69.sh`, `node teste/teste_motor.js`, `deno run -A teste/teste_zap.ts`.
+- **LINHA PESSOAL — o número do Danilo no robô (v72, pedido dele em 03/12/2026) — etapa 1 de 2.** "Quero colocar o meu número
+  pessoal, que eu também uso para o trabalho, no robô; quero que ele monitore as mensagens que eu recebo." A dor é o FORA DE
+  HORÁRIO: fora do expediente o robô se apresenta como assistente, pega o assunto com a pessoa e avisa o Danilo. Etapa 1 =
+  ler, filtrar, avisar e responder com texto GRAVADO (sem IA, custo zero); etapa 2 = a IA conversando e criando agendamento,
+  no caminho do v69 (classifica, o banco confere e grava).
+  **É uma LINHA SEPARADA, de propósito.** A linha da oficina (whatsapp_conexao id = 1) é a que fala com cliente, manda
+  boleto, PDF e O.S., e carrega fila, tiques, resumo e o fluxo de OK/CANCELAR. Pôr uma segunda linha ali exigiria mexer em
+  ~20 funções em produção, com risco de parar o WhatsApp da oficina. Então a linha pessoal tem tabelas próprias
+  (`whatsapp_pessoal_conexao`, `_sessao`, `_mensagens`, `_fila`), processo próprio no tablet e chave própria (`dtp_`, a do
+  motor da oficina é `dtm_` e uma não serve para a outra). **Nada nas tabelas e funções da oficina mudou.** A única ponte é o
+  aviso ao Danilo, que sai pela fila da oficina (`whatsapp_interno`, v36) — ela já conhece o número dele e o silêncio da madrugada.
+  **O que NÃO é configurável, e por quê:** (1) só conversa individual (grupo, status, canal nunca entram); (2) o número da
+  OFICINA, o número dos avisos e a própria linha pessoal nunca são lidos nem respondidos — sem isso o robô responderia os
+  avisos do próprio sistema, em laço; (3) quem pediu PARAR não recebe resposta; (4) **contato fora de grupo marcado para ler
+  não é guardado e nem sai do tablet** — é assim que a conversa de família fica fora do sistema; (5) o robô nunca começa
+  conversa. `whatsapp_pessoal_excluido()` e `whatsapp_pessoal_pode_ler()` são as portas no banco.
+  **O filtro é do Danilo:** `cfg.zapPessoal` (tabela config, SEM tabela nova e sem SQL para mudar) com os GRUPOS DE CONTATOS
+  que ele cria na tela, cada um com `ler`, `responder`, `clientes` (todos os clientes do cadastro, pelo telefone), a lista de
+  números e a resposta gravada. Regras puras em `js/zappessoal.js` (sem window/document: a tela E o motor importam), com a
+  cópia que vale em SQL no v72 — o motor filtra no tablet, o banco confere de novo e descarta o resto (mesmo desenho do v68).
+  **Resposta automática:** só fora do expediente (chave `so_fora_horario`), nunca no silêncio 22h–7h, uma por contato a cada
+  `espera_resposta_h` (12 h), não responde se o próprio Danilo já respondeu pelo celular dele, não responde mensagem com mais
+  de 30 min (motor parado, histórico do celular) e tem teto por dia. Intervalo de 15 a 40 s antes de sair.
+  **Pausa do almoço (v73, 03/12/2026):** a oficina fecha das 11h às 13h, então DENTRO da pausa conta como FORA do expediente
+  (é quando o robô responde). A pausa fica em `cfg.zapPessoal.horario.pausa = {de, ate}` e só vale com as duas horas escritas
+  e o fim depois do começo, no mesmo dia (`pausaValida` em `js/zappessoal.js` e a cópia em SQL na
+  `whatsapp_pessoal_no_expediente`; MUDOU UMA, MUDE A OUTRA). `pausaParcial` guarda a pausa meio digitada sem efeito nenhum;
+  pausa preenchida que não vale ganha aviso escrito na tela. Sem pausa gravada, nada muda. O v73 recria a função e REPETE o
+  `revoke` do v72 (o `create or replace` não mexe nos grants de função que já existe, mas o revoke cobre o banco montado do
+  zero). `whatsapp_pessoal_tem_pausa()` diz à tela se o v73 rodou (papel do `api.temV12()`); ela é aberta a `authenticated`
+  DE PROPÓSITO — devolve só `true`, não lê nada — e no `api.js` só "função inexistente" vira o aviso de SQL faltando (erro
+  de rede não pode acusar o v73 à toa). O motor não usa a regra de expediente, então a pausa NÃO pede etiqueta `motor-v*`.
+  Teste: `bash teste/teste_v73.sh`.
+  **Ligação não atendida (v74, 03/12/2026, motor 1.1):** pedido do Danilo no mesmo dia ("...ou uma ligação pelo zap
+  que eu não atendi"), TODO configurável na tela em `cfg.zapPessoal.ligacao` (responder, so_fora_horario, recusada,
+  recusada_min, texto; sem SQL para mudar). PERDIDA responde NA HORA em qualquer horário (só o silêncio da madrugada
+  segura; `so_fora_horario` da ligação começa DESLIGADO, ao contrário das mensagens — escolha dele). RECUSADA espera
+  `recusada_min` (2) minutos A PARTIR DA CHAMADA e o banco CANCELA no envio se ele tiver falado com a pessoa
+  (`whatsapp_pessoal_motor_proxima`: qualquer registro `de_mim` depois da chamada — mensagem ou reação). O motor
+  manda a ligação como registro em `whatsapp_pessoal_mensagens` (tipo `ligacao`/`ligacao_recusada`, msg_id
+  `lig_<id>`) e a REAÇÃO do próprio Danilo como tipo `reacao` (só para o cancelamento enxergar; reação de outra
+  pessoa não entra). A PORTA do tablet vale para ligação também: contato fora da lista branca não sai do aparelho, e
+  ligação de grupo nunca entra. A fila ganhou a origem `ligacao`; a espera de 12 h entre respostas passou a contar
+  mensagens E ligações (o `whatsapp_pessoal_decidir` foi recriado no v74 por isso). Regra com cópia dupla:
+  `decidirLigacao` em `js/zappessoal.js` ≡ `whatsapp_pessoal_decidir_ligacao` em SQL — mudou uma, mude a outra.
+  `whatsapp_pessoal_tem_ligacao()` é a marca do v74 para a tela. O código do motor só chega ao tablet com a etiqueta
+  **`motor-v3.12`**. Teste: `bash teste/teste_v74.sh`.
+  **Duas travas que a revisão independente do PR #257 pegou, e que não podem voltar:** (1) as funções internas
+  (`_cfg`, `_grupo`, `_pode_ler`, `_decidir`, `_excluido`, `_conferir`…) são `security definer` e leem a `config` e o
+  cadastro de clientes por dentro — **sem `revoke … from public, anon, authenticated` elas ficam abertas pelo padrão do
+  Postgres**, e com a chave publicável (que é pública) qualquer um lia a lista de contatos do Danilo e descobria,
+  telefone por telefone, quem é cliente da oficina. Só as `whatsapp_pessoal_motor_*` ficam abertas para `anon`.
+  (2) O conector: `whatsapp_pessoal_sessao` entrou em `BLOQUEADAS` e o `qr_svg`/`motor_hash` da linha pessoal em
+  `ESCONDIDAS` (`agente/ferramentas.ts`) — quem lê esse QR entra como aparelho conectado no WhatsApp PESSOAL dele.
+  Tabela nova desta linha precisa entrar nessas duas listas.
+  **Motor:** `motor-zap/pessoal.js` (VERSAO 1.1 desde o v74), processo separado no MESMO tablet, com `iniciar_pessoal.sh`,
+  `configurar_pessoal.sh`, `instalar_pessoal.sh` e `parar_pessoal.sh`. Quem busca a versão nova do código e instala a
+  biblioteca continua sendo o `iniciar.sh` da oficina (os dois usam a mesma pasta do repositório; dois `git checkout` ao mesmo
+  tempo se atrapalhariam). **O pareamento é no tablet**, não na função zap: o motor desenha o QR Code em SVG com o
+  `js/qr.js` do próprio sistema (o mesmo do Pix do boleto) e manda no sinal; a tela mostra. **A etiqueta é a MESMA dos dois
+  motores** (`iniciar.sh` pega a `motor-v*` mais nova): o `VERSAO = "1.0"` do `pessoal.js` é só o número que aparece na
+  tela, e o código dele só chega ao tablet quando sai uma etiqueta `motor-vX.Y` nova — a primeira com este PR é a
+  **`motor-v3.11`**. Antes dela, `instalar_pessoal.sh` guarda a chave e avisa que o código ainda não chegou.
+  **Tela (até o v77; hoje é a Central, ver v78):** Sistema › WhatsApp › **Meu número** (`#/meu-numero`, `js/telas/whatsapppessoal.js`, só administrador; 4ª aba de
+  `AbasMensagens`). O quadro das mensagens começa FECHADO e, fechado, nada é buscado do servidor — conversa do número pessoal
+  dele não fica à vista de quem passa na recepção.
+  **Risco que ficou escrito na tela:** a conexão não é oficial e aqui o número exposto é o DELE. Por isso: só responde quem
+  escreveu, uma vez por contato, com intervalo, e sem envio em massa.
+  Agendamentos: `dtcar-pessoal-limpar` (30 dias, 06h20 UTC) e `dtcar-pessoal-vigia` (10 em 10 min: robô sem sinal 15 min e
+  conversa sem resposta há mais de 2 h, avisados pela fila da oficina).
+  Tabelas fora do backup, do banco do PC e da restauração (log de 30 dias) e **preservadas pelo espelho**. Antes e depois da
+  virada o comportamento é o mesmo. Testes: `bash teste/teste_v72.sh` (banco inteiro), `node teste/teste_pessoal.mjs`
+  (regras + motor com WhatsApp de mentira) e `python3 teste/teste_zap_pessoal.py` (tela, PC e celular).
+  **Contatos do Meu número (v76, 07/12/2026, motor 1.3):** pedido do Danilo — "uma aba que me mostra meus contatos e a opção de
+  responder ou não pelo robô". Tela: quadro "5. Contatos" em Meu número (`CartaoContatos` em `js/telas/whatsapppessoal.js`), uma linha
+  por pessoa (PC) ou bloco de duas linhas (celular até 640 px): grupo + "Padrão do grupo | Sempre responde | Nunca responde". A lista junta
+  `whatsapp_pessoal_contatos` (agenda e escolhas), clientes do cadastro e quem já escreveu, sem repetir (`whatsapp_pessoal_contatos_lista`).
+  **Como entra no filtro sem reescrever nada:** `whatsapp_pessoal_grupo` (v72) foi recriada — o grupo escolhido para o contato vale no lugar do
+  achado por números/clientes, e "nunca"/"sempre" só trocam o `responder` do grupo devolvido; `pode_ler`, `decidir`, `decidir_ligacao` e
+  `motor_guardar` continuam como estavam. "Sempre" NÃO vence silêncio, PARAR, teto do dia, espera de 12 h nem grupo que não lê, e sem grupo não
+  faz nada (o robô nunca fala com quem não está em grupo). O `motor_pulso` passou a incluir na lista branca os contatos postos em grupo que lê.
+  A cópia em JS (`js/zappessoal.js`) NÃO conhece o contato escolhido: o que vale é o SQL.
+  **Privacidade:** a agenda do WhatsApp (só nome e número, nunca mensagem) só sobe se `cfg.zapPessoal.sincronizar_contatos` estiver LIGADO na
+  tela (começa desligado; o banco ignora o que vier com ele desligado). A tabela é fechada (sem política; entra em `BLOQUEADAS` do conector);
+  "Apagar a agenda importada" tira quem não foi classificado. Mensagem de quem está em "Sem grupo" segue não saindo do tablet.
+  Tabela fora do backup, banco do PC e restauração (como o resto da linha pessoal) e preservada pelo espelho. Motor 1.3: `contacts.upsert`,
+  `contacts.update` e `messaging-history.set` alimentam um mapa só em memória (`anotarContato`; nome salvo vale mais que apelido; id `@lid` só
+  serve com `phoneNumber`); `enviarAgenda` manda até 500 por sinal e não repete. O código só chega ao tablet com a etiqueta **`motor-v3.14`**.
+  `whatsapp_pessoal_tem_contatos()` é a marca do v76 para a tela. Testes: `bash teste/teste_v76.sh`, `node teste/teste_pessoal.mjs`,
+  `python3 teste/teste_zap_pessoal.py`.
+  **Central do número (v77, 08/12/2026) — aba Conversas:** primeira aba da "Central" (`#/central`, `js/telas/central.js`, só administrador, ao lado de
+  Meu número). Mostra as conversas REAIS que o robô já guarda (`whatsapp_pessoal_resumo`/`_mensagens_de`, v72) em estilo de aplicativo (lista +
+  bolhas; no celular, uma tela por vez) e deixa o Danilo ESCREVER por ele: `whatsapp_pessoal_enviar(tel, texto)` (admin, só texto, até 1200
+  letras) põe na fila que o motor já esvazia (`whatsapp_pessoal_fila`, origem `danilo`, já permitida desde o v72); o duplo clique (mesmo texto,
+  mesmo número, 20 s) devolve a mesma linha; PARAR continua barrando no envio (`motor_proxima`). `whatsapp_pessoal_fila_de(tel)` mostra a
+  situação ("Na fila", "Enviando", "Enviada", "Não saiu", "Cancelada") embaixo da bolha. Nunca para o número da oficina, dos avisos ou da própria linha; freio de 20 na fila e 60 por hora; o que não saiu em 10 minutos expira (`motor_proxima` recriada no v77). Não conta no teto de respostas do robô. **A mensagem escrita pela Central NÃO volta como "de mim"** (o motor descarta o tipo "append"): quem confere "o Danilo respondeu" (decisão, envio da fila e coleta, v78: `whatsapp_pessoal_danilo_ultima`) conta também a linha da fila de origem `danilo` enviada/enviando, e é assim que o robô para de responder aquele contato sozinho. Só aparecem conversas de contatos em grupo que o robô lê:
+  quem está em "Sem grupo" não é guardado. (v78: a trava "Mostrar as conversas" saiu — as abas Conversas e Lidas abrem já mostrando; nada é buscado enquanto a aba não está aberta e o polling pausa com a página escondida.)
+  Não mexe no motor (sem etiqueta `motor-v*`). `whatsapp_pessoal_tem_enviar()` é a marca do v77 para a tela. Fora do backup (como o resto
+  da linha). Testes: `bash teste/teste_v77.sh` e `python3 teste/teste_central.py`. **Atualizado no v78 (abaixo).**
+  **Central do número COMPLETA (v78, 08/12/2026, motor 1.4, PR claude/central-meu-numero-v2):** a tela "Meu número" (`whatsapppessoal.js`) foi
+  APAGADA; `#/meu-numero` redireciona para `#/central` (ícone próprio em Configurações, permissão `ajustes`). Dez abas, nesta ordem: Conversas,
+  Resumo, Regras, Robô, Horários, Ligações, Grupos, Contatos, Lidas, Conexão (`js/telas/central.js` = casca + Conversas; `central_abas.js` = as
+  outras; `central_ui.js` = chave, ficha, campos que gravam ao sair). Nada é simulado (sem painel "o que o robô faria?"), sem TTS e sem
+  transcrição: o áudio recebido só TOCA. **Conversas:** "celular" com bolhas + ficha do contato ao lado (embaixo no celular): número, grupo
+  ("Trocar grupo"), última mensagem, "Hoje o robô" (`efeitoContato` em `js/zappessoal.js`), e "Como o robô responde este contato" (Padrão/Sempre/
+  Nunca + Marcar/Tirar PARAR) — gravam as MESMAS marcas da aba Contatos (contato sem registro ganha um). A mensagem que o ROBÔ mandou não é
+  guardada pelo motor: a conversa junta `whatsapp_pessoal_fila_de` (janela de `guardar_dias`) com as guardadas (`juntarConversa`).
+  **Motor de regras novo** (`cfg.zapPessoal.regras`, ordem = prioridade; eventos, quando, ações avisar/ignorar/responder/coletar): cópia em JS
+  (`js/zappessoal.js`) e em SQL (v78) — **mudou uma, mude a outra**; `node teste/teste_regras_js_sql.mjs` compara as duas (322 casos). A coleta
+  (placa, problema, intenção) vira agendamento na Agenda, uma vez só (`whatsapp_pessoal_coletas`, índice único por mensagem de origem).
+  **PIN no servidor** (`whatsapp_pessoal_pin`, bcrypt; 3 erros bloqueiam 5 min): quem gera chave nova do robô precisa dele
+  (`whatsapp_pessoal_nova_chave_pin`). **Áudio:** o motor 1.4 baixa e manda à função `zap` (cabeçalho `x-dtcar-pessoal` com a chave `dtp_`,
+  ação `audio`) → pasta privada `whatsapp-pessoal-audio`; a tela pede o link assinado (`audio_pessoal`, 10 min). Prazo "Guardar N dias" e teto
+  do plano (passou de ~900 MB apaga os mais antigos até ~800 MB; áudio apagado mostra "Áudio apagado (prazo de guarda)"). PARAR vale só para a
+  linha pessoal. `whatsapp_pessoal_tem_central()` é a marca do v78: **sem o v78 a tela abre com aviso e os recursos novos ficam desligados**.
+  **Conferido de novo no envio (revisão do PR #285):** `whatsapp_pessoal_motor_proxima` cancela, com o motivo escrito em `erro`, a resposta do robô
+  (origem `auto`/`ligacao`, inclusive a pergunta) se: o Danilo mandou mensagem (reação não conta) depois do `criado_em`; robô ou resposta automática
+  desligados; contato em "Nunca" ou PARAR; passou de 10 min do `liberar_em`; caiu no silêncio. `whatsapp_pessoal_fila_cancelar` devolve UMA vaga do teto
+  por resposta contada (texto + pergunta contam uma). A coleta guarda a linha da fila da PERGUNTA (`coletas.fila_id`) e só fecha com mensagem do contato
+  DEPOIS do `enviada_em` dela, sem mensagem do Danilo depois, e com robô ligado/contato fora de PARAR e "Nunca"; pergunta cancelada = coleta `expirada`.
+  PIN: bloqueio progressivo (3 erros = 5 min, depois 10, 20… até 24 h; só acerto zera). A fila é guardada por no mínimo 3 dias (maior espera = 72 h).
+  Tabelas novas (`_pin`, `_coletas`) fora do backup, do banco do PC e da restauração (log operacional) e em `BLOQUEADAS` do conector. Depende do
+  Danilo: rodar `supabase/v78.sql`, etiqueta **`motor-v3.15`**, reiniciar o tablet, publicar `zap` e `agente` (BLOQUEADAS mudou). Testes:
+  `bash teste/teste_v78.sh`, `node teste/teste_pessoal.mjs`, `python3 teste/teste_central.py`, `python3 teste/teste_zap_pessoal.py`.
+  **Ainda não feito (etapa 2):** a IA conversando no lugar do texto gravado (pegar placa, reclamação e agendamento e gravar
+  na Agenda, como o v69 faz com o grupo), transcrição do áudio recebido nesta linha (hoje o áudio entra como "[audio]", como
+  na linha da oficina antes do v32; a chave `transcrever` já existe no `cfg.zapPessoal` e no sinal do motor, mas ainda não
+  tem efeito — por isso ela NÃO aparece na tela) e ferramentas do conector para ler esta linha.
+- **O.S. de carro sem placa (v70, 01/12/2026, ORC-00008 do Franco):** `orcamento_aprovar` aceita placa em BRANCO quando marca e modelo estão
+  preenchidos no orçamento: a O.S. abre com `veiculo_id` nulo (já existia assim) e marca/modelo/ano só na cópia `ordens.veiculo`; não cria veículo
+  (`veiculos.placa` é `not null unique`). Placa digitada inválida continua sendo erro, e sem placa e sem marca/modelo também. Só a função mudou
+  (sem tabela nova, sem tela). Teste: `bash teste/teste_v70.sh`.
+  **Agente de mensagens (23/11/2026, sem SQL): o texto que manda na FORMA das mensagens.** O Danilo dita o conteúdo; o agente dá a forma.
+  O molde que ele aprovou: título em negrito com **um** ícone (o único da mensagem, escolhido pelo assunto), saudação pela hora do envio
+  ("Sr."/"Sra." + primeiro nome; empresa = o contato pelo nome, com a empresa junto do veículo; "Boa noite" das 18h em diante), informações
+  em tópicos `• ` quando há duas ou mais, negrito só em três lugares (título, valor total de orçamento/cobrança e a última linha) e a
+  assinatura de duas linhas no fim de TODA mensagem (`ASSINATURA_1`/`ASSINATURA_2` em `zap/index.ts`, a última sempre em negrito).
+  `SISTEMA_ASSISTENTE` é só o PADRÃO: vale o texto que o Danilo gravar em **Sistema › WhatsApp › Agente de mensagens**
+  (`cfg.zapAgente.texto`, tabela config, de 40 a 6.000 caracteres; fora disso ou sem a chave, volta o padrão — `textoDoAgente`), então
+  mudar o jeito das mensagens **não precisa de atualização do sistema**. A ação `agente` da zap entrega o texto e o padrão para a tela;
+  quem grava é a tela, nunca a função. **O conector não mexe nessa chave:** o `agente_ajustes` (v50) só aceita a lista fechada de ajustes
+  e recusa qualquer outra — mesma proteção do número dos avisos, contra ordem falsa vinda de e-mail ou mensagem. `garantirAssinatura`
+  completa as duas linhas finais quando a IA esquece (só se couber nos 1.400 do rascunho; não inventa conteúdo nenhum). Nada muda no
+  caminho do OK: o rascunho continua voltando para o Danilo e nada vai ao cliente sem ele.
+  **Modelos no mesmo molde (23/11/2026, motor 3.5, sem SQL):** os textos de `js/mensagens.js` (entrada, orçamento, adicionais, pronto,
+  entrega, cobrança, `msgCobrancaParcela` e `msgBoasVindas`) passaram a sair no molde do agente — eles são a MAIORIA das mensagens que o
+  cliente recebe, e são montados por regra, não pela IA (texto de modelo é sempre a mesma estrutura com dados do sistema: mandar à IA
+  custaria por envio, demoraria e faria o texto variar). `montar(icone, titulo, nome, cfg, linhas, agora)` monta tudo; `topicos()` só usa
+  `• ` com duas informações ou mais; a assinatura é `cfg.nome` + a linha fixa em negrito. **Tratamento deduzido do primeiro nome**
+  (`tratamento`): o cadastro não guarda sexo (decisão do Danilo, 23/11: deduzir e aceitar o erro raro) — termina em A é "Sra.", fora
+  `MASC_EM_A`, mais a lista `FEM_SEM_A`; empresa não leva tratamento e vem sem o tipo societário, em até 3 palavras (`nomeEmpresa`).
+  O cadastro grava em MAIÚSCULAS, então o nome é escrito normal na mensagem (`capitalizar`, com as preposições em minúscula).
+  **Saudação resolvida na HORA DO ENVIO** (`comSaudacaoDoEnvio` em `motor-zap/whats.js` e a cópia na `zap/index.ts`, aplicada dentro do
+  `enviarTexto`): a mensagem é montada quando o Danilo clica, mas a fila segura fora do horário comercial — uma montada às 19h sairia
+  "Boa noite" às 8h da manhã. Corrige só a PRIMEIRA saudação, nas 4 primeiras linhas (o título vem antes), e não toca em texto que não
+  tem saudação. `horaBrasilia` cai em UTC−3 se o aparelho não tiver a tabela de fusos. Motor antigo (3.4) manda como foi montado —
+  é o comportamento de hoje, nada quebra. Testes: `node teste/teste_mensagens.mjs` e `deno run -A teste/teste_whatsapp_pdf.ts`.
   **v38 (05/11/2026): pacote de mensagens para o mesmo número.** O intervalo de 25–70 s vale entre contatos; se a próxima que a fila vai
   pegar (mesma ordem da `whatsapp_pegar_proxima`: `interno` primeiro, depois `id`) é para o MESMO número e entrou até 5 min depois da que
   acabou de sair e pode sair agora (PARAR, horário e limites, como na retirada), o intervalo é 3 s (`whatsapp_pacote_segue`, usada pela `whatsapp_resultado` e pelo gatilho `whatsapp_fila_pacote`, que
@@ -288,6 +494,15 @@ Tudo o que aparece na tela, nos textos e nos comentários do código fica em **p
   espelho); `p_forcar = true` manda de novo; `contas_aviso_texto(turno)` só mostra o texto. Menu lateral: selo em "Contas a pagar"
   (`alertaPagar` em `js/app.js`, mesma janela de datas; vermelho com vencida, `lat-badge-aviso` só com hoje/amanhã), relido ao trocar de
   tela e a cada 2 min. Teste: `bash teste/teste_v45.sh` (Postgres local) e `python3 teste/teste_fluxo.py`.
+  **v83 (13/12/2026, pedido do Danilo): só de segunda a sexta.** Os agendamentos passaram a `0 12 * * 1-5` e `0 19 * * 1-5` (9h e 16h de Brasília, fora
+  da pausa do almoço das 11h às 13h) e a `contas_aviso_enviar` ganhou a trava `contas_aviso_dia_util` (sábado e domingo não saem nada; `p_forcar = true` continua
+  valendo em qualquer dia). Na sexta o aviso das 9h já inclui o que vence até segunda; na segunda as vencidas do fim de semana aparecem em "Vencidas".
+  Só o aviso de contas a pagar mudou; as outras mensagens do robô não. Teste: `bash teste/teste_v83.sh`.
+- **WhatsApp e fim de semana (v84, 13/12/2026, pedido do Danilo).** O robô do número da oficina não manda NADA para o Danilo no sábado e no domingo (nem aviso de cliente, nem resumo, nem alerta do sistema).
+  `whatsapp_interno` grava o aviso já `cancelada` (erro "Fim de semana…") e, de segunda a sexta, só deixa sair entre 7h–11h e 13h–18h (`whatsapp_no_expediente`; fora disso o aviso espera a próxima abertura em `liberar_em`, `whatsapp_proxima_janela`).
+  Segunda 7h (cron `dtcar-zap-resumo-segunda`, `0 10 * * 1`) `whatsapp_resumo_segunda` manda UM resumo com as mensagens de cliente desde o sábado 0h e a contagem dos avisos do sistema que ficaram sem mandar; marca `resumida_em` para o resumo das 8h não repetir.
+  Resposta automática ao cliente que escreve sábado/domingo (`whatsapp_fds_responder`, chamada por `whatsapp_avisos_tratar`): uma por contato por fim de semana (`whatsapp_fds_respostas`), sem grupo, PARAR, propaganda nem o número de alerta, limite `fds_max`. **Nasce DESLIGADA** (`avisos.fds_resposta=false`): só liga depois de o Danilo aprovar o texto (nada a cliente sem prévia). Texto e horário em `avisos.fds_texto` e `avisos.fds_horario`.
+  Tudo se ajusta em `whatsapp_conexao.avisos` (`so_expediente`, `expediente`, `fds_sem_aviso`); `whatsapp_vigiar` não acusa "fila parada" de aviso que espera a abertura. Tabelas novas ficam fora do backup/banco do PC (log operacional). Teste: `bash teste/teste_v84.sh`.
 - **Site institucional (v47, pedido do Danilo em 08/11/2026):** o site da oficina fica no repositório `dtcar-site` e usa este Supabase só para o
   conteúdo editável: `site_rascunho` (uma linha) e `site_publicacoes` (histórico; ninguém altera nem apaga), só administrador; o visitante lê só
   `site_conteudo_publicado()`; fotos na pasta pública `site` (5 MB, jpg/png/webp, só administrador grava). Fora do backup, do banco do PC e do
@@ -395,7 +610,15 @@ Tudo o que aparece na tela, nos textos e nos comentários do código fica em **p
   do agendamento; no celular só hoje e os dias com agendamento). Tela Agenda com **Semana | Mês** (escolha guardada no aparelho,
   `dtcar-agenda-visao`): o mês mostra o calendário inteiro e o **dia com serviço agendado fica em azul**, com a quantidade escrita; clicar no
   dia lista os agendamentos dele. Nova O.S. vinda da agenda: o vínculo é gravado logo depois de criar a O.S., antes do histórico.
-  **Ainda não feito:** botões de WhatsApp que abrem a mensagem pronta (confirmação, lembrete da véspera,
+  **Casamento de cadastros mal escritos (15/11/2026, v137):** `chavesDoVeiculo` limpa o modelo do jeito do documento do carro ("VW/GOL 1.0 GIV", "CHEV/ONIX JOY/CHEV/ONIX JOY",
+  "TOYOTA HILUX" na marca Ford), tira marca escrita no modelo e corrige erros comuns (HILLUX, COROLA, ECOSPORTE, PARATTI, CROSFOX, IDEIA, SPRINTERF, DAILY4912, 313CDI). Dos 67 veículos reais
+  que não casavam, 46 de 48 testados passam a casar. Cadastro sem o motor: o conector devolve `versoes_possiveis` e avisa para confirmar a versão.
+  **Etapa 4 — conector (14/11/2026, sem SQL):** ferramenta `oleo_filtros` (só leitura) na função `agente`: placa/veiculo_id do cadastro ou marca+modelo+ano à mão
+  (placa fora do cadastro: `consultar_placa` antes; a ferramenta nunca paga a API). Devolve ficha do veículo, óleo do catálogo (melhor para o ano), filtros por tipo
+  com o que há no estoque, e `produtos_para_lancar` (para o `lancar_itens_os`). Usa `js/catalogo.js`, `js/fichaos.js` e `js/catalogodados.js` do GitHub NUMA VERSÃO
+  TRAVADA (commit no topo de `supabase/functions/agente/ferramentas.ts`, igual ao `folha.js`): mudou um deles ou `catalogo/*.csv`? Troque o commit (imports e
+  `CATALOGO_URL`) e publique a função `agente` de novo. Teste: `deno run -A teste/teste_agente_mcp.ts` (59 ferramentas).
+    **Ainda não feito:** botões de WhatsApp que abrem a mensagem pronta (confirmação, lembrete da véspera,
   remarcar) para o Danilo conferir e enviar — **nada sai sozinho** — e as ferramentas do conector para agendar/remarcar (etapa 3).
   Testes: `bash teste/teste_v54.sh` (banco inteiro) e `python3 teste/teste_agenda.py`.
 - **Consulta do veículo pela placa (v55 + `supabase/functions/placa`, pedido do Danilo em 13/11/2026):** API Placas (apiplacas.com.br; a API é a
@@ -425,18 +648,97 @@ Tudo o que aparece na tela, nos textos e nos comentários do código fica em **p
   no painel do Supabase (Edge Functions; "Verify JWT" desligado) com o segredo `API_PLACAS_TOKEN`, e publicar a função "agente" de novo (ferramenta
   nova). A primeira consulta de verdade ainda não foi feita (conta sem saldo em 13/11/2026): conferir a resposta real com a de `teste/teste_placa.ts`
   (`cilindradas`, `combustivel` e `marca` são os campos que a documentação não mostra com valor de verdade).
-  **v56 (regra do Danilo em 14/11/2026, depois da 1ª consulta de verdade — MST2E41): a consulta completa é só do administrador.**
+  Testes: `deno run -A teste/teste_placa.ts` (API falsa), `bash teste/teste_v55.sh` (banco inteiro), `python3 teste/teste_placa_tela.py` (telas) e
+  `deno run -A teste/teste_agente_mcp.ts`.
+  **v85 (regra do Danilo em 14/11/2026, depois da 1ª consulta de verdade — MST2E41): a consulta completa é só do administrador.**
   (1) A função recusa a `completa` para quem não é administrador; o pedido `basico` continua aproveitando a cópia da completa, mas chassi,
   Renavam e nº do motor dessa cópia só saem para o administrador (para o resto da equipe a resposta vem com `tipo: "basico"`, sem esses
-  campos — `soDoTipo`); o v56 deixa só o administrador ler `placa_consultas`; na ficha do veículo o botão "Consulta completa pela placa" só
+  campos — `soDoTipo`); o v85 deixa só o administrador ler `placa_consultas`; na ficha do veículo o botão "Consulta completa pela placa" só
   aparece para o administrador. O que já está no cadastro do veículo (chassi e Renavam gravados na ficha) continua visível como sempre.
   (2) **Valor da completa:** custa R$ 0,20, mas o API Placas desconta em duas vezes (R$ 0,03 na hora, R$ 0,17 logo depois) e a rota `/saldo`
   informava R$ 0,03 como preço dela — a consulta de 14/11 foi gravada com R$ 0,03 e saldo R$ 49,94 (o certo: R$ 0,20 e R$ 49,77). Agora a
   completa nunca vale menos que a tabela (`PRECO_PADRAO`; **mudou o preço no API Placas? mude lá e em `PRECO_PLACA` do `js/placa.js`**) e a
-  função lê o saldo ANTES de pagar (só na completa) e grava, no máximo, saldo de antes − valor. O v56 acerta as completas já gravadas abaixo
-  de R$ 0,20 (idempotente). Publicar: função "placa" (Deploy) e rodar o `v56.sql`; a função "agente" não muda.
-  Testes: `deno run -A teste/teste_placa.ts` (API falsa), `bash teste/teste_v55.sh` e `bash teste/teste_v56.sh` (banco inteiro),
+  função lê o saldo ANTES de pagar (só na completa) e grava, no máximo, saldo de antes − valor. O v85 acerta as completas já gravadas abaixo
+  de R$ 0,20 (idempotente). Publicar: rodar o `v85.sql` (o merge publica a função "placa" sozinho pelo workflow); a função "agente" não muda.
+  Testes: `deno run -A teste/teste_placa.ts` (API falsa), `bash teste/teste_v55.sh` e `bash teste/teste_v85.sh` (banco inteiro),
   `python3 teste/teste_placa_tela.py` (telas) e `deno run -A teste/teste_agente_mcp.ts`.
+- **Consulta do cliente pelo CPF (`supabase/functions/cpf`, pedido do Danilo em 15/11/2026; sem SQL):** API CPF (apicpf.com; `GET /api/consulta?cpf=`
+  com a chave no cabeçalho `X-API-KEY`; devolve nome, gênero e data de nascimento). Plano grátis em 15/11/2026: 100 consultas por dia, 6 por minuto,
+  licença que vence a cada mês (renovação sem custo no painel; vencida = 403) e 5 créditos para CPF fora da base deles (402 quando acabam, só para esses CPFs).
+  **Decisões do Danilo: só o ADMINISTRADOR consulta** (a função recusa os outros papéis; nas telas, para os outros nada muda) e **vai para o cadastro só o
+  que o cadastro usa e a API tem: nome e data de nascimento** (gênero não tem campo). Mesma regra da placa: só vai à API quando o sistema não tem os dados —
+  CPF que já está no cadastro de clientes responde pelo cadastro. **Não há tabela de cópia nem log:** nada da consulta fica guardado (dado pessoal); o
+  cliente cadastrado é a cópia, e com o programa aberto o mesmo CPF não chama a função duas vezes (`vistos` em `js/cpf.js`). A função não grava nada.
+  **Chave cadastrada pela tela (pedido do Danilo em 15/11/2026: a chave do plano grátis vence todo mês e ele mesmo troca):** Ajustes › Consulta do
+  cliente pelo CPF tem o campo "Chave da API CPF" (tipo senha). A ação `gravar_chave` (só administrador) confere a chave na API SEM consultar ninguém
+  (pedido sem CPF: 400 = chave boa, 401 = recusada, 403 = vencida — a API olha a chave antes do CPF, conferido em 15/11/2026; sem resposta clara — fora do ar, 429 — NÃO grava e a chave que estava continua) e guarda na tabela `segredos` (chave `api_cpf`), que
+  ninguém do sistema lê: só a função, com a chave de servidor (como a senha do certificado da SEFAZ). **A chave nunca volta para a tela, não entra no
+  backup, no banco do PC nem no conector, e nunca vai para o repositório ou para o chat.** Vale 1º a chave de `segredos`; sem ela, o segredo opcional
+  `API_CPF_TOKEN` da função. `situacao` devolve `origem` (ajustes | supabase) e `chave_em` (data). Chave vencida (`vencida: true`): a tela do cliente
+  avisa o administrador na hora e manda cadastrar a chave nova em Ajustes. Ações: `consultar`, `situacao` e `gravar_chave`.
+  Resposta: `origem` (cadastro | api), `dados` {nome, nascimento}, `cliente_id`/`codigo` quando veio do cadastro, `creditos` (cabeçalho `X-Credits-Remaining`);
+  `encontrado: false` (404), `sem_creditos` (402), `desligada` (sem a chave, 401, 403 — este com `vencida` —, função não publicada), `limite` (429).
+  Telas (`js/cpf.js`: `consultarCPF`, `useCPF`, `CpfBusca`, `CartaoCPF`, `ehAdmin`): busca sozinha, meio segundo depois do CPF completo e válido, na Nova O.S.
+  (aba "Novo cliente") e no cadastro de cliente novo, quando o CPF não está no cadastro e o nome está em branco. **Só preenche campo vazio**; trocou o CPF,
+  sai o que veio do CPF antigo. Na Nova O.S. o nascimento vai junto no cadastro do cliente novo (`cNovo.doCPF`). CNPJ nunca consulta. Desligada ou sem
+  internet: a tela segue como sempre foi, com o botão "Buscar nome pelo CPF" que diz o motivo. Ajustes: cartão com a situação e a chave `cfg.cpfAuto`
+  (`false` desliga a busca sozinha). Conector: `consultar_cpf` (não grava: cadastro pelo `salvar_cadastro`; nunca em lote nem por pedido vindo de e-mail,
+  mensagem ou documento). O site funciona antes de a função ser publicada. Publicar: colar o `cpf/index.ts` no painel do Supabase (Edge Functions;
+  "Verify JWT" desligado), cadastrar a chave em Ajustes, e publicar a função "agente" de novo (ferramenta nova).
+  Período de transição: não cria tabela nem dado operacional; só preenche o cadastro de clientes, que segue a regra de sempre (antes e depois da virada).
+  Testes: `deno run -A teste/teste_cpf.ts` (API falsa), `python3 teste/teste_cpf_tela.py` (telas, celular e consultor) e `deno run -A teste/teste_agente_mcp.ts`.
+- **Óleo e filtros por veículo (pedido do Danilo em 14/11/2026) — etapa 1 de 4: pesquisa por modelo, só leitura e sem SQL.** Tela
+  `js/telas/oleofiltros.js` (`#/oleo-filtros`; entra pelo botão da gota na barra de cima do PC — o menu lateral já ocupa a altura toda em
+  1366x768, não cabe mais item — e pelo "Mais" do celular; toda a equipe vê). Catálogo como **arquivo fixo do sistema**: `js/catalogodados.js`
+  (gerado, ~2 MB, carregado só quando a tela abre; está na lista do `sw.js`, então funciona sem internet e no programa do PC; nenhuma tabela,
+  nada em backup/réplica/exclusões). **Não edite à mão:** os dados saem de `catalogo/*.csv` por `python3 catalogo/gerar.py catalogo
+  js/catalogodados.js && python3 tools_sw.py`. Fontes: óleo = tabelas Ipiranga, Maxon, Petronas, Texaco e Omnicraft; filtros = Tecfil 2026
+  (principal), MANN 2021/22, Wega 2023/24, Bosch 2019/20 e Vox; conversão entre marcas = Tecfil 2026. Só carros, SUVs e caminhonetes.
+  Regras num lugar só, `js/catalogo.js` (sem window/document, para a ficha do veículo, a O.S. e o conector usarem depois). **Regras do Danilo:**
+  (1) óleo: só litros, viscosidade e norma — a marca do óleo não entra; (2) **a prioridade é o estoque**: filtro com saldo no estoque
+  (`indiceEstoque`: produto ativo de grupo/descrição "filtro", referência comparada por `normCodigo`, que tira espaço, barra, "S/NF" e o nome
+  da marca; a mesma peça em dois cadastros soma) aparece **sozinho**, com o botão "Conversão"; saldo zerado não conta (só o aviso
+  "Cadastrado, sem saldo"); (3) fora do estoque aparecem só **Tecfil, Mahle e MANN** (traço onde a marca não tem código; nunca puxar outra
+  marca para preencher) e as demais marcas e o código original da montadora ficam atrás do botão "Conversão"; (4) é dado de catálogo: a tela
+  manda conferir, mostra a fonte de cada linha e marca "Fontes divergentes" quando outra tabela (Ipiranga e Maxon contam como uma só) dá
+  litros diferentes para o mesmo modelo/cilindrada/ano; correções conferidas ficam em `AVISOS_OLEO`/`EXTRAS_OLEO` do `catalogo/gerar.py`
+  (Hilux 2.8 177 cv = 7,9 L pelo manual; 204 cv 2022+ só "indicado por lojas, não conferido"). Aplicação de outro catálogo com filtro no
+  estoque que a Tecfil não liga aparece em "No seu estoque". Não inventar código, litro nem norma: o que o catálogo não traz fica em branco.
+  **Tela resumida (pedido do Danilo no mesmo dia):** óleo em uma linha por resposta diferente (`resumoOleo`: mesmos litros e viscosidade
+  viram uma linha; primeiro a conferida, depois a que mais fontes concordam; no máximo 3; linha de tabela com erro conhecido só nos
+  detalhes), UMA aplicação de filtros (a que melhor casa) com cada filtro numa linha; norma, fonte e observações do catálogo em
+  "Ver detalhes" e as demais aplicações em "Ver outras versões" (lá dentro, "outros catálogos").
+  **Busca pela placa (pedido do Danilo em 14/11/2026, v132):** o mesmo campo aceita a placa. Placa do cadastro usa o cadastro (sem custo);
+  fora do cadastro chama a função "placa" (`consultarPlaca`, básica), que já guarda a cópia em `placa_consultas` e a reaproveita por 180 dias
+  (cadastrar o carro depois não paga de novo; a tela de óleo e filtros NÃO cadastra nada). **Casamento por palavras-chave**
+  (`chavesDoVeiculo`/`pesquisarVeiculo` em `js/catalogo.js`): marca, nome do modelo (palavra inteira: gol não é golf; "novo" e marca repetida
+  saem), cilindrada (do modelo, colada tipo "XEI20FLEX"/"10MT", ou do campo motor), ano do modelo e combustível; versão, turbo e 16v só
+  põem a linha certa na frente (`notaExtras`; diesel e turbo empurram para trás a linha do outro tipo). Se não acha, afrouxa: sem a marca,
+  depois sem a cilindrada. A tela mostra "Buscando por: HILUX 2.8 diesel 2022" para a pessoa conferir. Moto e caminhão não existem no
+  catálogo: a tela diz que não achou, não inventa. Também: o bloco "Também no seu estoque" só aceita aplicação de outro catálogo com ano
+  informado e período que não comece mais de 10 anos antes quando não tem ano final (Gol 1.6 2012 recebeu filtro do Gol AP "1996 em
+  diante"); linha de óleo conferida pela oficina não leva o selo "divergente".
+  **Divergência de óleo eliminada (pedido do Danilo, 14/11/2026):** em `prepararCatalogo`, `podarDivergencias` descarta a tabela mais antiga/duvidosa
+  quando duas tabelas discordam (>= 0,3 L) para o mesmo modelo e cilindrada (Petronas 2014 < Ipiranga/Maxon ~2017 < Omnicraft 2019 < Texaco 2022);
+  conferida pela oficina/indicada por loja nunca sai (322 de 3.048 linhas saíram; 0 divergências restam). O arquivo `catalogodados.js` não muda.
+  **Resultado = o mais próximo do ano e o mais confiável:** `resumoOleo(linhas, ano)` põe em primeiro a conferida, depois o período mais curto que
+  contém o ano, depois a fonte mais nova; com ano a tela mostra só 1 resposta (o resto em "Ver detalhes"), sem ano mostra até 3.
+  **Etapa 2 — ficha no veículo (14/11/2026, `supabase/v57.sql`, v134):** coluna `veiculos.ficha_oleo` (jsonb: litros, viscosidade, norma, `filtros` {oleo, ar, combustivel, cabine},
+  marca do catálogo, base, `origem` "catalogo"|"oficina", datas). `js/telas/fichaoleo.js`, card "Óleo e filtros" na página do veículo (`cadastros.js`): "Preencher pelo
+  catálogo" mostra as versões do carro (motor) e as respostas de óleo; a oficina escolhe uma vez por carro e a ficha fica gravada (e o motor, se o cadastro não tinha).
+  Selo "Do catálogo, confira" até clicar em "Confirmar". O card só aparece se a linha do veículo tem a chave `ficha_oleo` (depois do v57), então o site pode
+  ser publicado antes do SQL. Quem edita: perfil com "cadastrar". Teste: `teste/teste_ficha_oleo.py`.
+  **Etapa 3 — lançar na O.S. (14/11/2026, v135, sem SQL):** na aba de peças da O.S., botão "Óleo e filtros da ficha" (só se o veículo tem `ficha_oleo`;
+  `js/telas/lancarficha.js` + regras puras em `js/fichaos.js`). Lança de uma vez o ÓLEO (produto do estoque de óleo de motor com a viscosidade da ficha,
+  quantidade = litros da ficha, editável; quem tem saldo vem primeiro; óleo diesel só na frente se o carro for diesel) e os FILTROS que estão no estoque
+  (achados pela conversão Tecfil; filtro sem saldo não é lançado, só mostra o código). Sai pelo mesmo caminho do item incluído à mão (`lancarFicha` em
+  ordem.js grava com `salvar`), então a baixa do estoque e o preço da tabela são os de sempre; item que já está na O.S. vem desmarcado; estoque insuficiente
+  barra (salvo "vender sem estoque"). Mão de obra (v136): o serviço do cadastro com "troca/subst." e "óleo" na descrição (ex.: "SUBST. DE ÓLEO E FILTRO") vem marcado e entra junto
+  como serviço (preço da tabela, ou horas × valor-hora se for por hora); não achando, avisa para lançar à mão. Ficha "Do catálogo, confira" avisa antes de lançar.
+  O serviço que já vem marcado é o "CAMINHONETE" quando o veículo é caminhonete (`ehCaminhonete` em `js/fichaos.js`) e o comum nos outros (v137). O mesmo botão existe no orçamento separado (ORC), com `orcamento` ligado: não reserva nem barra por falta de estoque.
+  Testes: `teste/teste_fichaos.mjs` (17) e `teste/teste_lancar_ficha.py` (O.S., mão de obra e orçamento).
+  **Ainda não feito:**
+  conector (etapa 4); fluidos de câmbio/diferencial e palhetas. Testes: `node teste/teste_catalogo.mjs` e `python3 teste/teste_oleo_filtros.py`.
 - Pagamento a prazo vira parcelas na tabela `receber` (boleto/promissória em N vezes, vencimento e alerta de atraso).
 - **Boletos Sicredi por arquivo (v28; rodado no Supabase em 03/11/2026 com o nome antigo v26 do PR #25), Financeiro › Contas a receber › Boletos Sicredi:** CNAB240 híbrido (boleto + QR Code Pix),
   "Manual CNAB 240" do Sicredi v3.0 (maio/2026). `js/cnab.js` monta a remessa e lê o retorno (Nosso Número AA/BXXXXX-D, campo livre,
@@ -515,6 +817,231 @@ Tudo o que aparece na tela, nos textos e nos comentários do código fica em **p
 - Programa e telas são independentes: telas novas chegam pelo site; mudança em `desktop/` exige nova versão do programa
   (`desktop/package.json` + workflow). Telas novas precisam funcionar no programa antigo (testar `window.dtcarDesktop.banco` antes de usar).
 
+## App do sistema para celular / APK (`app/`)
+
+Segundo app mobile (separado do `mecanico/`), para **administrador e consultor**, com as telas **do protótipo aprovado pelo Danilo em 16/11/2026** (Design "App DTCar", gerado por `gen_proto.py`): cabeçalho azul #2f6fb5 com a logo, abas horizontais, título com ícone, cartões com faixa azul, campos grandes, rodapé FIXO com linha azul fina, botão de ação e Início/Ajuda. É uma casca nativa (Capacitor 6 + plugins `@capacitor/app` e `@capgo/capacitor-native-biometric`) que abre o próprio site: `capacitor.config.json` tem `server.url = https://gestao.dtcarcentroautomotivo.com.br/app/`, então **tela nova vai ao ar com o merge na main, sem gerar APK novo**. O APK só precisa ser refeito quando mudar algo nativo (ícone, plugins, permissões, `server.url`).
+- `app/app.js` (sem módulos): entrar com e-mail e senha do Supabase (mesma sessão do sistema: mesmo armazenamento), digital, quadro "Entrar com a digital?" e o **botão Voltar do celular** (`ligarVoltar`, plugin App: fecha o quadro aberto → volta ao Início → no Início `minimizeApp`; sem o plugin o Android fecharia o app). Só `admin` e `consultor` ativos em `perfis`; outro papel é barrado e a sessão local encerrada. Depois do login chama `telas.js`.
+- `app/telas.js` + `telas.css` (Preact/htm, mesmos módulos do sistema: `js/api.js`, `js/placa.js`, `js/cpf.js`, `js/cep.js`, `js/catalogo.js`, `js/pecas.js`, `js/clientedig.js`, ícones de `js/appmecanico.js`): Início (busca de placa no cabeçalho + 6 botões), **Óleo (aplicação)**, **+ Orçamento** (1. Cliente com CPF/CEP, 2. Veículo pela placa, 3. serviço; grava pelo `orcamento_salvar` com itens vazios e manda incluir os itens na tela do sistema em modo app; cliente só digitado vai na cópia, cadastro na aprovação), **Agendar** (serviço, **calendário do mês inteiro** com feriados em laranja — `feriadosDoAno`: nacionais, Carnaval, Sexta-feira Santa, Corpus Christi, N. Sra. da Penha/ES e aniversário de Colatina 22/08 — e o número de serviços já agendados no dia; "Avisar o cliente pelo WhatsApp" abre a mensagem pronta no padrão da DTCar, quem envia é o Danilo), **Consultar peça por catálogo** (depois da placa, **escolher o sistema** — Freios, Transmissão, Direção, Suspensão, Motor, Outros, `SISTEMAS`/`sistemaDoGrupo` — e só então o resultado; lista para cotar/enviar), **Histórico de serviços**, **Consultar O.S.** (abre a O.S. do sistema em modo app) e Ajuda. **A placa vale só na tela em que foi digitada** (`usarPlaca` é estado da tela; sair sem gravar limpa tudo, inclusive o formulário do orçamento). Placa do cadastro não chama a consulta paga; placa nova usa a função "placa" (básica). CPF fora do cadastro: consulta só do administrador. **Atenção ao htm:** `<img>`, `<br>` e `<input>` precisam de `/>`.
+- **Regras do Danilo (16/11/2026):** o app **não abre O.S.** (botão "+ O.S." retirado); O.S. que já existe só é alterada no login do administrador — a tela da O.S. do sistema aberta de dentro do app (`?app=1`, `js/modoapp.js`, só com `window.Capacitor`) usa o papel `leitura` (`perfilNoApp` em `js/telas/ordem.js` e `js/telas/painel.js`). No modo app o menu do PC e a barra de baixo somem, aparece "‹ Início" e o botão Voltar do celular volta uma página (sem página atrás, volta aos botões do app). Telas do sistema só do modo app: `js/telas/pecascatalogo.js` e `js/telas/historico.js`.
+- Digital: a leitura vale até fechar o app (`dtcar-app-aberto` em sessionStorage); só a chave de renovação do Supabase vai para o cofre do aparelho, nunca a senha; ao trancar ("Sair" com a digital ligada) a chave vai para o cofre e a sessão sai do aparelho.
+- APK de teste: Actions > "App DTCar (gerar APK)" > Run workflow (`.github/workflows/app-apk.yml`; usa `app/montar_www.py`, que leva só a tela "Sem internet" `offline.html`, e `app/preparar_android.py`). Assinatura de depuração: cada geração usa chave nova, então APK novo exige desinstalar o anterior. O arquivo para baixar fica em `app/download/DTCar-app.apk` (botão na aba "App do mecânico"): troque-o e `VERSAO_APP` em `js/telas/appmecanico.js` quando sair APK novo. `sw.js` não intercepta `/app/` nem `.apk`.
+- **Etapa 2-B do app (16/11/2026 à noite, branch claude/app-etapa-2b; precisa do `supabase/v60.sql`)**: `agendamentos.mecanico_id/mecanico_nome` (campo "Mecânico que vai mexer" no agendamento do sistema; `api.agenda.salvar` regrava sem a coluna e marca `api.semV60()` se o v60 não rodou) e tabela `servico_apontamentos` (início/pausa/fim do mecânico, itens executados, indicações de responsável; RLS: equipe lê, cada um grava o seu, gestor qualquer um; função `apontamento_visto`; único aberto por pessoa e O.S.). App: telas **Iniciar serviço** (`Servico`, placa → O.S. aberta → iniciar; um em andamento por vez; pausar com motivo; finalizar marcando itens — `api.salvarItens` marca executado na O.S. — e indicando responsável, que vê o aviso com bolinha e OK = `apontamento_visto`; sem O.S. → pedido de orçamento com a placa via sessionStorage `dtcar-app-placa-pedido`), **Agenda** (lista; administrador todos, colaborador só `mecanico_id` dele) e **Meus serviços** (por quinzena). Sistema: Relatórios › "Serviços por colaborador (app)" (`RelColaboradores`, filtro de data e pessoa, tempo desconta pausas). Backup/réplica/restauração incluem `servico_apontamentos`. Testes: `teste/v60_cenarios.sql` (Postgres local via `teste/montar_banco.sh`), `teste_app_sistema.py` (204), `teste_etapa2b_sistema.py` (11), `teste_app_mecanico_admin.py` (50).
+- **Técnico responsável entra sozinho na comissão (v82, pedido do Danilo em 10/12/2026):** a `comissao_quinzena` (v61) continua lendo só `servico_apontamentos`;
+  quem grava o apontamento agora é o BANCO. Com a O.S. entregue (`entregue_em`) e `ordens.tecnico_id` de um funcionário com acesso (`perfil_id`),
+  `os_tecnico_apontar(ordem)` (security definer, sem EXECUTE para a API; chamada por gatilhos em `ordens`, `os_itens` e `servico_apontamentos`) mantém UM
+  apontamento finalizado `automatico = true` (inicio = fim = `entregue_em`, que decide a quinzena) com os serviços aprovados que o mecânico não apontou —
+  apontamento feito no app ou pelo "Puxar O.S." (`automatico = false`) SEMPRE vence e tira o item do automático. Troca de técnico move só o que não tem comissão
+  lançada (`comissao_itens` vivo); lançado fica onde está; vazio é apagado; O.S. cancelada/recusada, sem técnico, técnico sem acesso ou não entregue não geram nada.
+  Aparece também em "Meus serviços" do app. Tabela já está em backup/réplica (só coluna nova). Teste: `bash teste/teste_v82.sh`.
+- **Etapa 2-A do app (16/11/2026 à noite, PR da branch claude/app-etapa-2a)**: login por **usuário** sem e-mail (`emailDoLogin` em js/appacesso.js: "joao" → joao@app.dtcarcentroautomotivo.com.br, domínio da oficina, conta confirmada na criação; a função `equipe` aceita `login` usuário ou e-mail; telas de entrar do app e do sistema aceitam os dois; Equipe mostra "usuário x"); **horário de uso** por colaborador em Equipe › App do celular (`cfg.appAcessos[id].horario = {de, ate, dias}`, `foraDoHorario`; o app recusa no login e trava a tela se o horário acabar com ele aberto; administrador sem limite); **placa do Início guardada** (sessionStorage `dtcar-app-placa-inicio`, só no Início; some ao limpar ou sair); **Voltar do celular volta uma tela por vez** (pilha de rotas em app/telas.js + `usarPasso` para passos dentro da tela: pedido aberto, sistema escolhido em Peças); **aviso pelo WhatsApp na agenda só para o administrador**, botão pequeno `.zap-mini`; **fotos das peças** no app (`FotoPeca` em app/telas.js lê catalogo/fotos/<pasta>/<foto>.jpg; miniatura e ampliação). Testes: teste_app_sistema.py (171), teste_app_mecanico_admin.py (50), teste_equipe.ts (21).
+- **Administrador indica o mecânico ao iniciar o serviço (07/12/2026, sem SQL):** em Iniciar serviço (`Servico` em `app/telas.js`) o login administrador escolhe o
+  "Mecânico" (acessos ativos de mecânico/consultor) e o serviço (pela placa, com ou sem O.S.) é gravado no NOME dele (`servico_apontamentos.perfil_id`, o mesmo
+  apontamento do v60/v66): ele vê em Meus serviços (bolinha no Início) e em Iniciar serviço, no app dele. Sem escolher o mecânico, o botão fica travado (o serviço
+  não cai no nome do administrador por esquecimento); um serviço em andamento por mecânico continua valendo. O administrador também **pausa e finaliza no nome
+  do mecânico** ("Com os mecânicos agora": todos os apontamentos abertos dos outros; a política do v60 já deixa o gestor gravar em qualquer um). Consultor e mecânico
+  seguem iniciando o próprio serviço, sem a escolha. O bloco "Iniciar o serviço para" do adm Prime na O.S. (`PrimeOS`) continua como estava.
+- **Orçamento pelo app é só um PEDIDO** (pedido do Danilo, 16/11/2026 à tarde): ninguém lança item nem preço no app. Em Orçamentos o mecânico/consultor escreve o que é para orçar e envia (função `supabase/functions/pedido`, ações `novo` e `acrescentar`; qualquer membro, grava com a chave de servidor porque a tabela orcamentos só aceita gestor; marca "Pedido pelo app" em obs_internas). O orçamento aparece no sistema em elaboração com o selo "Pedido pelo app" e no **sino** da barra do sistema (`Sino` em js/telas/topo.js, `api.avisosApp`, lido a cada minuto; visto fica em localStorage `dtcar-avisos-vistos`). Enquanto aberto fica em "Orçamentos abertos" no app, com "Acrescentar ao pedido"; aprovado no sistema, quem pediu vê o aviso "virou a O.S. nnnn" no app (`avisosDe`, visto em `dtcar-app-vistos`). Na O.S. em andamento, "Acrescentar itens a orçar" grava um evento tipo `a_orcar` (api.evento, pela sincronização) e também cai no sino. Início: a placa mostra a situação do carro (O.S. e orçamentos abertos, histórico). **Nenhuma tela do app abre o layout do sistema** (sem links `?app=1`): a O.S. é vista no `OSDetalhe` do app, sem preço para quem não tem verValores. Ícone do APK = logo branca sobre o azul #2f6fb5 (`app/icone.png`). Publicar `pedido` com "Verify JWT" desligado; sem ela a tela avisa. Testes: `deno run -A teste/teste_pedido.ts`, `teste_app_sistema.py`, `teste_avisos_app.py`.
+- **Login e senha do colaborador criados pelo sistema** (pedido do Danilo, 16/11/2026): Sistema › Equipe › "+ Criar acesso" (nome, e-mail, senha com "Gerar", papel) e "Trocar senha" em cada pessoa, pela função `supabase/functions/equipe` (só administrador, conferido por `e_admin`; `auth.admin.createUser` já confirmado + nome/papel em `perfis`; `updateUserById` para a senha; a própria senha não é por ali). A senha nunca é guardada nem registrada. Publicar com "Verify JWT" desligado; sem a função publicada a tela avisa. `api.equipe.criar/senha` em `js/api.js`. Testes: `deno run -A teste/teste_equipe.ts` e `python3 teste/teste_app_mecanico_admin.py`.
+- **Quem entra e o que vê é definido pelo administrador em Sistema › Equipe** (pedido do Danilo, 16/11/2026): bloco "App do celular" em cada pessoa — chave entra/não entra e as telas marcadas — gravado em `cfg.appAcessos[id]` (tabela config, sem SQL; `js/appacesso.js`: `acessoApp(cfg, perfil)`, `TELAS_APP`). Sem nada gravado vale o padrão do papel: administrador e consultor entram com todas as telas, mecânico não entra; mecânico liberado consulta sem ver valores (papel `leitura_sem_valores` em `perfilNoApp`) e nunca ganha + Orçamento (`telasDoPapel`). O app lê `config` no login (`app/app.js`) e de novo ao carregar os dados (`app/telas.js`): Início, abas e rotas mostram só as telas liberadas; tela não liberada cai no Início. Vale na próxima vez que a pessoa abrir o app.
+- Sem SQL novo. Testes: `python3 teste/teste_app_sistema.py` (Supabase de mentira: login, digital, as telas gravando, Voltar) e `python3 teste/teste_app_modo.py`. Versão do app: `version` em `app/package.json` e `VERSAO` em `app/app.js`.
+
+### Diagnóstico OBD pelo adaptador ELM327 (18/11/2026, etapa 1 de 3, sem SQL)
+- **Pedido do Danilo:** cada mecânico lê o carro em que está mexendo pelo próprio celular, sem depender do Raven, que é um só e vira fila. O Raven continua para o que só ele faz (programação, atuação e as marcas que ainda não cobrimos).
+- **Etapa 1 = SÓ LEITURA.** Nada é gravado no banco e **nada é escrito no carro**. A gravação na O.S. é a etapa 2 e precisa de SQL novo (`obd_leituras`).
+- **ARMADILHA, leia antes de criar qualquer plugin nativo:** o `app/.gitignore` tinha `android/` **sem barra inicial**, e isso engolia também `app/plugins/obd/android/` — o plugin inteiro ficou fora do primeiro commit e o `npx cap add android` quebrava com ENOENT num clone limpo, derrubando a geração do APK. Agora é `/android/`, que ignora só o `app/android/` gerado. Qualquer plugin local novo depende disso.
+- **Esta é a primeira tela do app que depende de parte NATIVA.** O ELM327 fala Bluetooth clássico (perfil serial, SPP) e isso não existe dentro do WebView, então **exige APK novo** (`app/package.json` 1.5.0, `VERSAO` em `app/app.js`). O APK é de depuração: **desinstalar o anterior antes de instalar**. Depois do plugin dentro, as telas voltam a chegar pelo site, como o resto do app.
+- **Plugin local `app/plugins/obd/`**, declarado em `app/package.json` como `"dtcar-obd": "file:plugins/obd"`. A pasta `app/android/` é criada a cada build, então código nativo solto seria apagado: plugin é o único jeito que sobrevive. Conferido: `npx cap add android` acha 3 plugins (`@capacitor/app`, biometria e `dtcar-obd`) e escreve `include ':dtcar-obd'` no `capacitor.settings.gradle`.
+- **Em Java, não Kotlin**, porque o projeto Android gerado é Java puro e trazer o toolchain do Kotlin só por causa deste plugin arriscaria a geração do APK.
+- **SEGURANÇA — lista branca no NATIVO (`SERVICOS_LEITURA` e `AT_PERMITIDOS` em `ObdPlugin.java`).** O app abre um SITE, então todo método do plugin fica alcançável por qualquer script daquela página: sem a lista, um `Capacitor.Plugins.DtcarObd.comando({cmd:'04'})` apagaria as falhas do carro. Passam só os AT que o app usa e os serviços de LEITURA (01, 02, 03, 06, 07, 09, 0A). O **04 (apagar falha) está fora de propósito e CONTINUOU fora** quando a etapa 2 trouxe o apagar: ele ganhou método próprio (`apagar`), de modo que a regra "nada que passa pelo `comando()` escreve no carro" segue valendo inteira. O comando é **normalizado antes de ser conferido E enviado** (`normalizar`), então o que foi aprovado e o que vai ao carro são o mesmo texto. Teste: `bash teste/teste_obd_java.sh` (59 conferências; compila o plugin com stubs do Android e as fontes de verdade do Capacitor, porque aqui não há SDK).
+- **Permissão: só `BLUETOOTH_CONNECT`** (manifesto do próprio plugin, que o Android junta ao do app; as antigas com `maxSdkVersion="30"`). **Não pedir `BLUETOOTH_SCAN`:** o app não procura aparelho, usa os já pareados nos Ajustes do Android (`getBondedDevices`), e pedir scan faria o Android escrever "determinar a posição de aparelhos próximos" no aviso, assustando o mecânico por nada. Nenhuma permissão de localização. O teste confere a lista exata de permissões declaradas.
+- **A parte nativa é burra de propósito:** só abre o Bluetooth, manda uma linha e devolve o que o adaptador respondeu até o sinal de pronto (`>`). Métodos: `permissao`, `pedirPermissao`, `listar`, `situacao`, `conectar`, `comando`, `desconectar`. Uma conexão por vez e comandos em fila. Campos compartilhados são `volatile`, os streams são copiados para variáveis locais dentro da tarefa, e **toda tarefa da fila é embrulhada em `naFila`**: qualquer falha inesperada REJEITA a chamada, senão a promessa do JavaScript nunca terminaria e a tela ficaria em "Lendo as falhas…" para sempre. O `js/obd.js` ainda põe um tempo-limite próprio por cima, como rede de segurança.
+- **Quem entende de OBD é `js/obd.js`**, no site. Por isso quase tudo é testado sem celular e sem carro, e melhorar a interpretação **não exige APK novo**.
+- **UMA LINHA POR MÓDULO, nunca colar tudo (o defeito mais grave que a revisão pegou):** num carro com motor e câmbio no barramento o ELM327 imprime uma linha por módulo. Colar as linhas num hex só fazia o começo da resposta do segundo módulo ser lido como dado do primeiro, e saíam **códigos de falha que não existem no carro** (`4300` + `430201710300` produzia P0043, P0201 e C3103). Agora `juntarLinhas` devolve `respostas` (uma por módulo; só os pedaços numerados `0:`/`1:` são juntados, porque são de um módulo só), `dadosDa` exige que o serviço esteja no **começo** da resposta, `codigosDeTodas` junta os códigos de verdade de cada módulo e a tela avisa quando mais de um respondeu. Num laudo de oficina, inventar código é o pior defeito possível.
+- **ANDAR NAS FAIXAS:** o pedido `0100` só cobre os PIDs $01–$20 e o `0600` só os MIDs $01–$20; a última posição de cada faixa é o aviso de que existe a seguinte. Sem andar (`suportadosEmFaixas`), a tensão do módulo ($42) e as distâncias desde o apagamento ($21 e $31) nunca apareceriam, e os testes de bordo nunca chegariam ao catalisador (de $21 em diante). O teste do app confere que os comandos `0120`, `0140`, `0142` e `0131` realmente saem.
+- **O que lê:** falhas dos serviços 03/07/0A com a situação sempre escrita; dados ao vivo (lista `PIDS`, só os que o carro informa ter) **girando sem parar**; chassi (09 02) confrontado com o do cadastro, lido da ficha do veículo porque a busca por placa não carrega esse campo; prontidão dos monitores (01 01), o detector de "falha apagada antes de o carro chegar"; a foto do momento da falha (serviço 02, só os PIDs que o carro tem — senão são 15 pedidos de 4 s para dar NO DATA); e os testes de bordo (serviço 06).
+- **DADOS AO VIVO GIRAM DE VERDADE (pedido do Danilo, 19/11/2026):** uma leitura por toque não é "ao vivo" — para ver o motor trabalhando (temperatura subindo, borboleta abrindo, ajuste de combustível corrigindo) o valor tem de mudar na tela sozinho. `lerAoVivoSeguido` fica dando voltas na lista até o mecânico mandar parar, e **avisa cada valor na hora em que ele chega**, não no fim da volta, senão a tela daria saltos de 12 leituras. Três regras que nasceram do uso: PID marcado `vivo: false` (distâncias e aquecimentos desde o apagamento) é lido **só na primeira volta**, porque não muda com o carro na rampa e cada pedido rouba tempo de quem muda; PID que falha duas vezes (`PACIENCIA`) sai da roda, senão um PID mudo derrubaria o ritmo para sempre; tempo-limite curto (`ESPERA_VIVO`, 1,5 s) e um respiro entre voltas (`PAUSA_VOLTA`). Quem manda parar é a caixa `rodando` (um `useRef`, **não** estado: a função já começou e continuaria lendo o valor antigo do estado, nunca parando). Para ao desconectar e ao sair da tela. Enquanto gira, os outros botões ficam travados — o adaptador atende um pedido por vez. O teste do app prova o essencial: o adaptador de mentira devolve uma rotação que sobe a cada leitura, e o teste confere que **o número na tela muda sozinho**, sem tocar em nada, e que depois de parar ele para de mudar.
+- **PAINEL OU LISTA, por filtro (pedido do Danilo, 19/11/2026: "o bom é ter as duas opções e escolher através de um filtro"):** o painel são mostradores de scanner (`Mostrador` em `app/telas.js`): arco de 270° em SVG com o número grande dentro, dois por linha no celular, com o começo e o fim da escala escritos no pé. A escala de cada PID (`de`/`ate` na tabela `PIDS`, levados adiante por `valorPid`) é só para desenhar o ponteiro — **não é faixa de normalidade e a tela não diz se o valor é bom ou ruim**: isso depende do motor e inventar seria pior que não mostrar. Por isso o arco é sempre azul, nunca verde/vermelho. **O rótulo é sempre escrito**, como o nome da etapa da O.S.: quem lê está embaixo do carro, com pressa. PID sem escala (as distâncias desde o apagamento) não vira mostrador: fica em lista embaixo. A LISTA é a tela antiga, com todos os valores em linha. A escolha fica guardada no aparelho (`localStorage`, `obd_jeito`): quem gosta de um não quer trocar a cada carro.
+- **ESCOLHER O QUE APARECE, UMA LEITURA POR VEZ E FALHA VIGIADA (pedido do Danilo, 19/11/2026).** Quatro coisas numa só mudança:
+  (1) **Quem decide o que aparece é o CARRO.** A lista que ele responde em `0100`/`0120`/`0140` é a palavra final: nenhuma consulta de placa sabe
+  quais sensores aquele módulo expõe. A placa serve para outra coisa — `tipoDeMotor` (do combustível do cadastro) só ORDENA os grupos e evita
+  oferecer, antes de ligar, o que não existe naquele motor (num flex não se oferece rail nem DPF; num diesel não se oferece sonda nem cânister).
+  (2) **Grupos** (`GRUPOS` em `js/obd.js`, campo `grupo` em cada PID): Motor, Ar e admissão, Combustível, Sondas, Catalisador, Injeção/EGR/turbo,
+  Tanque e cânister, Elétrico, Contadores. `leiturasPara(suportados, escolhidos)` e `gruposPara(suportados, combustivel)` resolvem tudo num lugar só.
+  (3) **Filtro com caixas** (`#obd-escolha`): marcar o que ver agora ou "TODAS AS QUE O CARRO TIVER". A escolha fica **por placa** no aparelho
+  (`localStorage`, `obd_leituras_<PLACA>`), junto com o que aquele carro respondeu (`obd_suportados_<PLACA>`, só para montar o filtro antes de ligar).
+  Marcar nunca ACRESCENTA o que o carro não tem — só reduz.
+  (4) **Uma leitura por vez na tela:** `res` virou `{ o, d }`. Abrir falhas tira os dados ao vivo da frente e para a roda; cada leitura nova troca a
+  anterior em vez de empilhar cartão. Os outros botões não ficam mais travados durante a roda: eles a interrompem.
+  (5) **Falha vigiada durante a leitura ao vivo:** a cada `VOLTAS_ATE_FALHA` (8) voltas a roda pergunta `03` sem parar (um pedido contra as 12 da
+  volta) e chama `aoFalhas`. Apareceu código, o botão de falhas fica **vermelho** com a contagem; código que não existia quando a roda começou é
+  "FALHA NOVA AGORA". A referência é a leitura de falhas anterior, se houve; senão a primeira olhada vira a referência. Falha que nasce com o motor
+  trabalhando é justamente a que interessa, e antes ela só apareceria se alguém lembrasse de abrir a tela de falhas.
+  Teste: o adaptador de mentira ganha `window.__obd.falhaNova` e o teste confere o botão ficando vermelho, o código aparecendo e o botão voltando ao normal.
+- **40 LEITURAS NOVAS (19/11/2026, pedido do Danilo: "quero todas as leituras possíveis").** De 15 para 55. Todas com a fórmula conferida contra a
+  tabela do J1979 e com um teste de valor que um mecânico reconhece (rail a 500 bar, catalisador a 450 °C, odômetro em 150.000 km), para conta
+  errada doer no teste e não no laudo. As que entraram: **velocidade**; carga absoluta; temperatura do óleo; torque pedido, entregue e de
+  referência; borboleta relativa, absoluta B e C, comandada pelo módulo, pedais D, E, F e relativo; pressão barométrica; temperatura do ar de fora;
+  **ajuste curto e longo do banco 2** (só havia o banco 1); mistura comandada (lambda); pressão de combustível; nível do tanque; **etanol no
+  tanque**; **temperatura do catalisador nos quatro pontos**; **pressão do rail** (gauge, absoluta e sobre o vácuo); **tempo de injeção** (não
+  confundir com o avanço de ignição, que já havia); consumo em L/h; EGR comandada e erro da EGR; purga do cânister; pressão de vapor do tanque
+  (duas escalas, **com sinal** — vácuo é negativo); tempo com a luz acesa e desde o apagamento; **odômetro do módulo** (4 bytes).
+  **FAIXAS ATÉ $C0:** `FAIXAS_PID` passou de `[00,20,40,60]` para `[00,20,40,60,80,A0,C0]`, senão o odômetro ($A6) nunca apareceria. Andar não
+  custa: a varredura para na primeira faixa que não avisa a seguinte.
+  **O grupo "diesel" virou "Injeção, EGR e turbo", sem restrição de combustível:** o PID da pressão do rail é "diesel OU gasolina de injeção
+  direta", e EGR e turbo existem nos dois. Restringir por combustível esconderia leitura que o carro tem.
+  Conferências novas no `teste_obd.mjs`: a conta de cada PID tem de caber nos bytes que ele declara (ler `d[2]` num PID de 2 bytes daria NaN no
+  carro e a leitura sumiria da tela sem motivo aparente), escala completa ou ausente, fim maior que o começo e nenhum rótulo repetido.
+- **UM PEDIDO, VÁRIOS NÚMEROS — sondas e temperatura do escape (19/11/2026).** A sonda manda lambda E tensão na mesma resposta, e a temperatura do
+  escape manda até quatro sensores. Por isso `valorPid` passou a devolver uma **LISTA** de leituras em vez de uma só, e a tabela aceita `partes`;
+  cada leitura ganha `chave` (pid × 100 + a posição), que é por onde a tela identifica cada mostrador. PID simples devolve lista de um.
+  `partes` aceita `quando(dados)`: a parte só existe se o próprio carro disser que existe — é assim que a sonda com `0xFF` no segundo byte (não
+  entra na conta do ajuste) e o sensor de escape ausente **somem em vez de virar zero**.
+  O que entrou: **sondas de banda estreita** ($14–$1B: tensão A÷200 e o ajuste daquela sonda), **sondas de banda larga** ($24–$2B: lambda e
+  tensão) e a **temperatura dos gases de escape** ($78/$79, 9 bytes, o primeiro é o mapa de quais dos quatro sensores existem). Plantas de bytes
+  conferidas contra o J1979. Total: 73 PIDs, 95 leituras possíveis.
+  **O QUE NÃO ENTROU, E POR QUÊ:** rotação do turbo ($74), pressão de escape ($73), temperatura do intercooler ($77), pressão do DPF ($7A/$7B),
+  temperatura do DPF ($7C) e NOx ($83). A fonte pública dá só o tamanho em bytes, **sem a planta de bytes nem a fórmula** — e o $7C tem 9 bytes
+  como o escape, onde o primeiro byte é mapa de sensores, então aplicar "(256A+B)/10−40" daria temperatura errada. Inventar aqui é pior que não
+  mostrar: entram quando conferirmos contra o Raven num carro que os tenha.
+  **Vírgula decimal:** os valores saíam com ponto ("3.14 g/s"). `numBR` no `app/telas.js` escreve do jeito daqui, no mostrador, na lista e na
+  foto da falha.
+  **Escala do lambda comandado corrigida:** ia de 0,7 a 1,3, e um valor de corte (1,5) encostaria no fim do arco como se fosse o máximo. Agora 0 a 2.
+- **LEITURA DE COMBUSTÍVEL — a leitura do primeiro contato (19/11/2026).** Pedido do Danilo: *"a maioria dos carros chega com falha de
+  reconhecimento do combustível pela má qualidade no Brasil e já ter essa ideia no primeiro contato com o carro ajuda muito"*.
+  Botão próprio `#obd-combustivel`, na frente de "Dados ao vivo": a roda gira só com `PIDS_COMBUSTIVEL` (ajuste dos dois bancos, etanol, lambda
+  comandado, sondas, pressão de combustível e de rail, tempo de injeção, consumo, nível, carga, MAF, rotação, temperatura) e o cartão troca de
+  nome para "Combustível".
+  `leituraCombustivel(valores)` em `js/obd.js` (função pura, testada sem carro) devolve a conversa pronta: **o número que importa é a SOMA do
+  ajuste curto com o longo** — positivo = o módulo está PONDO combustível (mistura pobre), negativo = TIRANDO (rica). Faixas gerais do OBD
+  (`AJUSTE_ATENCAO` 10%, `AJUSTE_GRAVE` 25%), **não** faixa de normalidade do motor. Com dois bancos, avisa a diferença entre eles e manda
+  procurar do lado que corrige mais. Lista as causas que costumam explicar cada lado, **incluindo combustível com mais/menos álcool do que o
+  módulo calculou**, sempre marcadas como lista geral — a tela **nunca dá veredito**, porque isso depende do motor e quem decide é o mecânico.
+  Carro que não informa o etanol recebe a frase explicando (a maioria dos flex calcula pela sonda e nem todo módulo publica a conta).
+  **O que o OBD genérico NÃO faz, conferido em 19/11/2026:** declarar o combustível e mandar o módulo reaprender (o que o Raven faz) é rotina de
+  montadora com **troca de desafio e resposta validada no servidor do fabricante do aparelho** — a conta não sai de capturas, então não dá para
+  replicar. O que dá é o serviço 04, que zera as adaptações e obriga o módulo a refazer a conta com o que está no tanque (PR seguinte).
+- **Lista de dados ao vivo redesenhada (19/11/2026):** a visão LISTA deixou de ser "rótulo: valor" e virou `LinhaViva` — separada por grupo, com o
+  valor grande à direita e uma barra fina mostrando a posição na escala (a mesma `de`/`ate` do mostrador; continua sem dizer se é bom ou ruim).
+- **Serviço 06, honestidade e sinal:** na tabela de escalas do J1979 os identificadores de **$80 em diante são valores COM SINAL** — lendo tudo como sem sinal, um valor negativo virava ~65000 e o passou/não passou **invertia**. `comSinal`/`inteiro16` tratam isso. A escala para mostrar em unidade de verdade só existe onde está conferida (`ESCALAS`); o resto aparece como número cru, sem unidade inventada, e pode crescer conferindo contra o Raven. Mesma regra nos nomes: `nomeMid` só nomeia sonda ($01–$08) e catalisador ($21–$24).
+- **FALHA DE COMBUSTÃO POR CILINDRO (19/11/2026, sem SQL e sem APK).** Pedido do Danilo depois de perguntar o que dá para fazer
+  em atuadores: **é o número que o corte de bico procura, sem cortar nada** — o próprio módulo conta. Botão `#obd-cilindros`.
+  Serviço 06, **MID $A1 geral e $A2 em diante um por cilindro** ($A2 = cilindro 1, até $AD = 12), com **TID $0B** (média dos
+  últimos 10 ciclos) e **TID $0C** (ciclo atual); escala UASID $24 = contagens. Conferido contra as tabelas de mode 06 das
+  montadoras, não de memória.
+  **Duas coisas impediam isso de aparecer e foram corrigidas:** `FAIXAS_MID` ia só até $60 (os MIDs de falha são $A1-$AD, nunca
+  chegavam) e a trava de 32 MIDs cortava justamente o fim da lista — agora os MIDs de falha são lidos **na frente** e a trava é 48.
+  O botão lê só os 13 MIDs de falha, não varre o serviço 06 inteiro.
+  **Como a tela lê (`falhaPorCilindro`):** compara os cilindros ENTRE SI. Número absoluto não diz nada (depende do motor e de
+  quanto andou desde o apagamento). Aponta um cilindro só quando ele tem pelo menos `FALHA_MINIMA` (10) contagens E é
+  `FALHA_DESTAQUE` (3) vezes o segundo pior; senão diz "espalhada" e manda procurar o que é comum a todos. Nunca receita peça.
+  Avisos fixos: comparar entre cilindros, a contagem é desde o último apagamento, e **alguns módulos mandam na ordem de ignição**
+  (não na ordem dos cilindros) e há motor que lista cilindro que não existe — por isso a tela manda conferir no carro.
+- **ODÔMETRO DO MÓDULO CONTRA O KM DO CADASTRO (19/11/2026, sem SQL e sem APK).** No cartão "Chassi, monitores e odômetro":
+  o PID $A6 (poucos carros publicam) ao lado do `km_atual` do cadastro. `conferirOdometro`: acima = normal (diz quanto andou
+  desde a última visita); até `ODOMETRO_TOLERANCIA` (1.000 km) abaixo = arredondamento; mais que isso manda **conferir** — e
+  **não acusa ninguém**, porque módulo trocado, painel trocado e módulo que conta a própria distância dão nisso. Carro que não
+  publica recebe a frase explicando, não um zero.
+- **A LISTA DO FILTRO PRECISA SER MESMO A DO CARRO (20/11/2026, achado pelo Danilo num Honda City 2016 flex).** Ele viu EGR
+  oferecida num carro que não tem válvula de EGR. O furo: `leiturasPara(suportados)` devolve o catálogo INTEIRO quando a lista
+  vem vazia, e a tela, conectada, dizia assim mesmo "a lista acima é a que ESTE carro respondeu". Módulo que conecta mas não
+  devolve o `0100` caía nisso — catálogo geral passando por lista do carro, que é exatamente o que a etapa 1 prometeu não fazer.
+  Agora `listaDoCarro` exige lista NÃO VAZIA, e o texto diz de onde ela veio: do carro agora, do carro da última vez
+  (`obd_suportados_<PLACA>`) ou do catálogo geral — este em vermelho, mandando conectar. **O painel ao vivo nunca teve esse
+  problema** (lê pelos PIDs suportados de verdade); era só a tela de escolha.
+  Vale o registro técnico: **EGR declarada em carro sem válvula é comum** (o mesmo software roda em versões com e sem, e
+  devolve valor fixo), e o monitor do serviço 01 se chama "EGR e/ou VVT" no padrão — num motor com comando variável ele
+  aparece com razão. Nada disso é erro de leitura.
+- **O aviso de "sem internet" não pode cobrir a leitura (20/11/2026).** O toast vermelho de `dados.erro` ficava fixo no topo,
+  em cima dos mostradores. Agora fecha com um toque (`semAviso`) e, na rota `obd`, troca o texto: a leitura do carro sai do
+  adaptador e não passa pelo servidor; sem internet só as buscas do sistema ficam incompletas.
+- **PADRÃO NA TELA, O RESTO NO FILTRO (regra do Danilo, 20/11/2026).** *"colocar na tela as leituras padrões e deixar em
+  filtro as outras leituras disponíveis para poder adicionar, e uma opção no filtro de adicionar todas."* Quarenta mostradores
+  de uma vez é o mesmo que nenhum: ninguém acha o que procura com o carro ligado na frente. E cada leitura a menos na roda faz
+  as que ficaram atualizarem mais rápido.
+  `PIDS_PADRAO` (12): rotação, temperatura do motor, carga, borboleta, ajuste curto e longo, avanço, temperatura do ar,
+  pressão no coletor, MAF, velocidade e tensão do módulo. `PIDS_PADRAO_DIESEL` troca os ajustes (que não existem no diesel)
+  pela **pressão do rail nas duas formas que o módulo pode publicar** ($23 medida e $59 absoluta — o carro tem uma ou outra,
+  a que faltar some sozinha) e pela temperatura do óleo. É a pressão do rail que diz se a bomba de alta está entregando;
+  **pressão PEDIDA pelo módulo e comando do regulador da bomba (IMV/MPROP) não têm PID genérico** — isso é dado de montadora.
+  `padraoPara(suportados, combustivel)` corta o que o carro não tem — **a lista do carro manda sempre**, como na etapa 1.
+  **`tipoPeloModulo` (20/11/2026):** quando o cadastro não diz o combustível (carro novo na oficina, campo vazio, placa não
+  consultada), o tipo sai do que o módulo publica — rail SEM ajuste de combustível é diesel; rail COM ajuste é injeção direta
+  a gasolina, que também tem rail; sem os dois sinais não chuta. Sem isso, diesel sem cadastro ficava com a lista de gasolina
+  e não via o rail, que é justamente a leitura que interessa. O cadastro, quando diz, manda.
+  Filtro com dois botões, `#obd-padrao` ("SÓ AS PADRÃO") e `#obd-todas` ("TODAS DO CARRO"), mais as caixas uma a uma; marcar
+  ou desmarcar parte do que está na tela agora e vira escolha à mão. Guardado por placa como `{ modo, pids }`
+  (`escolhaGuardada` aceita o formato antigo, que era só a lista de PIDs: lista vazia era "todas").
+- **SERVIÇOS AVANÇADOS (20/11/2026, sem SQL e sem APK).** Quadro próprio (`#obd-avancado`), separado do "Ler do carro",
+  com as leituras de perícia. Saíram de uma pesquisa em fontes estrangeiras (GM, Ford, Toyota, CARB, EPA, UE, datasheet da
+  ELM Electronics) — nenhuma precisa de hardware melhor:
+  (1) **Calibração do módulo** (serviço 09 $04 CALID e $06 CVN): a impressão digital do que está gravado. Guardada por placa
+  (`obd_calib_<PLACA>`) e comparada na visita seguinte — mesma calibração com CVN diferente é reprogramação ou remap.
+  **Não existe lista pública do CVN certo de cada carro** (a CARB obriga a montadora a dar a lista às autoridades, não ao
+  público), então a comparação só vale contra a leitura anterior DESTE carro, e a tela diz isso.
+  (2) **Teste drive** (PID $41): os monitores DESTE ciclo de condução, que zeram a cada vez que a chave liga. Serve para
+  provar o reparo rodando o carro, **sem apagar nada** — apagar zeraria a prontidão e o histórico. "Completou" não é "passou".
+  (3) **Contadores de uso** (serviço 09 $08 Otto / $0B diesel): quantas vezes cada monitor rodou contra quantas poderia ter
+  rodado. Razão abaixo de `RAZAO_MINIMA` (0,336 pela CARB e pela UE) explica o carro que nunca fica pronto. **A ordem dos
+  campos da resposta só foi conferida em fonte secundária**, então cada linha mostra também a posição e a tela avisa.
+- **TRÊS CORREÇÕES QUE A PESQUISA TROUXE (20/11/2026).**
+  (1) **GM, crítico:** a própria GM publica, nas tabelas do serviço 06 por motor, que em parte dos motores os MIDs de falha de
+  combustão vêm com os **cilindros trocados** ($A3 é o cilindro 3, $A4 o 4, $A5 o 2) e que o TID $0B pode sair dividido por 10.
+  Como varia por motor e ano, aplicar automático seria pior: `avisoMidDaMarca` mostra o aviso quando a marca é Chevrolet/GM —
+  um terço do pátio. (2) **Valor padrão de monitor que nunca rodou:** a Ford documenta que o EVAP não executado devolve um
+  valor de fábrica, não uma medição; a tela manda conferir a prontidão antes de usar número do serviço 06. (3) **Clone:**
+  `adaptadorSuspeito` lê o `ATI` na conexão e avisa quando o adaptador se diz **"v1.5"**, versão que a ELM Electronics nunca
+  lançou (foram 1.0 a 1.4b e 2.0 a 2.3) — é clone, perde quadro e lê errado.
+- **PARÂMETROS DE REFERÊNCIA COM NÍVEL DE CONFIANÇA (`js/obdparam.js`, 20/11/2026).** O Danilo tem o Raven como contraprova e
+  o foco dele é o desenvolvimento, então a regra deixou de ser "omitir o que não tem fonte" e passou a ser **mostrar com o
+  nível escrito**. Quatro níveis: `conferido` (o que ele conferiu, vale mais que tudo), `norma` (CARB, EPA, UE), `montadora`
+  (Ford, GM, Toyota — documentado) e `suposto` (reparação, sem documento; entra JUSTAMENTE para ser conferido no Raven).
+  25 parâmetros; 5 o app usa para decidir (ajuste de combustível atenção/grave, falha por cilindro mínima/destaque, razão dos
+  contadores) e o resto é referência. `leituraCombustivel` e `falhaPorCilindro` aceitam os limites de fora.
+  **QUEM CORRIGE É O CLAUDE, NO ARQUIVO (decisão do Danilo, 20/11/2026 à tarde):** *"eu confiro no Raven e te envio aqui no
+  chat para que você corrija"*. Não há formulário no app — a aba `#obd-parametros` é só de LEITURA. O valor conferido entra no
+  campo `conferido` do próprio parâmetro (`{ valor | de/ate, carro, em, obs }`), com a procedência escrita, e `nivelDe` o sobe
+  para "conferido". Assim cada correção fica no histórico do repositório, dá para rever de onde veio, e ninguém digita número
+  errado no celular com o carro ligado na frente. `limites()` entrega ao app os cinco valores que ele usa para decidir.
+  **Visual (pedido do Danilo):** a distinção é **discreta** — tonalidade de cinza do mais firme (conferido) ao mais apagado
+  (suposto), com o nível **sempre escrito** miúdo ao lado (a regra da casa é nunca deixar só a cor falando) e uma legenda
+  pequena no rodapé. **Não existe tabela pública de faixa normal para motor flex brasileiro** — nem GM, nem Fiat, nem VW, nem
+  Honda —, então o que ele conferir vira a referência desta oficina.
+- **APAGAR A FALHA, COM REGISTRO (19/11/2026, `supabase/v62.sql`, APK 1.5.1) — etapa 2.** Decisão do Danilo: *"deixar essas
+  opções reservadas para o adm e no painel do sistema o adm permite ou não o acesso por mecânico"*.
+  **Quem pode:** o administrador sempre; qualquer outra pessoa só com a chave "Pode apagar falha no OBD" ligada nela em
+  Sistema › Equipe (`cfg.appAcessos[id].obd_apagar`, tabela config, sem SQL; `podeApagarObd` em `js/appacesso.js`). Sem a tela
+  do OBD liberada não existe a chave. Sem a chave, o botão **não aparece** — não é botão que avisa "você não pode".
+  **O 04 NÃO entrou na lista branca do `comando()`.** Ele ganhou **método próprio no nativo** (`apagar` em `ObdPlugin.java`,
+  com o `"04"` escrito no código). Assim continua valendo a regra que vale desde a etapa 1: **nada que passa pelo `comando()`
+  escreve no carro**, e o único jeito de apagar tem nome, aparece sozinho no código e se acha numa busca. APK antigo não tem o
+  método: a tela diz para instalar o novo, em vez de falhar sem explicação.
+  **A ordem do fluxo é o que dá valor ao registro:** lê as falhas → lê o ajuste de combustível (passada curta,
+  `lerCombustivelRapido`, 5 pedidos) → mostra a confirmação com os `AVISOS_APAGAR` e o campo de KM → apaga → espera 1,5 s →
+  lê falhas e ajuste **de novo** → grava. O "depois" é o que mostra se o código voltou na hora (defeito acontecendo agora, não
+  falha antiga) e o módulo recomeçando a aprender o combustível do zero.
+  **A tela avisa antes, não depois:** apagar não conserta; a foto do momento da falha some junto (anote ANTES); zera as
+  adaptações, inclusive o aprendizado de combustível; a prontidão dos monitores volta a zero e o carro precisa rodar para
+  voltar (quem vai para a inspeção reprova até lá).
+  **Módulo que recusa** (resposta negativa `7F 04 xx`) não vira "apagou": o 0x22, o mais comum, manda ligar a chave com o
+  **motor desligado**. `respostaApagar` lê isso; um módulo que aceita entre dois já basta.
+  **Registro (`obd_leituras`, v62):** quem, quando, placa, veículo, KM digitado, chassi lido, os códigos de ANTES, os de
+  DEPOIS e o ajuste de combustível antes e depois. **Ninguém altera** (o banco não tem política de update); cada um grava o
+  seu; a equipe toda lê (o mecânico precisa saber se este carro já foi apagado antes — monitor "não terminou" costuma ser
+  disto, e a tela mostra os últimos 5 apagamentos da placa); só o administrador apaga. Preservada pelo espelho; entra em
+  backup, banco do PC e exclusões. A mesma tabela vai guardar a LEITURA gravada na O.S. (etapa 3), por isso o campo `tipo`.
+  **Apagou e a internet caiu:** o registro fica no aparelho (`localStorage`, `obd_pendentes`) e sobe sozinho na próxima vez
+  que a tela abrir com internet — a tela diz, em vermelho, que apagou e ainda não registrou. Apagamento sem registro é
+  justamente o que não pode sobrar; por isso `api.obd.registrar` também é `soOnline`.
+  Testes: `bash teste/teste_v62.sh` (banco inteiro, Postgres local: RLS, registro que não muda, exclusões e espelho),
+  `node teste/teste_obd.mjs`, `bash teste/teste_obd_java.sh` e `python3 teste/teste_app_sistema.py` (apaga no adaptador de
+  mentira, confere o registro gravado, a recusa do módulo e o mecânico sem permissão).
+- **O que NÃO sai por aqui, escrito na tela:** ABS, airbag, câmbio e imobilizador (protocolo próprio de montadora), quilometragem de painel (não existe no OBD-II) e qualquer atuação ou programação.
+- **Tela:** `Obd` em `app/telas.js` (rota `#/obd`, botão no Início e aba), liberável por pessoa em Sistema › Equipe (`obd` em `TELAS_APP` de `js/appacesso.js` — são 10 telas agora). Sem o plugin (navegador ou APK antigo) a tela explica que precisa do APK novo em vez de quebrar. Sair da tela desconecta o adaptador.
+- **Hardware:** comprar vLinker ou OBDLink. Os ELM327 "v1.5" baratos são clones com firmware quebrado: perdem conexão e dão leitura errada, o que num laudo é pior que não ter laudo.
+- **Período de transição:** não cria tabela nem dado operacional e não grava nada, então se comporta igual antes e depois da virada.
+- Testes: `node teste/teste_obd.mjs` (259, interpretação, com respostas de adaptador de verdade e torcidas), `bash teste/teste_obd_java.sh` (59, lista branca + compilação do plugin; precisa de `cd app && npm ci`) e `python3 teste/teste_app_sistema.py` (395, adaptador ELM327 de mentira que responde como um de verdade, com dois módulos e as faixas de PID; confere que nada é gravado e que nenhum comando de escrita sai). **Não há SDK do Android no ambiente de desenvolvimento:** o `gradlew assembleDebug` só roda no Actions, que é a primeira compilação de verdade do APK.
+- **Ainda não feito:** ligar o registro do OBD à O.S. e ao histórico do veículo e mostrá-lo no sistema (hoje a tabela já guarda `ordem_id`/`os_numero`, mas só o app grava); leitura de entrada e de saída como prova do reparo, impressa no orçamento e no O.S. Recibo (etapa 3); leitura de ABS/airbag/câmbio por UDS em sessão default, começando por Chevrolet, que é um terço do pátio (etapa 4).
+
 ## Como trabalhar
 1. Crie uma branch (`codex/assunto` ou `claude/assunto`) e abra um Pull Request para a `main` explicando em português o que muda para a oficina.
    Não faça push direto na `main` sem o Danilo pedir.
@@ -530,5 +1057,288 @@ Tudo o que aparece na tela, nos textos e nos comentários do código fica em **p
    Mexeu no banco do PC (`desktop/banco.js`, `js/replica.js`, `comBancoDoPC`, `js/alteracoes.js`, `js/fila.js`)? Rode também
    `xvfb-run -a desktop/node_modules/electron/dist/electron teste/teste_banco_pc.cjs --no-sandbox` (programa real contra Supabase falso).
    Mexeu em `desktop/`? Rode também `xvfb-run -a node teste/teste_programa.js` (abre o programa sem internet), depois de `npm install` e `node preparar.js` em `desktop/`.
-5. Não mexer em `CNAME`, nas configurações do GitHub Pages, nem nos segredos do repositório.
-6. Revisão cruzada: quando um agente faz a mudança, o outro revisa o PR (regras acima, textos em português, teste passando) antes do Danilo aprovar.
+5. **Publicar função do Supabase (25/11/2026): é automático.** O merge na `main` que mexe em `supabase/functions/**`
+   dispara o workflow `.github/workflows/funcoes.yml`, que publica SÓ as funções mexidas com o CLI do Supabase
+   (segredo `SUPABASE_ACCESS_TOKEN` do repositório) e confere depois que cada uma responde. Para publicar à mão:
+   Actions › "Funções do Supabase (publicar)" › Run workflow ("mudadas", "todas" ou os nomes). Duas regras que não podem
+   quebrar: **função nova entra em `supabase/config.toml` com `verify_jwt = false` ANTES do primeiro deploy** (sem isso o
+   CLI publica com o Verify JWT ligado e a função para de atender), e a `agente` já vai com `index.ts` + `ferramentas.ts`
+   juntos — o CLI resolve o import, então não se monta mais o "arquivo único" à mão. Colar no painel continua valendo
+   como saída de emergência (o painel às vezes não carrega o código da função).
+6. Não mexer em `CNAME`, nas configurações do GitHub Pages, nem nos segredos do repositório.
+7. Revisão cruzada: quando um agente faz a mudança, o outro revisa o PR (regras acima, textos em português, teste passando) antes do Danilo aprovar.
+
+### Compras — preço por fornecedor pela placa, carrinho e pedidos (v59 + v165, pedido do Danilo em 16/11/2026) — etapa 1
+- **Ideia do Danilo:** pesquisar a peça pela PLACA do carro (essencial) ou pelo código/descrição, ver o preço de cada fornecedor numa tela só para
+  comparar, pôr no carrinho e, ao comprar, o carrinho vira **um pedido por fornecedor**, que ele finaliza em cada fornecedor depois (site, WhatsApp
+  ou vendedor). O sistema **não compra nada sozinho** e **não mexe em estoque, O.S. nem financeiro**: a peça entra pela nota (Notas da SEFAZ) e a
+  conta pelo boleto, como sempre. Ele quer os fornecedores integrados por **webservice**; a consulta automática entra fornecedor por fornecedor nas
+  próximas etapas, quando cada um liberar o acesso (a lista dos fornecedores do 1º lote ainda não foi dada).
+- **Tela `js/telas/compraspecas.js`** (`#/compras`, menu Operação e "Mais"; administrador e consultor — `verValores`; precisa de internet): abas
+  Pesquisar peça | Carrinho | Pedidos. A pesquisa usa o acervo de peças (`js/pecas.js`: `pecasDoVeiculo` + `agruparEquivalentes`) e a placa do
+  jeito da tela de óleo (placa do cadastro sem custo; fora do cadastro, a função "placa" básica). Cada peça mostra **uma linha por fornecedor e
+  código** (`ofertasDaLinha` em `js/compraspecas.js`): preço, estoque e prazo no fornecedor, **origem e data** ("Ao vivo" = webservice, só o
+  servidor grava; "Informado" = o Danilo digitou o que o vendedor passou; "Última compra" = `produto_fornecedor.ultimo_custo ÷ fator` das notas).
+  **Menor preço** = o mais barato entre os preços atuais (informado/ao vivo há até `DIAS_ATUAL` = 7 dias e sem "sem estoque"); preço mais velho
+  vem marcado "há N dias: confirme" e a última compra é só referência. Regras puras em `js/compraspecas.js` (sem window/document).
+- **Banco (`supabase/v59.sql`):** `compras_fornecedores` (conexão: tipo webservice/portal/sem_integracao, endereço https, usuário; `situacao`/`detalhe`
+  só o servidor muda), `compras_precos` (único por fornecedor + `codigo_norm`; digitado pela tela vira sempre `manual` com a data de agora),
+  `compras_carrinho`, `compras_pedidos` (numeração própria `compras_pedido_numero_seq`, restauração empurra a sequência; a tela só muda situação,
+  nº no fornecedor, motivo e obs) e `compras_pedido_itens`. Funções: `compras_gerar_pedidos(ids)` (carrinho → um pedido por fornecedor numa
+  transação, itens travados), `compras_pedido_voltar(id)` (itens voltam ao carrinho; o pedido fica cancelado "Voltou para o carrinho"),
+  `compras_gravar_acesso(conexao, senha)` e `compras_acessos()` (só administrador). **A senha/chave do fornecedor fica em `segredos`
+  (`compras_acesso:<id>`), que ninguém do sistema lê, e NUNCA volta para a tela, o backup, o banco do PC ou o conector**; apagar a conexão apaga a
+  senha. Situações do pedido: `a_finalizar` → `finalizado` (quem/quando, nº no fornecedor) ou `cancelado` (motivo obrigatório, não volta).
+  Tabelas **preservadas** pelo espelho (não existem no OS Oficina); backup, restauração, banco do PC e `exclusoes` incluídos; o `agente_leitura` lê
+  (das conexões, sem o usuário). O site funciona antes do SQL: a tela e o cartão dos Ajustes só avisam "rode o v59".
+- **Ajustes › Fornecedores conectados** (`CartaoFornecedoresConectados`, só administrador): conectar fornecedor do cadastro, tipo, endereço,
+  usuário e senha (campo volta vazio; mostra só "guardada em <data>"; "Apagar a senha guardada"). **Texto do pedido** (`textoPedido`): no padrão
+  das mensagens do Danilo (saudação "Sr.", itens em tópicos •, assinatura, `*Mensagem gerada pelo sistema Gestão DTCar*`), com "Abrir no WhatsApp"
+  pelo telefone do cadastro do fornecedor — quem envia é o Danilo.
+- Testes: `bash teste/teste_v59.sh` (banco inteiro) e `python3 teste/teste_compras.py` (PC 1366 e 1280, celular; sem o v59; mecânico).
+  Menu lateral: em 1280x720 já não cabia antes (731 px); a regra continua 1366x768.
+- **Etapa 2 — consulta AO VIVO nos portais (`supabase/functions/compras`, v177, pedido do Danilo em 16/11/2026: "automatizar a entrada no sistema de
+  forma que o sistema faça a pesquisa e me dê o resultado usando o meu login", sem pedir API a ninguém). Sem SQL novo.** Os fornecedores do 1º lote
+  (Rolemar Master, DPK, Toli, Pellegrino) usam o mesmo sistema de portal B2B e não têm webservice; os quatro foram **mapeados em 16/11/2026 com o
+  login do Danilo no navegador** (rotas no topo do `compras/index.ts` e no documento "Compras — fornecedores"). **O robô é reconhecido pelo
+  ENDEREÇO cadastrado em Ajustes** (`roboDaConexao` em `js/compraspecas.js` = `roboDe` na função): `dpk` (API JSON do portal: login por e-mail/senha
+  → token; a chave pública `x-api-key` é lida do JS do próprio site a cada login), `rolemar` (formulário `/ajax-login` com usuário = CNPJ, sessão em
+  cookie, filial `cod_emp`), `pellegrino` (login JSON, busca em HTML + JSON de preços; sem quantidade: "Me avise" = sem estoque) e `toli` (Oracle
+  APEX com SMS no 1º acesso: fica para o robô do **programa do PC**, ainda não feito; o campo do código SMS entra junto). A senha vem de `segredos`
+  (`compras_acesso:<id>`, v59) e a **sessão aberta** (token/cookies) fica em `segredos` (`compras_sessao:<id>`), só a função lê, com a chave de
+  servidor; sessão vencida → entra de novo UMA vez; senha recusada → conexão "erro" com orientação e sessão apagada (nunca fica tentando); sessão
+  de conexão apagada é removida na consulta seguinte (`limparSessoes`). **Ritmo de gente:** uma consulta por clique, no máximo `MAX_TERMOS` = 6
+  códigos, nunca varredura. O que volta é gravado em `compras_precos` com origem `ao_vivo` e `consultado_em` (a tela mostra "Ao vivo · data e
+  hora"; o gatilho do v59 não interfere porque a função grava com a chave de servidor) e a situação da conexão é atualizada (`ok`/`erro` + detalhe).
+  Ações: `consultar { termos, conexoes? }` (administrador e consultor) e `testar { conexao }` (só administrador; login novo + busca de teste, sem
+  gravar preço). Tela: botão **"Consultar fornecedores"** em cada peça (`.cp-consultar`, manda `termosDaLinha`: código da peça, equivalentes e
+  montadora) e, sem placa, `#cp-consultar-livre` com o texto digitado; o resumo (`resumoAoVivo`) aparece na peça. Ajustes: robô reconhecido ao
+  digitar o endereço (`#cp-cx-robo`), linha da conexão com o robô e **"Testar conexão"** (`.cp-testar`). Sem fornecedor com portal reconhecido, o
+  botão não aparece. Publicar: colar o `compras/index.ts` no painel do Supabase ("Verify JWT" desligado; sem segredo próprio). **Os portais de
+  verdade não são alcançáveis do ambiente de desenvolvimento** (DPK e Pellegrino respondem 403 ao proxy): a primeira consulta real é feita em
+  produção com o login do Danilo em Ajustes — conferir contra `teste/teste_compras_funcao.ts` (portais de mentira no formato mapeado).
+  Testes: `deno run -A teste/teste_compras_funcao.ts` (50) e `python3 teste/teste_compras.py` (função de mentira no `mock.js`, PC e celular).
+- **Aba Fornecedores (v178, pedidos do Danilo em 17/11/2026): "não quero que a pesquisa seja no meu sistema, quero que pesquise a peça no fornecedor".**
+  A tela Compras abre na aba **Fornecedores** (`Cotacao` em `js/telas/compraspecas.js`; a aba do acervo saiu de Compras — o acervo de peças fica só
+  dentro da O.S., em "Peças deste veículo"). O que for digitado (código ou descrição) vai COMO ESTÁ para a busca de cada portal (`termos: [texto]`),
+  com `placa` e `veiculo` junto (os portais que buscam por placa vão usar quando esse passo for mapeado; hoje vale o texto). O resultado é UMA
+  tabela no jeito do protótipo — Fornecedor | Código | Preço | Estoque | Prazo | Origem | Carrinho — montada por `linhasCotacao` em
+  `js/compraspecas.js`: ao vivo (resposta da função) + preços informados dos mesmos códigos como referência; **só entra resultado com estoque
+  disponível** (estoque 0 fica de fora e é contado; última compra das notas não entra; estoque em branco = "disponível", caso do Pellegrino que
+  só diz quando NÃO tem). Fornecedor que não respondeu aparece na tabela com o motivo (senha recusada, Toli pelo PC, sem resultado).
+  **Fichinha de cada fornecedor conectado** (`SituacaoFornecedores`, `#cot-situacoes`): verde = Conectado (logado), vermelho = Com erro (com o
+  motivo), cinza = aguardando a primeira consulta / portal não reconhecido, azul = pelo programa do PC. `detalheLegivel` troca a hora ISO do
+  detalhe pelo horário de Brasília (a função passou a gravar `horaBR`). Carrinho resumido ao lado (PC largo) ou embaixo, com "Gerar pedidos por
+  fornecedor" (vai para a aba Carrinho). Celular: tabela empilhada. **v181 — peça pelo carro da placa (pedido do Danilo em 17/11/2026: "quero que elas me entreguem a peça que estou pedindo pelo
+  modelo que a placa do carro informa"):** a tela manda `placa` e `veiculo` (marca, modelo, motor e ano do cadastro ou da consulta).
+  **DPK** (mapeado em 17/11/2026): placa → `productSearch/plate` (texto do carro) → listas do catálogo `api-external/api/superk/filter`
+  (Type=2 montadoras, Type=3&ManufacturerId= veículos, Type=5&ManufacturerId=&VehicleId= motores) → `dpkCasarCarro` acha montadora, veículo
+  (palavra inteira; o nome mais completo vence: ONIX PLUS antes de ONIX; GM/VW viram CHEVROLET/VOLKSWAGEN), ano e motor (cilindrada + diesel/
+  flex/turbo; empate = sem motor) → `productSearch` com `CarMakerId`, `VehicleId`, `Year`, `EngineId` (ex.: "pastilha" cai de 1.500 para 16 na
+  Toro 2020 diesel). O carro casado fica na sessão (`carros[placa]`). **Código de peça (`ehCodigo`: sem espaço, com número) vai SEM o filtro**
+  (código é exato e o filtro zera). A resposta traz `veiculo` (o carro filtrado) ou `sem_carro` (portal que ainda não filtra); a tela mostra
+  `#cot-carro`. Rolemar e Pellegrino/Sama: ainda sem o filtro do carro.
+  **v179 (pedidos do Danilo em 17/11/2026, de manhã):** placa fora do cadastro na aba Compras: 1º o modelo de graça pelo portal com login (ação `placa` da função: DPK `productSearch/plate`, depois Rolemar `/ajax-busca-placa`); só se nenhum portal conhecer, a consulta paga de sempre.
+  resultado no estilo da pesquisa da DPK — CARDS com foto da peça, "Fabricante:", "Cód. de fábrica:", estoque em verde e "Adicionar", visão
+  **Cards | Lista** e tamanho **Pequeno | Médio | Grande** (guardados no aparelho, `dtcar-compras-cot`), filtros por fornecedor e por marca da
+  peça; cor fixa por fornecedor (`corDoFornecedor` em `js/compraspecas.js`) nos cards, nas linhas e nas fichinhas. A função devolve `foto`
+  (DPK: nome do arquivo → CDN `cdn-superk.azureedge.net/img/`; Rolemar: `imagens`; Pellegrino: `<img>` da página; só https) e `extra`
+  (DPK: `productId` + `sapCode`, os códigos internos do portal). **Carrinho do portal (mapeado em 17/11/2026):** ação `carrinho_portal`
+  da função — DPK: `GET dpk-order/api/cart/getByFilter` + `POST dpk-order/api/cart` (o carrinho inteiro vai no corpo; item repetido soma a
+  quantidade; o sistema NUNCA remove nem fecha pedido no portal). No "Pôr no carrinho" de um preço ao vivo, a caixa "Pôr também no carrinho
+  do portal" (marcada) chama a ação; falha vira aviso, o item fica no carrinho do sistema do mesmo jeito. Rolemar/Pellegrino: ainda não
+  mapeados (a ação responde "ainda não está pronto"). **Ainda não feito:** carrinho do portal da Rolemar e do Pellegrino (precisa de um
+  clique do Danilo em cada portal para gravar a rota); busca por placa dentro de cada portal; robô da Toli no PC.
+
+### Quadro "Dólar e outras moedas" no Painel (pedido do Danilo em 02/12/2026, protótipo aprovado por ele; sem SQL)
+- `MoedasJanela` (`js/telas/casa.js`) e o fundo/gráfico em `js/moedascena.js` (sem window/document ao carregar). Cores e animação seguem o dia da moeda
+  (`nivelDe`: queda, estável, alta leve, em alta, alta forte, disparada); **a situação vem sempre escrita** no quadro, a cor e o desenho são só enfeite.
+  Dados da AwesomeAPI (sem chave): `last` das cinco moedas e `daily/<moeda>-BRL/30` da moeda escolhida (cache no aparelho `dtcar-moedas2` e
+  `dtcar-moedas-serie2`; moeda, período 7/15/30 e conversor ficam guardados). PC e celular são o mesmo desenho, que muda por LARGURA DO QUADRO
+  (container query, 560 px), não por tela. Classes próprias `mo-*` e `w-*` (não reaproveitar `clima-*`, que é do quadro do tempo).
+  Testes: `node teste/teste_moedas.mjs` e `python3 teste/teste_painel_casa.py`.
+
+### Card "Indicadores do período" no Painel (pedido do Danilo em 02/12/2026, protótipo aprovado por ele; sem SQL)
+- `Indicadores` (`js/telas/painel.js`) é UM card só (janela sem moldura, `.ind` em `css/app.css`): situação escrita pela variação do faturamento sobre o período
+  anterior (Queda forte, Em queda, Estável, Em alta, Alta forte — a faixa colorida é só reforço), faturamento grande, barras do período com as do período anterior
+  tracejadas (cursor ou dedo numa barra mostra o dia), filtro de período DENTRO do card (mesmo `escolherPer` do topo) e os números em **mini-cards dentro do card**:
+  Faturamento repetido em cor própria (fundo escuro) + recebido, margem, ticket, balcão, aprovação, prazo e entradas, cada um com a variação escrita e abrindo a sua
+  tela. Prazo menor é bom (`bomSobe=false`); aprovação compara em pontos. Hoje não tem barras (só um dia). Desenho DIFERENTE do quadro do dólar de propósito
+  (o Danilo quer o mesmo jeito de ler, outro visual). Mesmo padrão de tamanho dos outros cards (container query 560/900 px). Só quem vê valores (`valores: true`).
+  **Correção do mesmo dia (v260):** a 1ª versão ficava com 826/761/487 px em ¼/⅓/½ (fora do padrão); agora a altura não cresce no estreito (mini-cards em 3 colunas só com rótulo curto, valor e variação; a linha de contexto vai para a dica), sem faixa colorida na lateral. Medir sempre nos 5 tamanhos e no celular antes de entregar card novo.
+  **Mesma altura na linha (v261, 02/12/2026):** o quadro do dólar tinha um invólucro (`.moedas-caixa`, que guarda o container query) que não esticava o desenho até a altura do vizinho — o dólar ficava 395 px ao lado dos Indicadores com 419 px. Todo card com invólucro precisa de `display:flex;flex-direction:column` e o desenho de dentro com `flex:1 1 auto`. O `teste_indicadores.py` mede indicadores e dólar (com dados) lado a lado em 1259, 1366 e 1920 px.
+  Testes: `python3 teste/teste_indicadores.py` e `python3 teste/teste_painel_casa.py`.
+
+### Quadro "Óleo e filtros" recolhido na página do veículo (15/11/2026, v138)
+- Com ficha gravada, o card começa recolhido: só a linha de cima (litros, viscosidade, selo) e o botão "Mostrar/Ocultar" (`#fo-alternar`). O corpo (`#fo-corpo`) com filtros, "Refazer ou editar" e "Confirmar" só existe aberto. Sem ficha, o card continua como antes. Vale para PC e celular (é o mesmo componente).
+
+### "Corrigir pela placa" na página do veículo (15/11/2026, v142, sem SQL)
+- Botão `#vei-corrigir-placa` ao lado de "Imprimir ficha" (`js/telas/corrigirplaca.js`, só quem tem "cadastrar"). Pergunta antes (a consulta completa custa R$ 0,20 se o sistema não tiver a cópia), chama a função `placa` (`completa`; cadastro que já tem chassi e Renavam pergunta de novo antes de pagar e usa `forcar`) e abre a **prévia do que está diferente** (marca, modelo, anos, cor, combustível, motor, chassi, Renavam e nº do motor, que vai nas observações). Só grava o que ficar marcado, pelo `api.veiculos.salvar`; não mexe em KM, dono nem na ficha de óleo e filtros. Diferente do botão da ficha de edição, que só preenche campo em branco. Teste: `python3 teste/teste_corrigir_placa.py`.
+
+### Cadastros começam pelo que as consultas preenchem (15/11/2026, v145, sem SQL)
+- Pedido do Danilo: cliente pelo CPF, endereço pelo CEP, veículo pela placa. **Ficha do cliente** (`cadastros.js`): o CPF/CNPJ (`#c-doc`) saiu da aba "Documentos, filiação e crédito" e é o primeiro campo, antes do nome; na aba "Endereço e contatos" o CEP vem antes de rua, complemento e bairro. **Nova O.S., cliente novo** (`entrada.js`): CPF, nome, telefone, CEP (campo novo, `CampoCep`), endereço e bairro; `endNovo()` grava a cidade e a UF que vieram do CEP e o CEP como `00000-000`; sem CEP (ou CEP apagado) continua Colatina/ES, como sempre foi. **Fornecedor** (`compras.js`): CNPJ primeiro; endereço começa pelo CEP. **Veículo** e Nova O.S. já começavam pela placa. As regras das consultas não mudaram (só preenchem campo em branco). Vale para PC e celular (mesmos componentes). Teste: `python3 teste/teste_cadastros_apis.py`.
+
+### Peças por veículo: catálogos de peças na O.S. e no orçamento (15/11/2026, v147, sem SQL)
+- **Ideia do Danilo:** ao incluir peça na O.S./orçamento, o botão **"Peças deste veículo"** (`#cat-pecas-veic`, só para peça e com modelo no veículo) mostra as peças de catálogo que servem no carro (montadora, nome do modelo como palavra inteira, ano na faixa; outra cilindrada sai), por grupo, com foto, medidas, aplicação e o botão **"Conversão"** (códigos da montadora e de outras marcas). "Usar" leva descrição (maiúsculas) e código para o item, que fica **só da O.S.** (não cria produto nem mexe em estoque); o custo e o preço são digitados no item. Quando o estoque crescer, a mesma busca passa a mostrar primeiro o que há na prateleira (ainda não feito).
+- **Chave da peça (regra do Danilo):** código da montadora quando o catálogo traz; senão o código da marca. No item vai `"<montadora> (PERFECT <código>)"` ou `"PERFECT <código>"` (`codigoParaItem`).
+- **Arquivos:** regras em `js/pecas.js` (sem window/document; usa `chavesDoVeiculo` do `js/catalogo.js`), tela em `js/telas/pecasveiculo.js`, dados em `js/pecasdados.js` (**gerado**, carregado só ao abrir a busca). Catálogo é base separada do estoque: nada em banco, backup ou réplica.
+- **Como entra um catálogo:** um leitor por catálogo (`catalogo/pecas/ler_<marca>.py`, lê o PDF, que NÃO fica no repositório) grava `catalogo/pecas/<marca>.json` no formato comum (explicado em `catalogo/gerar_pecas.py`) e as miniaturas em `catalogo/fotos/<marca>/`; depois `python3 catalogo/gerar_pecas.py catalogo/pecas js/pecasdados.js && python3 tools_sw.py <versão>`. **Perfect 11/2026:** 866 peças, 1.506 aplicações, 570 com código da montadora, 344 com outras marcas, 490 com foto (o PDF traz várias sem foto e 5 páginas de conversão sem os códigos).
+- **Axios 2026 (v148):** `catalogo/pecas/ler_axios.py`, só a LINHA LEVE (510 páginas; a pesada fica de fora): 2.640 peças, 8.322 aplicações, 1.594 com código da montadora, 1.066 com conversão (tabela REFERÊNCIA CRUZADA), todas com foto. Base com os dois catálogos: 3.506 peças, 9.828 aplicações. Na Axios as medidas costumam vir no texto da aplicação (observação) e a embalagem ("2 peças") vai no campo `emb`.
+- **Nakata, catálogo completo (v153):** `catalogo/pecas/ler_nakata.py` lê o PDF de 8.324 páginas (aplicações em tabela com células mescladas, referências cruzadas por marca, fotos 8 por página, especificações). 6.227 peças, 106 mil aplicações, 6.184 fotos (340 px, `catalogo/fotos/nakata`). O PDF não traz montadora ("Veículo" é o nome do carro): `gerar_pecas.py` pega a montadora dos outros catálogos quando 85% das aplicações do nome são de uma só; senão fica vazia e a tela casa só pelo nome. A descrição = grupo + posição + lado (+ informação adicional); as medidas = peso, garantia, embalagem. Substituiu o folheto de 19 páginas. Para ler de novo, o arquivo (655 MB) precisa ser dividido em volumes ZIP de 300 MB para passar pelo limite de 400 MB do envio.
+- **Fremax, Lonaflex, Controil e Fras-le completos (v154):** mesmo sistema e mesmo layout do Nakata completo, lidos pelo mesmo `ler_nakata.py` (quinto argumento = nome da marca). Fremax 1.671 peças (discos, tambores, cubos), Lonaflex 293 (lonas e pastilhas), Controil 1.207 (cilindros, reparos), Fras-le 1.493 (pastilhas, lonas, sapatas, embreagem). O Fras-le completo substituiu o antigo `frasle.json`; as 73 peças que só existiam no manual da linha leve ficaram em `frasle_linhaleve.json`. Os discos e as pastilhas trazem as medidas do catálogo (diâmetro, espessura, peso). `pecasdados.js` agora usa tabelas de modelos e observações (`modelos`, `obs`) para ficar em 10 MB (1,6 MB comprimido) com 17 mil peças e 202 mil aplicações.
+- **Cofap, demais tabelas (v155):** `ler_cofap.py` agora também lê bieletas (cartões em duas colunas; a montadora fica embaixo de cada cartão e a coluna muda de página para página), buchas e coxins, homocinéticas, molas helicoidais, feixes de molas, cilindros e atuadores de embreagem e terminais axiais: de 1.145 para 1.888 peças e 4.643 aplicações. Camisas e kits de motor ficam de fora. Limites: modelo das buchas às vezes traz o ano no meio do texto; tabelas de kits de homocinética sem montadora são ignoradas. Catálogo de 2013: o aviso de catálogo antigo vale.
+- **Mesma peça de marcas diferentes numa linha só (v156):** `agruparEquivalentes` em `js/pecas.js` (roda depois de `pecasDoVeiculo`, só na tela). Junta peças do mesmo grupo quando uma cita o código da outra na conversão, ou têm o mesmo código da montadora (este só com posição conhecida), sem mudar dianteira/traseira, lado ou superior/inferior. Nunca junta duas peças da mesma marca (seria modelo diferente), exceto quando a mesma peça cita as duas como conversão. A linha mostra a peça que está no estoque (produto ativo com saldo cujo `referencia` bate com algum código da linha); sem estoque, a mais completa (montadora, foto, medidas). As outras entram na conversão (`conversaoDoItem`), com um resumo da conversão na própria linha. Com estoque, aparece "Tem no estoque" e o botão "Usar do estoque" (usa o produto do cadastro, com baixa). Uno Mille Fire Flex 2006: amortecedores de 13 para 7 linhas.
+- **Fras-le | Lonaflex "Aplicação Geral" (v150):** `catalogo/pecas/ler_frasle.py`: 686 peças (472 pastilhas, 123 lonas, 91 sapatas com lona) e 6.038 aplicações, sem fabricantes só de caminhão/ônibus/trator; a posição (dianteira/traseira) e o sistema (Teves, Bosch…) vão na observação da aplicação; 461 desenhos das pastilhas com as medidas viram a foto (`catalogo/fotos/frasle/pd-72.jpg`, nome = código); "Na caixa: …" vai em medidas; conversão = Lonaflex da mesma linha + tabela de conversão (Cobreq, Bendix, Bosch…). O catálogo é antigo (aplicações até 2014, muitas "em diante").
+- **Hipper Freios (v151):** `catalogo/pecas/ler_hipper.py`: discos, tambores e cubos de roda, todos com as medidas (Ø externo, espessura e espessura mínima, altura, furo central, furos) e quase todos com o código da montadora; sem foto. A aplicação vem em texto corrido ("MODELO versão 1996>2001 / versão 1990> OUTRO MODELO…"): o leitor corta em cada ano e reconhece o começo de outro modelo pelo vocabulário de modelos da própria montadora; "(+ ABS)" depois do ano vira observação. Conversão sem nome de marca na tabela: BD = Fremax, RCDI/RPDI/RPTA = TRW, o resto "Outra marca".
+- **Cofap suspensão 2013 (v152):** `catalogo/pecas/ler_cofap.py` lê três tabelas: amortecedores Super, Turbogás e Spa com os kits (batente e coifa) e top kits (coxim), bandejas (com nº original) e pastilhas (com as dimensões). 1.145 peças, 2.852 aplicações, sem foto. **Faltam** (cada uma com formato próprio): bieletas, buchas e coxins, homocinéticas, molas, feixes, cilindros de embreagem, terminais axiais.
+- **Auditoria das fotos (v157, pedido do Danilo em 15/11/2026):** nos PDFs "Gerado em" as legendas nem sempre combinam com as imagens (Fremax BD9680, tambor, saía com foto de disco). `ler_nakata.py` agora só aceita foto de página em que nenhuma legenda se repete e, no Fremax, o formato da imagem combina com disco/tambor; `catalogo/pecas/limpar_fotos.py` tira a imagem repetida em 3+ códigos (ou em 2 de grupos diferentes) e apaga arquivos sem uso. Resultado: Fremax 361 fotos (de 1.662), Nakata 4.036, Fras-le 828, Controil 904, Lonaflex 218. Perfect e Axios (outro leitor) só passaram pela regra das repetidas. Peça sem foto = sem certeza. O shell não baixa fotos de sites de fornecedores (proxy) e as fotos de catálogos instalados (ex.: Schadek, `FotoProd`) ficam no PC.
+- **Sabó Linha Leve (v158)**: `catalogo/pecas/ler_sabo.py <pdf> catalogo/pecas/sabo.json` lê o PDF de 9.576 páginas (jogos de juntas, juntas de cabeçote e diversas, retentores, buchas, coxins, parafusos, reparos de amortecedor e de homocinética). O texto do PDF repete cada linha 2 a 4 vezes (descartadas pela chave da aplicação). Sem fotos; os códigos da coluna "Nº Referência" entram em `oem`. Retentores não têm veículo no catálogo (aplicação só pela montadora, sem modelo).
+- **Wega câmbio automático (v163)**: `catalogo/pecas/ler_wega_cambio.py <pdf> catalogo/pecas/wega_cambio.json` (filtros de câmbio, 22 páginas). Aplicação "MONTADORA MODELO yy-yy"; a maioria vem sem ano ou "2013-->" e é cortada pelo filtro de anos (ficam só 9 das 133 peças). Número da montadora em `oem`, Japanparts etc. em `conv`, modelo do câmbio e observação em `medidas`.
+- **AuthoMix (v162)**: `catalogo/pecas/ler_authomix.py <pdf> catalogo/pecas/authomix.json` (Catálogo Autopeças, 482 páginas). Grade de células: código em negrito 10; tudo na mesma coluna abaixo dele pertence à célula. Aplicações "Modelo motor yy/yy" sem montadora (o gerador infere); "yy/..." = em diante (cortado pelo filtro de anos). Mesmo código em mais de uma célula: junta aplicações. As tabelas de conversão (cabeçalho "PÁGINAS") viram `conv` (Mobensani, Sampel, Axios, Nakata, Cofap, Corteco, Tecfil, Mann etc.). Sem foto.
+- **Volkswagen Economy (v161)**: `catalogo/pecas/ler_vw_economy.py <pdf> catalogo/pecas/vw_economy.json` (PDF paisagem, 33 páginas, edição 12/2022). Código da peça = referência Economy (JZW/JZZ); referência de série (código VW) em `oem`; "outras marcas" em `conv` (ex.: Fremax BD-5614). O subtítulo "(Dianteiro)/(Traseiro)" entra na descrição. Só 100 peças, mas com ano fechado e conversão.
+- **Mobensani 2019 (v160)**: `catalogo/pecas/ler_mobensani.py <pdf> catalogo/pecas/mobensani.json` (borrachas: buchas, coxins, suportes). Uma montadora por página (nome na vertical), item "MB 0000", números originais em `oem`; ano de 2 dígitos (≤30 = 20xx). Modelos de AUDI/SEAT dentro de página VW vão para a montadora própria. Sem foto.
+- **Só anos certos (v159, decisão do Danilo 16/11/2026)**: `gerar_pecas.py` descarta aplicação "de X em diante", "até X" e sem ano (de e ate precisam ser > 0); peça que fica sem nenhuma aplicação não entra no acervo. Os JSON em `catalogo/pecas/` continuam completos: para reverter, tire o filtro no gerador.
+- **Catálogo antigo × carro novo:** cada catálogo tem um ano de referência (o da edição ou o ano mais novo das aplicações; `gerar_pecas.py`). Aplicação "de tal ano em diante" num carro mais novo que o catálogo aparece com "(catálogo de 2013: confira se vale para 2020)", marca "Confira a versão" e vai para o fim do grupo (`pecasDoVeiculo`).
+- **Grupo igual em todos os catálogos:** `grupo_de` em `catalogo/gerar_pecas.py` tira o grupo da descrição (cada marca chama de um jeito). Montadora "GENERAL MOTORS" casa com Chevrolet/GM (`APELIDOS` em `js/pecas.js`).
+- **Peça ampliada (pedido do Danilo):** clicar na foto (`.pv-abre`) abre a peça grande (`#pv-grande`) com foto, medidas, todas as aplicações do carro e a conversão; "Usar esta peça" ali mesmo.
+- **Fotos:** `catalogo/fotos/<marca>/<hash>.jpg` (até 640 px), servidas pelo site; não entram na lista do `sw.js` nem no programa do PC (sem internet a peça aparece "sem foto"). Uso interno; loja aberta ao público depende de autorização da marca.
+- Testes: `node teste/teste_pecas.mjs` e `python3 teste/teste_pecas_tela.py` (PC e celular).
+
+### Cadastros completos pelas consultas, maiúsculas e ficha de pessoa física (15/11/2026, v146, sem SQL)
+- **Letras maiúsculas (regra do Danilo):** nome do cliente e descrição de produtos e serviços são gravados em MAIÚSCULAS (`MAIUSC` em `js/maiusculas.js`, arquivo separado de `util.js`/`regras.js` para não obrigar a publicar a função "email"). As telas mostram o campo em maiúsculas (classe `maiusc`) e `api.clientes.salvar`/`api.produtos.salvar` (`js/api.js`) garantem a regra para qualquer tela. Vale para o que for gravado daqui em diante; o que já estava gravado só muda quando o cadastro é aberto e salvo. O nome que vem do CPF também entra em maiúsculas. O conector grava pelo banco (`salvar_cadastro`, `produto`): ao cadastrar por lá, mande já em maiúsculas.
+- **Fontes do CNPJ (pesquisa e escolha de 15/11/2026, conferidas ao vivo a partir do endereço do sistema):** 1º BrasilAPI, 2º Minha Receita, 3º CNPJ.ws pública (`publica.cnpj.ws/cnpj/<cnpj>`, formato próprio lido por `lerCnpjWs`, 3 consultas/minuto — por isso por último; é base independente, porque a BrasilAPI consulta a Minha Receita por trás). ReceitaWS e OpenCNPJ não aceitam chamada direta do navegador (CORS) e ficaram de fora. Todas grátis e sem chave.
+- **Empresa pelo CNPJ (`js/cnpj.js`, sem chave e sem função):** BrasilAPI (`brasilapi.com.br/api/cnpj/v1/<cnpj>`) e, se ela cair ou não conhecer, Minha Receita (`minhareceita.org/<cnpj>`), que responde com os mesmos nomes de campo. Dado público da Receita: razão social, fantasia, telefone, e-mail e endereço. Mesmas regras do CEP: uma consulta por CNPJ digitado, nunca em lote; guardado no aparelho (`dtcar-cnpj`, 100 mais recentes); só preenche campo em branco (`soEmBranco`) e, trocado o CNPJ, tira o que a consulta tinha posto (`tirarPostos`); sem internet não consulta nem avisa. Avisa quando a empresa não está ATIVA na Receita. Usado na ficha do fornecedor, na ficha do cliente, na Nova O.S. (cliente novo), no orçamento e na agenda. **As duas fontes só foram testadas com respostas de mentira** (o ambiente de desenvolvimento não alcança esses endereços): conferir a primeira consulta de verdade.
+- **Cliente só digitado no orçamento e na agenda (`js/clientedig.js`, `ClienteDigitado`):** CPF/CNPJ, nome, telefone, CEP, endereço e bairro, com as mesmas consultas. Fica na cópia `cliente` do orçamento/agendamento (coluna que já existia) com as chaves `doc`, `nascimento`, `cep`, `rua`, `bairro`, `cidade`, `uf`, `email`, `endereco` (`copiaClienteDig`). Segue para o cadastro: (1) agenda → "Chegou: abrir O.S." preenche o cliente novo da Nova O.S. (`prepararNovaOSAgenda`); (2) orçamento aprovado com cliente novo: o banco cadastra com nome e telefone (v53) e a tela completa o cadastro (`completarClienteNovo`: lê a O.S. criada, acha o cliente e grava CPF/CNPJ, nascimento e endereço; CPF que já é de outro cliente vira aviso, a O.S. continua aberta). Aprovar pelo conector não completa (só o banco roda): complete com `salvar_cadastro`.
+- **Ficha de pessoa física (pedido do Danilo com a foto da tela):** sem CNPJ, a ficha do cliente não mostra Telefone 2, Telefone 3, E-mail, Pessoa de contato, Tipo de cliente nem Como conheceu a oficina (`mostra` em `FormCliente`). Com CNPJ (14 números) aparecem todos. Campo que já tinha algo gravado quando a ficha abriu continua à vista, e nada é apagado.
+- **Cadastros antigos (`supabase/v58.sql`, só o Danilo roda):** converte `clientes.nome` e `produtos.descricao` já gravados para maiúsculas, com a mesma regra da tela; pode rodar de novo; não mexe nas cópias guardadas em O.S., recibos e notas.
+- **Achados da revisão independente (corrigidos antes do merge):** (1) na aprovação do orçamento, `completarClienteNovo` devolve o que faltou e a tela mostra UM aviso só ("virou a O.S. N. Atenção: …"); se o CPF/CNPJ já é de outro cliente, o endereço vai mesmo assim, sem o documento e sem o nascimento. (2) `trocaDoc` em `ClienteDigitado`: mudou os números do CPF/CNPJ (mesmo em orçamento/agendamento reaberto), saem `nascimento` e `email` da cópia — o nascimento de um CPF nunca vai para o cadastro de outro. (3) `erroClienteDig`: CPF/CNPJ pela metade ou com dígito errado bloqueia o Salvar com aviso, em vez de sumir em silêncio.
+- Teste: `python3 teste/teste_cadastros_apis.py` (PC e celular; CNPJ, ViaCEP e consulta de CPF de mentira).
+
+### Viscosidade: menos dúvidas e sinal de atenção (16/11/2026, v143)
+- `parceiraDivergente` em `js/catalogo.js` também compara a **viscosidade** (sem nenhuma em comum = divergente). `podarDivergencias` descarta a fonte mais antiga também na viscosidade, mas só quando as duas linhas têm o mesmo período (ou a antiga não tem período): período diferente costuma ser outra versão do motor e as duas ficam. 3.048 linhas → 2.621.
+- `avisoOleo(resumo)`: quando o resumo tem, para a mesma cilindrada (turbo e aspirado juntos), respostas sem viscosidade em comum, devolve o texto "Atenção: …" com a resposta de cima e as outras (motor, período e fonte). Aparece na tela Óleo e filtros (`#of-atencao`), no quadro "Preencher pelo catálogo" da ficha (`#fo-atencao`) e no conector (`oleo_atencao`, PR seguinte, com o commit do catálogo trocado).
+- Ordem do resumo: linha cujo período contém o ano vem antes; depois o período mais curto; depois a fonte mais nova (a tabela nova às vezes estica o período).
+- `CORRECOES_OLEO` em `catalogo/gerar.py`: correções de período conferidas (Onix 1.0 3 cilindros da Texaco: 2020 em diante, não 2015). Regenerar com `python3 catalogo/gerar.py catalogo js/catalogodados.js && python3 tools_sw.py`.
+
+## Diagnóstico OBD: etapas 1 a 4, o que está construído (21/11/2026)
+
+Branch `obd-etapas-1-4`, PR #167. **Não está na main.** Depende do `supabase/v63.sql` (o Danilo roda) e de APK novo.
+
+### O que o app passa a fazer
+
+**Ler o carro (OBD)**
+- Código de falha explicado: descrição, causas prováveis e a fonte escrita (`js/obdfalhas.js`, dados em `js/falhas/`).
+- Falhas separadas por módulo quando mais de um responde (ATH1 + junção ISO-TP). Só aparece quem respondeu.
+- Dados ao vivo em LISTA, PONTEIRO, DIGITAL e GRÁFICO. Gráfico: até 3 gráficos, leituras da mesma unidade juntas (até 4 linhas).
+- "Esta leitura vale?": adaptador, chassi lido x cadastro (`js/obdconfere.js`).
+- O carro comparado com ele mesmo: resumo por sinal e regime, guardado sozinho; compara a partir da 3ª leitura (`js/obdcompara.js`).
+- Laudo selado (SHA-256) com PDF (`js/obdlaudo.js`, `js/pdflaudo.js`).
+
+**Módulos do carro**
+- LER TODOS OS MÓDULOS: pelo mapa do modelo (76 modelos do OBDb, `tools_obdb.py` → `js/modelos/`) mais os endereços padrão.
+- Leituras ao vivo de cada módulo; as 4 rodas do ABS lado a lado e no mesmo gráfico (56 dos 76 modelos têm).
+- Carro sem mapa: mapeamento em segundo plano, só leitura, só com o carro parado (`js/obdmapa.js`). Sem botão.
+- O caderno do carro: toda conversa de leitura com módulo é anotada e gravada sozinha (tipo `mapa`).
+
+**Atuadores e aprendizados**
+- Honda com nome (`js/obdhonda.js`): 4 atuadores e 10 funções (VTC, CVT 1ª etapa, manutenção A e 1 a 5, pastilha entrar/sair).
+  Condições confirmadas uma a uma, valor antigo lido e guardado, item do painel só se o carro disser que tem.
+- Todo teste, aprendizado e apagamento por módulo fica registrado.
+
+**Programar bico**
+- Gravação voltou, no módulo do motor apenas, com login do administrador na hora.
+- A opção de gravar só aparece depois de o módulo dizer que aceita (pergunta que não grava: `sondarGravacao`).
+- Lê e guarda o valor antigo, confere lendo de volta, DESFAZER.
+
+### O que NÃO existe, e por quê
+- Tabela de "em que campo cada ECU guarda o código do bico": nenhuma base aberta tem. O campo é digitado, do manual.
+- Destravar módulo (0x27): o app não tem a chave de nenhuma família. Módulo que exige destravar não ganha o botão de gravar.
+- Conversão do código Delphi de 20 caracteres: não feita.
+- Segunda etapa do aprendizado do CVT: a ferramenta de origem não reproduz.
+- Tradução: 3.276 de 11.275 descrições genéricas e 67% das linhas de causa estão em português conferido
+  (665 de 1.462 códigos com causa inteiros em português). O resto aparece em inglês, marcado. Códigos de montadora (31.267) em inglês.
+- Dados baixados que NÃO servem pelo adaptador da tomada OBD: os 48.799 sinais de rede CAN (precisam escutar o barramento, que o
+  gateway do carro não entrega na tomada) e as 16.176 faixas VAG (são blocos de medição do protocolo antigo da VW, que o ELM327 não fala).
+- Laudo pelo WhatsApp da oficina como anexo do conector: não feito (o PDF sai pelo compartilhar do celular).
+- Carro gravado para reproduzir no teste: o caderno já guarda a conversa crua; falta gravar um carro de verdade.
+- Nada disto foi testado em carro de verdade. Tudo foi conferido contra adaptador e módulos simulados.
+
+### Segurança (portão no Android, `ObdPlugin.java`)
+- `comando()` só lê: 01, 02, 03, 06, 07, 09, 0A, 19, 21 (1 byte), 22, 24, 3E.
+- Métodos próprios: `apagar`, `atuar`, `rotina` (0x0200–0xDFFF), `reiniciarModulo`, `gravarDado`, `sondarGravacao`.
+- `gravarDado`: só módulo do motor (7E0 ou 18DA10F1), nunca F180–F1FF, lê o valor antigo antes, até 32 bytes.
+- Proibidos: 34/35/36/37, sessão de programação (10 02), destravar (27).
+
+### Banco
+`supabase/v63.sql`: tipos novos na `obd_leituras` (atuar, aprender, apagar_modulo, gravar_bico, sessao, laudo, mapa) e colunas
+`dados` e `selo`. Sem tabela nova. Antes do SQL o app funciona: o que o banco recusa fica no aparelho e sobe sozinho.
+
+### Estrutura
+`app/telas.js` (oficina e rotas), `app/comum.js` (moldura), `app/diag.js` (telas do carro), `app/diagpartes.js`, `app/diagcarro.js`,
+`app/diaghonda.js`.
+
+### Testes
+`teste_app_sistema.py` 544 · `teste_obd_java.sh` 448 · `teste_obd.mjs` 259 · `teste_uds.mjs` 130 · `teste_bico.mjs` 105 ·
+`teste_obdextra.mjs` · `teste_obdmodelo.mjs` 28 · `teste_obdfalhas.mjs` 16 · `teste_v63.sh` (banco inteiro) · `teste_celular.py`.
+
+- **Mudou `catalogo/falhas/*.tsv` ou `catalogo/traduz_sae.py`?** `python3 -I catalogo/gerar_falhasdados.py`. **Modelo novo do OBDb?** baixe o `signalsets/v3/default.json` como `<Marca-Modelo>.json` e rode `python3 -I tools_obdb.py <pasta>`.
+
+### Altura única das janelas do Painel (pedido do Danilo, 02/12/2026, v262)
+- Toda janela-card do Painel tem a MESMA altura em qualquer tamanho (¼, ⅓, ½, ⅔, inteira): `--janela-alt` = 420 px no PC e 460 px no celular (≤640 px). O que não couber rola dentro da janela; o que sobrar fica em branco.
+- Ficam na altura do conteúdo só as faixas: busca, ações, atalhos, hoje, resultado, caixames, gastos, agenda, contas , alertas e a janela do clima (volta a esticar até o vizinho da linha, como antes) (lista `:not(.j-…)` no CSS). Em edição do painel a altura é livre.
+- Gráfico dos Indicadores reduzido (64 px PC / 52 / 42 px nos tamanhos menores) para o card caber em 420 px sem rolar.
+- Teste: `teste/teste_painel_altura.py` (todas as janelas, 5 tamanhos, PC 1366/1920 e celular).
+- Gráfico dos Indicadores com poucos dias (ex.: "Este mês" no dia 2): cada barra tem no máximo 30 px de largura e fica à esquerda, em vez de virar bloco largo (v264).
+
+### Agenda no Painel: calendário do mês (pedido do Danilo, 02/12/2026, v267)
+- A janela `agenda` (antes "Agenda da semana") é o calendário do mês todo (`SemanaJanela` em `js/telas/agenda.js`, CSS `.agm-*`): dias com agenda destacados (fundo azul, barra embaixo e "n serv." escrito; dias passados apagados), hoje no círculo escuro, setas de mês e botão Hoje. Clicar no dia mostra a agenda dele ao lado (embaixo nos tamanhos estreitos); clicar no serviço abre o agendamento; "Abrir este dia" vai para `/agenda?d=AAAA-MM-DD`.
+- Cancelados não aparecem. Altura única do Painel (420/460 px); o dia rola por dentro. Nome da janela no Personalizar: "Agenda".
+- Teste: `teste/teste_agenda_painel.py` (PC e celular); `teste_agenda.py` ajustado ao novo quadro. Falha antiga do `teste_agenda.py` ("agenda livre: dois no mesmo horário", nome em maiúsculas) já ocorre na `main`.
+
+### Contas a pagar no Painel (pedido do Danilo, 02/12/2026)
+- A janela `contas` tem fundo de card e a altura padrão do Painel (420/460 px). No alto, três totais (Vencidas, Hoje, Próximos 7 dias) que também filtram a lista (clicar de novo tira o filtro); embaixo, todas as contas em aberto por vencimento, com "Vencida há N dias" / "Vence hoje" / "Vence em dd/mm" escritos; clicar na conta abre `/financeiro`; rodapé com total e botões Contas a pagar e Lançar boleto. **Sem calendário** (o Danilo tirou do protótipo).
+- Cuidado: a classe `.q` já existe (quadradinho de legenda de 10 px); não use para texto.
+- Teste: `teste/teste_contas_painel.py`.
+
+## Quadro do tempo com Oficina hoje e atalhos dentro (02/12/2026)
+- Pedido do Danilo: unir clima + Oficina hoje + atalhos num quadro só, com **o quadro do tempo exatamente como era** (foto, desenho, ícones, relógio, dias). Só entram duas faixas embaixo, em vidro translúcido (`.clima-mais`, classes `cmx-*` em `css/app.css`).
+- `ClimaJanela({ extra })` (`js/telas/casa.js`) recebe as faixas e as mostra também sem previsão (`.clima-off`, com as cores do tema). `conteudo.clima` em `painel.js` monta os 7 cartões (Entradas, Entregas, No pátio, Atenção + as 3 etapas, que ainda filtram o quadro) e chama `AtalhosFaixa`.
+- Layout versão 12 (`layoutV12`, flag `painelV12`): quem tem o quadro do tempo ganha-o em linha inteira e perde as janelas soltas `hoje`, `atalhos` e `patio` (elas continuam em JANELAS, mas não aparecem em "Adicionar janela" enquanto o clima estiver no painel). Sem clima no layout, nada muda.
+- Atalhos: lista em `cfg.atalhos` (ids de `ATALHOS_CAT`); sem ela vale `ATALHOS_PADRAO` (os 14 de sempre). O "+" ao lado do título abre o editor (só `ajustes`): × tira, arrastar/← →/‹ › reordena, "+ Adicionar" lista os que faltam; Salvar grava para toda a equipe. Cada atalho segue a permissão de antes.
+- O quadro não segue a altura padrão do Painel (é exceção, como as faixas). Com ele em ½ ao lado do dólar, fica mais alto que o dólar.
+- Teste: `python3 teste/teste_topo_painel.py` (26). `teste_indicadores.py` já falhava na `main` (botão "7 dias"), não é daqui.
+
+## Painel: "Para onde foi o dinheiro" e "Serviços que mais faturaram" redesenhados (03/12/2026)
+- **Para onde foi o dinheiro** (`js/telas/painelgastos.js`): uma janela só. "De onde veio" = rosca do faturamento do mês (serviços, peças, terceiros;
+  conta em `composicaoDoMes` de `js/numeros.js`, a mesma do card Resultado do mês; o "Faturado" do cabeçalho é `porMes(d).fat[mes]`, igual ao card)
+  + "Para onde foi" (categorias pagas; clicar numa categoria mostra quem recebeu) + peças por fornecedor. Os componentes antigos
+  (`CategoriasGasto`, `SubcategoriasGasto`, `PecasPorFornecedor` em `painelnum.js`) ficaram sem uso na tela.
+- **Serviços que mais faturaram** (`js/telas/painelservicos.js` + `js/servicosfaturam.js`): lista com posição escrita, faixa de participação dos 5
+  primeiros, líder marcado; clicar abre o detalhe (faturou, vezes, médio, maior/menor, **modelos de carro que mais fazem o serviço**, últimas O.S. que
+  abrem a O.S.). Sai do `relatorio_itens` do período do Painel (O.S. entregues, itens de serviço aprovados e não fornecidos pelo cliente), sem SQL novo.
+  Diferença para o card antigo: o servidor (`painel_resumo.top_servicos`) também contava serviço de balcão; aqui só O.S. Modelo = `marca modelo` do veículo da O.S.
+- Padrão de tamanho: o desenho muda pela largura da JANELA (`useModo`, quebras em 560 e 900 px, classes `gp-l/m/s` e `sv-l/m/s`), a altura não cresce;
+  o que não cabe vira abas (gastos) ou some (serviços: 10/8/5 itens). Gastos continua fora da altura padrão; Serviços usa a altura padrão (420/460).
+- Testes: `teste/teste_gastos_servicos.py` (conteúdo, clique, detalhe, altura nos 5 tamanhos PC e celular, nada cortado) e `teste/teste_servicosfaturam.mjs`.
+- Cuidado: botões com margem negativa para o "hover" estourar a largura geram rolagem lateral na janela (`overflow:auto`); aqui o recuo é de 8 px dentro do botão.
+
+## Painel: janela "Composição da receita" completa (03/12/2026, protótipo aprovado)
+- `js/telas/painelcomposicao.js` (janela) + `js/composicaoreceita.js` (contas puras). A rosca e o total vêm de `r.composicao` do `painel_resumo` (período do Painel);
+  a comparação (▲/▼) vem de `ra.composicao` (período anterior). **Sobrou** por fatia, **itens que mais pesam** e **últimas O.S. do item** vêm do `relatorioItens` do período
+  (O.S. entregues, itens aprovados e não fornecidos pelo cliente; custo = `custo_unit`, que na mão de obra é a comissão, v61). Sobrou = valor dos itens COM custo lançado menos o custo;
+  abaixo de 80% de cobertura aparece "Margem incompleta" e o % ganha asterisco. "Outros" lista pelo nome do item (o sistema não guarda qual oficina fez o terceiro).
+- Últimos meses: `composicaoDoMes` (js/numeros.js) sobre o cache do ano (`useNumeros`), até 6 meses do ano corrente (em janeiro/fevereiro mostra menos barras).
+- Layout pela largura da janela (`useLargura`, quebras em 340/560/900 px): ≥900 três colunas; 560–899 duas colunas com abas; <560 abas Resumo/O que pesa/Meses. Fundo de card próprio
+  (`.painel .janela.j-composicao`) e, só no PC e na inteira, altura pelo conteúdo (`.t12` com `height:auto!important`); nos demais tamanhos a altura padrão do Painel.
+- Testes: `teste/teste_composicao_receita.py` (113 verificações) e `teste/teste_composicaoreceita.mjs`.
+
+## Painel: janela "Peças, estoque e pagamentos" (03/12/2026, protótipo aprovado)
+- `js/telas/painelpecas.js` junta as antigas "Peças que mais venderam", "Estoque baixo" e "Formas de pagamento" numa janela só (chave `pecas`;
+  as chaves `estoque` e `formas` saíram de JANELAS e os layouts salvos com elas são filtrados sozinhos em `cfg.painel.filter(j => JANELAS[j.k])`).
+- Peças: `relatorioItens` do período + `detalharComposicao` (agora com custo/vCom/sobrou POR ITEM em `js/composicaoreceita.js`); clicar numa peça
+  mostra vendeu, sobrou e as últimas O.S. Balcão não entra nessa lista (só O.S. entregues). Estoque: `dados.produtos` + `estoqueBaixo` (de agora,
+  não segue o período), com "faltam N" e a lista de compra pronta para copiar (`textoListaCompra`). Formas: `r.formas` com % sobre `r.faturamento`
+  e aviso escrito quando há "Não informado" (barra âmbar).
+- Layout pela largura da janela (`useLargura` de painelcomposicao.js): ≥900 três colunas com números de relance no topo; 560–899 peças + abas;
+  <560 abas Peças/Estoque baixo/Pagamentos. Fundo de card próprio (`.painel .janela.j-pecas`), altura padrão do Painel (420/460), classes `.pep-*`.
+- Teste: `teste/teste_pecas_estoque_pagamentos.py` (101 verificações: conteúdo, detalhe, lista de compra, aviso, fundo, altura nos 5 tamanhos PC e celular).

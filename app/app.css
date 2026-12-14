@@ -1,0 +1,65 @@
+/* App do sistema DTCar (celular). Cores da logo: azul #2f6fb5, preto #16191d, cinzas e fundo #eceef0. Fonte Barlow guardada no próprio app. */
+@font-face { font-family: "Barlow"; font-weight: 400; font-style: normal; font-display: swap; src: url("fonts/barlow-400.woff2") format("woff2"); }
+@font-face { font-family: "Barlow"; font-weight: 500; font-style: normal; font-display: swap; src: url("fonts/barlow-500.woff2") format("woff2"); }
+@font-face { font-family: "Barlow"; font-weight: 600; font-style: normal; font-display: swap; src: url("fonts/barlow-600.woff2") format("woff2"); }
+@font-face { font-family: "Barlow"; font-weight: 700; font-style: normal; font-display: swap; src: url("fonts/barlow-700.woff2") format("woff2"); }
+
+:root { --azul: #2f6fb5; --azul-claro: #4a8dd0; --tinta: #16191d; --cinza: #4a515a; --fundo: #eceef0; --linha: #c9ced4; }
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body { font-family: "Barlow", system-ui, sans-serif; color: var(--tinta); background: #ffffff; -webkit-tap-highlight-color: transparent; }
+button, input { font-family: inherit; }
+.sem-js { padding: 24px; text-align: center; }
+
+#raiz { min-height: 100dvh; display: flex; flex-direction: column; }
+.tela { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+
+/* faixa azul de cima: logo e Sair */
+.topo { background: var(--azul); color: #ffffff; padding-top: env(safe-area-inset-top); flex-shrink: 0; }
+.topo-linha { height: 64px; padding: 0 18px; display: flex; align-items: center; justify-content: space-between; }
+.topo-linha img { height: 48px; width: auto; display: block; }
+.sair { min-height: 44px; min-width: 44px; padding: 0 4px; border: 0; background: transparent; color: #ffffff; font-size: 16px; font-weight: 600; display: flex; align-items: center; gap: 6px; cursor: pointer; }
+
+/* corpo branco */
+
+/* barras largas da tela inicial: todas da mesma cor */
+
+/* menu de baixo */
+
+/* telas internas */
+.nota-login { font-size: 13px; color: var(--cinza); line-height: 1.35; }
+
+/* botões e campos (alvo de toque de 44 px ou mais) */
+.botao { min-height: 48px; width: 100%; border: 0; border-radius: 10px; background: var(--azul); color: #ffffff; font-size: 16px; font-weight: 700; letter-spacing: 0.02em; display: flex; align-items: center; justify-content: center; gap: 8px; cursor: pointer; }
+.botao:disabled { opacity: 0.6; cursor: default; }
+.link { min-height: 44px; border: 0; background: transparent; color: var(--azul); font-size: 15px; font-weight: 600; cursor: pointer; text-decoration: underline; }
+.campo-login { display: flex; flex-direction: column; gap: 4px; }
+.campo-login label { font-size: 14px; font-weight: 600; }
+.campo-login input { height: 48px; border: 1.5px solid var(--linha); border-radius: 8px; padding: 0 12px; font-size: 16px; color: var(--tinta); background: #ffffff; }
+.campo-login input:focus { outline: 2px solid var(--azul-claro); outline-offset: 1px; border-color: var(--azul); }
+.senha-linha { position: relative; }
+.senha-linha input { width: 100%; padding-right: 64px; }
+.ver { position: absolute; right: 2px; top: 2px; height: 44px; min-width: 56px; border: 0; background: transparent; color: var(--azul); font-size: 14px; font-weight: 600; cursor: pointer; }
+
+/* login e digital */
+.login { background: var(--azul); }
+.login .topo-linha { height: auto; padding: 28px 18px 18px; justify-content: center; }
+.login .topo-linha img { height: 84px; }
+.folha-login { flex: 1; background: #ffffff; border-radius: 16px 16px 0 0; padding: 22px 18px calc(18px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 14px; overflow-y: auto; }
+.folha-login h1 { margin: 0; font-size: 20px; font-weight: 700; color: var(--azul); }
+.folha-login .nota-login { margin: 0; }
+.digital-icone { align-self: center; width: 84px; height: 84px; border-radius: 50%; background: var(--fundo); color: var(--azul); display: flex; align-items: center; justify-content: center; }
+
+/* quadro de pergunta (ativar a digital) */
+.fundo-quadro { position: fixed; inset: 0; background: rgba(22, 25, 29, 0.55); display: flex; align-items: flex-end; justify-content: center; z-index: 10; }
+.quadro { width: 100%; max-width: 480px; background: #ffffff; border-radius: 16px 16px 0 0; padding: 20px 18px calc(18px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 12px; }
+.quadro h2 { margin: 0; font-size: 18px; color: var(--azul); }
+.quadro p { margin: 0; font-size: 15px; line-height: 1.4; }
+
+/* chave liga e desliga da Ajuda */
+
+.aviso { position: fixed; left: 12px; right: 12px; bottom: calc(76px + env(safe-area-inset-bottom)); z-index: 20; background: var(--tinta); color: #ffffff; padding: 12px 14px; border-radius: 10px; font-size: 15px; line-height: 1.35; text-align: center; }
+.aviso[hidden] { display: none; }
+
+:focus-visible { outline: 3px solid var(--azul-claro); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }

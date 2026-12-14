@@ -22,6 +22,12 @@ const ehPdf = (b: Uint8Array) => new TextDecoder().decode(b.slice(0, 5)) === "%P
 type L = Record<string, unknown>;
 const logo = await Deno.readFile(new URL("../icons/logo-preto.png", import.meta.url));
 const tabelas: Record<string, L[]> = {
+  // orçamento separado da O.S. (ORC, 18/11/2026): numeração própria, vai sem numero_os
+  orcamentos: [{ id: "orc1", numero: 5, situacao: "enviado", criado_em: "2026-11-18T10:00:00Z", cliente_id: null, veiculo_id: null, desconto: 0, total: 206.18, custo: 81.68,
+    cliente: { nome: "Jadi Souza", telefone: "27997904328" }, veiculo: { placa: "KYN9G83", marca: "Chevrolet", modelo: "ONIX 1.4AT LTZ", ano: "2017/2018" },
+    reclamacao: "Suspensão", obs: "", validade: "2027-01-01", consultor_nome: "Danilo", tabela_preco: "vista", condicoes_pagamento: "" }],
+  orcamento_itens: [{ id: "oi1", orcamento_id: "orc1", posicao: 1, tipo: "peca", descricao: "BIELETA DA BARRA ESTABILIZADORA DIANTEIRA", qtd: 2, valor_unit: 53.09, custo_unit: 40.84, desconto: 0 },
+    { id: "oi2", orcamento_id: "orc1", posicao: 2, tipo: "servico", descricao: "SUBST. DA BIELETA", qtd: 2, valor_unit: 50, custo_unit: 0, desconto: 0 }],
   config: [{ id: 1, dados: { nome: "DTCar Centro Automotivo", endereco: "Rua Teste, 10 - Colatina/ES", telefone: "(27) 99999-0000", espelhoLegado: false,
     cobranca: { cooperativa: "0523", posto: "16", beneficiario: "85453", conta: "85453-7", especie: "05", jurosMes: 2, multa: 2 } } }],
   clientes: [{ id: "c1", nome: "João da Silva" }],
@@ -98,7 +104,7 @@ const cfg = tabelas.config[0].dados as L;
   const r = await w({ modelo: "cobranca", numero_os: 1865 });
   const t = String(r.texto);
   confere("cobrança: parcela em aberto, saldo e nome da empresa inteiro", /Parcela 2\/2/.test(t) && /1\.052,71/.test(t) && /01\/12\/2026/.test(t) && !/01\/11\/2026/.test(t)
-    && t.startsWith("Olá, Marbrasa Norte Mineradora Ltda!"), t);
+    && /^💳 \*Pagamento em aberto — OS 01865\*\n\n(Bom dia|Boa tarde|Boa noite), Marbrasa Norte Mineradora!/.test(t), t);
   await deve("cobrança de O.S. quitada", () => w({ modelo: "cobranca", numero_os: 1900 }), /nada a receber/);
   tabelas.ordens.push({ id: "o4", numero: 1500, status: "entregue", criado_em: "2025-01-01T12:00:00Z", cliente: { nome: "Antigo" }, veiculo: { placa: "BBB2B22" },
     total: 800, recebido: 0, finalizada_em: null, checkin: { legado: { a_receber: false } } });
@@ -114,7 +120,8 @@ const cfg = tabelas.config[0].dados as L;
 }
 {
   const r = await w({ modelo: "boas_vindas", cliente_id: "c1", telefone: "27999990000" });
-  confere("boas-vindas: primeiro nome e PARAR", /^Olá, João!/.test(String(r.texto)) && /PARAR/.test(String(r.texto)), r.texto);
+  confere("boas-vindas: título, tratamento pelo primeiro nome e PARAR",
+    /^👋 \*Bem-vindo à /.test(String(r.texto)) && /\n(Bom dia|Boa tarde|Boa noite), Sr\. João!\n/.test(String(r.texto)) && /PARAR/.test(String(r.texto)), r.texto);
 }
 {
   const r = await w({ modelo: "pronto", numero_os: 1887 });
@@ -136,7 +143,8 @@ await deve("nada para mandar", () => w({ numero_os: 1887 }), /texto, um modelo o
     && /^2026\/11\/[0-9a-f-]{36}\.pdf$/.test(String(arq.path)) && arq.tipo === "application/pdf" && Number(arq.bytes) > 1000 && pastas["whatsapp-envio"].size === 0, { r, arq });
   const ck = await w({ modelo: "orcamento", numero_os: 1887, anexo: { fonte: "os", documento: "entrada" } });
   confere("orçamento com outro PDF (checklist): mantém os itens no texto", /Bieleta dianteira/.test(String(ck.texto)), ck.texto);
-  confere("orçamento com PDF: mensagem curta (itens só no PDF)", /Segue o orçamento da OS 01887/.test(String(r.texto)) && !/Bieleta/.test(String(r.texto)) && /291,00/.test(String(r.texto)), r.texto);
+  confere("orçamento com PDF: mensagem curta (itens só no PDF)", /^📄 \*Orçamento — OS 01887\*/.test(String(r.texto))
+    && /Segue em anexo o orçamento/.test(String(r.texto)) && !/Bieleta/.test(String(r.texto)) && /291,00/.test(String(r.texto)), r.texto);
   const c = await w({ modelo: "orcamento", numero_os: 1887, anexo: { fonte: "os", documento: "orcamento" }, confirmar: true, pedido: "manda o orçamento" });
   const ult = chamadasFila.at(-1)!; const pa = (ult.p as L).arquivo as L;
   const guardado = pastas["whatsapp-envio"].get(String(pa.path));
@@ -169,6 +177,13 @@ confere("nome do PDF: longo continua terminando em .pdf; vazio vira documento.pd
   confere("tela apagou o texto (sem_texto): vai só o PDF", r.texto === "" && (r.arquivo as L).nome === "Orcamento_01887_ABC1D23.pdf", r);
 }
 await deve("fonte não aceita no WhatsApp", () => w({ numero_os: 1887, anexo: { fonte: "rh", id: "x" } }), /No WhatsApp vai um PDF/);
+{
+  // ORC: vai pelo telefone que o Danilo mandar, sem numero_os (o orçamento pode nem ter cliente cadastrado)
+  const r = await w({ telefone: "27997904328", texto: "Segue o orçamento.", anexo: { fonte: "orcamento", numero: 5 } });
+  confere("ORC: PDF do orçamento separado vai sem numero_os", (r.arquivo as L)?.nome === "Orcamento_ORC-00005_KYN9G83.pdf", r.arquivo);
+}
+await deve("ORC com numero_os é recusado (não é documento de O.S.)", () => w({ numero_os: 1887, anexo: { fonte: "orcamento", numero: 5 } }), /tire o numero_os/);
+await deve("ORC sem número no anexo", () => w({ telefone: "27997904328", texto: "x", anexo: { fonte: "orcamento" } }), /número do orçamento/);
 await deve("O.S. sem NF", () => w({ numero_os: 1887, anexo: { fonte: "nf" } }), /não tem NF anexada/);
 {
   // v34 não rodado: banco antigo não devolve "arquivo" na prévia — não deixa sair sem o PDF

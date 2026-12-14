@@ -1,7 +1,7 @@
 {
   "name": "dtcar-gestao",
   "productName": "DTCar Gestão",
-  "version": "1.1.1",
+  "version": "1.1.2",
   "description": "DTCar Gestão para Windows: abre com ou sem internet",
   "author": "DTCar Centro Automotivo",
   "main": "main.js",
@@ -23,10 +23,10 @@
     "appId": "br.com.dtcarcentroautomotivo.gestao",
     "productName": "DTCar Gestão",
     "copyright": "DTCar Centro Automotivo",
-    "files": ["main.js", "preload.js", "banco.js", "icone.png", "package.json"],
+    "files": ["main.js", "preload.js", "banco.js", "icone.png", "build/icon.ico", "package.json"],
     "extraResources": [{ "from": "site", "to": "site" }],
     "directories": { "output": "dist" },
-    "win": { "target": [{ "target": "nsis", "arch": ["x64"] }], "icon": "icone.png", "artifactName": "DTCar-Gestao-Setup.${ext}" },
+    "win": { "target": [{ "target": "nsis", "arch": ["x64"] }], "icon": "build/icon.ico", "artifactName": "DTCar-Gestao-Setup.${ext}" },
     "nsis": { "oneClick": true, "perMachine": false, "createDesktopShortcut": "always", "createStartMenuShortcut": true, "shortcutName": "DTCar Gestão", "deleteAppDataOnUninstall": false },
     "publish": [{ "provider": "github", "owner": "DaniloPj1", "repo": "dtcar-gestao", "releaseType": "release", "tagNamePrefix": "programa-v" }]
   }

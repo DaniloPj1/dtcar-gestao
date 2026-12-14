@@ -2,7 +2,7 @@
 # Uso: python3 tools_sw.py [nova-versao]   (sem argumento, só soma 1 na versão)
 import re, glob, sys, hashlib, json
 s = open("sw.js", encoding="utf-8").read()
-arqs = ["./", "index.html", "manifest.webmanifest"] + sorted(glob.glob("css/*.css")) + sorted(glob.glob("icons/*.png") + glob.glob("icons/*.jpg")) \
+arqs = ["./", "index.html", "manifest.webmanifest"] + sorted(glob.glob("css/*.css")) + sorted(glob.glob("icons/*.png") + glob.glob("icons/*.jpg")) + sorted(glob.glob("icons/clima/*.webp")) \
     + sorted(glob.glob("js/*.js")) + sorted(glob.glob("js/telas/*.js")) + sorted(glob.glob("vendor/**/*.js", recursive=True))
 s = re.sub(r"const ARQUIVOS = \[.*?\];", "const ARQUIVOS = [" + ", ".join('"%s"' % a.replace("\\", "/") for a in arqs) + "];", s, flags=re.S)
 v = int(re.search(r"dtcar-v(\d+)", s).group(1))

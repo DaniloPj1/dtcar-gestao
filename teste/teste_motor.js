@@ -1,7 +1,7 @@
 // Teste do motor do WhatsApp (motor-zap/motor.js) sem rede: banco e WhatsApp simulados.
 // Rodar: (cd motor-zap && npm ci) && node teste/teste_motor.js
 import { criarMotor, vinculado, lerConfig } from "../motor-zap/motor.js";
-import { paraGuardar, variacoes, jidParaEnvio, enviarTexto, midiaParaBaixar, pdfConfere } from "../motor-zap/whats.js";
+import { paraGuardar, grupoParaGuardar, variacoes, jidParaEnvio, enviarTexto, midiaParaBaixar, pdfConfere, chaveTel, participantesDoGrupo, grupoLiberado, grupoIgualAoEscolhido, listarGrupos, conferirGrupoAgora } from "../motor-zap/whats.js";
 import { readFileSync } from "node:fs";
 import { DisconnectReason } from "../motor-zap/node_modules/baileys/lib/index.js";
 import { writeFileSync, mkdtempSync } from "node:fs";
@@ -15,7 +15,7 @@ const CHAVE = "dtm_" + "a".repeat(64);
 // ---------- banco simulado com as mesmas regras do v24 ----------
 function banco() {
   const b = { sessao: new Map(), con: { situacao: "conectado", numero: "", dono: "", dono_id: null, dono_ate: 0, pedido: null, detalhe: "" },
-    chamadas: [], pdfs: {}, fora: false, chaveValida: CHAVE, agora: 1e6, sessaoEm: 0, fila: [], resultados: [], intervalos: false, proximo: 0, msgs: [], entregas: [], midias: [], semV28: false, zapFalha: 0 };
+    chamadas: [], pdfs: {}, fora: false, chaveValida: CHAVE, agora: 1e6, sessaoEm: 0, fila: [], resultados: [], intervalos: false, proximo: 0, msgs: [], entregas: [], midias: [], semV28: false, zapFalha: 0, robo: [], emailFalha: false };
   const erro = (msg, code) => ({ ok: false, status: 400, text: async () => JSON.stringify({ message: msg, code }) });
   const resp = (v) => ({ ok: true, status: 200, text: async () => (v === undefined ? "" : JSON.stringify(v)) });
   b.buscar = async (url, op) => {
@@ -29,6 +29,12 @@ function banco() {
         return resp({ url: "https://pasta.teste/" + f.arquivo.path, nome: f.arquivo.nome, tipo: "application/pdf", bytes: f.arquivo.bytes });
       }
       b.midias.push(a); return resp({ ok: true });
+    }
+    if (url.endsWith("/functions/v1/email")) { // v64: pulso do robô do e-mail (mesma chave do motor)
+      const a = JSON.parse(op.body); b.chamadas.push("email:" + a.acao);
+      if (op.headers.apikey !== "pub" || op.headers["x-dtcar-motor"] !== b.chaveValida) return { ok: false, status: 401, text: async () => '{"erro":"chave"}' };
+      if (b.emailFalha) return { ok: false, status: 502, text: async () => '{"erro":"e-mail não conectado"}' };
+      b.robo.push(a); return resp({ origem: "motor", olhados: 2, novos: 1, avisados: 1, pendencias: 1 });
     }
     if (url.startsWith("https://pasta.teste/")) { // v34: download do PDF pelo link temporário
       b.chamadas.push("pdf"); const x = b.pdfs[url.slice(20)];
@@ -51,6 +57,8 @@ function banco() {
     }
     if (nome === "whatsapp_motor_avisos") { b.avisosPedidos = (b.avisosPedidos || 0) + 1; return resp(0); }
     if (nome === "whatsapp_motor_mensagens") { for (const x of a.p_msgs) if (!b.msgs.some((y) => y.msg_id === x.msg_id)) b.msgs.push(x); return resp(a.p_msgs.length); }
+    if (nome === "whatsapp_motor_grupos_ler") { if (b.semV68) return erro("Could not find the function public.whatsapp_motor_grupos_ler", "PGRST202"); return resp(b.gruposLer || []); }
+    if (nome === "whatsapp_motor_grupo_mensagens") { b.grupoMsgs = b.grupoMsgs || []; if (b.grupoForaDoAr) return { ok: false, status: 503, text: async () => "{}" }; for (const x of a.p_msgs) if (!b.grupoMsgs.some((y) => y.msg_id === x.msg_id)) b.grupoMsgs.push(x); return resp(a.p_msgs.length); }
     if (nome === "whatsapp_motor_entrega") { if (b.semV28) return erro("Could not find the function public.whatsapp_motor_entrega", "PGRST202"); b.entregas.push(...a.p_lista); return resp(a.p_lista.length); }
     if (nome === "whatsapp_motor_resultado") {
       b.resultados.push(a); const f = b.fila.find((x) => x.id === a.p_fila_id); if (f) f.status = a.p_ok ? "enviada" : "erro";
@@ -97,7 +105,7 @@ const silencioso = { log() {}, error() {} };
 const fechamento = (codigo) => ({ connection: "close", lastDisconnect: { error: Object.assign(new Error("caiu " + codigo), { output: { statusCode: codigo } }) } });
 
 function novo(b, f, extra = {}) {
-  return criarMotor({ config: { url: "https://x.supabase.co", publica: "pub", chave: CHAVE, aparelho: "Galaxy A15" }, buscar: (u, o) => b.buscar(u, o), criarSocket: f.criar, saida: silencioso, agora: () => b.agora, esperasGravar: [0, 0, 0], esperarDigitando: async () => {}, ...extra });
+  return criarMotor({ config: { url: "https://x.supabase.co", publica: "pub", chave: CHAVE, aparelho: "Galaxy A15" }, buscar: (u, o) => b.buscar(u, o), criarSocket: f.criar, saida: silencioso, agora: () => b.agora, esperasGravar: [0, 0, 0], esperarDigitando: async () => {}, versaoWa: async () => [2, 3000, 1], ...extra });
 }
 // sessão vinculada pelo QR (só creds.me), com bytes no formato do conversor da biblioteca
 function sessaoVinculada(b) {
@@ -250,6 +258,40 @@ function sessaoVinculada(b) {
   await m.encerrar();
 }
 
+// 1f2) v68 (motor 3.9): mensagens do grupo escolhido na tela são guardadas; qualquer outro grupo é ignorado
+{
+  const b = banco(), f = fabrica(); sessaoVinculada(b); const m = novo(b, f);
+  b.gruposLer = [{ apelido: "servicos", jid: "120363000000000002@g.us" }];
+  await m.pulso(); await espera(); const s = f.sockets[0]; await s.emitir("connection.update", { connection: "open" }); await espera();
+  await m.pulso(); await espera(); // o sinal renova a lista de grupos a ouvir
+  confere("grupo: motor pediu a lista de grupos escolhidos", m.st.gruposOuvidos.length === 1 && m.st.gruposOuvidos[0].jid === "120363000000000002@g.us", JSON.stringify(m.st.gruposOuvidos));
+  await s.emitir("messages.upsert", { type: "notify", messages: [
+    { key: { id: "GA1", remoteJid: "120363000000000002@g.us", participant: "5527999674855@s.whatsapp.net" }, pushName: "Tiago", messageTimestamp: 1793736000, message: { conversation: "Agendamento placa ABC1D23 sexta" } },
+    { key: { id: "GB1", remoteJid: "120363000000000009@g.us", participant: "5527911112222@s.whatsapp.net" }, message: { conversation: "outro grupo" } },
+    { key: { id: "RI1", remoteJid: "5527999112233@s.whatsapp.net" }, message: { conversation: "individual" } }] });
+  await espera();
+  confere("grupo: guarda a do grupo escolhido, com quem escreveu", (b.grupoMsgs || []).length === 1 && b.grupoMsgs[0].msg_id === "GA1" && b.grupoMsgs[0].remetente_tel === "5527999674855" && b.grupoMsgs[0].remetente_nome === "Tiago", JSON.stringify(b.grupoMsgs));
+  confere("grupo: outro grupo não é guardado nem vai ao banco", !(b.grupoMsgs || []).some((x) => x.msg_id === "GB1"));
+  confere("grupo: a individual continua indo só para as conversas de cliente", b.msgs.length === 1 && b.msgs[0].msg_id === "RI1" && !(b.grupoMsgs || []).some((x) => x.msg_id === "RI1"));
+  // minha própria mensagem no grupo (fromMe)
+  await s.emitir("messages.upsert", { type: "notify", messages: [{ key: { id: "GA2", remoteJid: "120363000000000002@g.us", fromMe: true }, message: { conversation: "Resumo do agendamento" } }] }); await espera();
+  confere("grupo: mensagem da oficina no grupo também é guardada (de_mim)", b.grupoMsgs.some((x) => x.msg_id === "GA2" && x.de_mim === true));
+  // banco fora: fica aqui e vai no próximo sinal
+  b.grupoForaDoAr = true;
+  await s.emitir("messages.upsert", { type: "notify", messages: [{ key: { id: "GA3", remoteJid: "120363000000000002@g.us", participant: "5527999674855@s.whatsapp.net" }, message: { conversation: "Contato do cliente" } }] }); await espera();
+  confere("grupo: banco fora, a mensagem fica guardada no motor", m.st.aGuardarGrupo.length === 1 && !b.grupoMsgs.some((x) => x.msg_id === "GA3"));
+  b.grupoForaDoAr = false; await m.pulso(); await espera();
+  confere("grupo: vai no próximo sinal", m.st.aGuardarGrupo.length === 0 && b.grupoMsgs.some((x) => x.msg_id === "GA3"));
+  await m.encerrar();
+}
+{ // sem o v68 no banco: nenhum grupo é ouvido e o motor segue normal
+  const b = banco(), f = fabrica(); sessaoVinculada(b); b.semV68 = true; const m = novo(b, f);
+  await m.pulso(); await espera(); const s = f.sockets[0]; await s.emitir("connection.update", { connection: "open" }); await espera(); await m.pulso(); await espera();
+  await s.emitir("messages.upsert", { type: "notify", messages: [{ key: { id: "GZ1", remoteJid: "120363000000000002@g.us" }, message: { conversation: "oi" } }] }); await espera();
+  confere("grupo: sem o v68 no banco não ouve grupo nenhum", m.st.gruposOuvidos.length === 0 && m.st.aGuardarGrupo.length === 0);
+  await m.encerrar();
+}
+
 // 1g) v38 (motor 3.4): pacote — mensagens seguidas para o mesmo número saem no mesmo sinal; outro número espera o intervalo
 {
   const b = banco(), f = fabrica(); sessaoVinculada(b); b.intervalos = true; const esperas = [];
@@ -335,6 +377,22 @@ function sessaoVinculada(b) {
     const certo = c.esperado === null ? r === null : r && Object.entries(c.esperado).every(([k, v]) => r[k] === v);
     confere("paraGuardar: " + c.nome, certo, JSON.stringify(r));
   }
+  { // v68: grupoParaGuardar
+    const gr = [{ apelido: "servicos", jid: "120363000000000002@g.us" }];
+    const ok = grupoParaGuardar({ key: { id: "Q1", remoteJid: "120363000000000002@g.us", participant: "111@lid", participantAlt: "5527999674855@s.whatsapp.net" }, pushName: "Tiago", messageTimestamp: 1793736000, message: { extendedTextMessage: { text: "oi" } } }, gr);
+    confere("grupoParaGuardar: número vem do participantAlt quando o participante é @lid", ok && ok.remetente_tel === "5527999674855" && ok.grupo_jid === "120363000000000002@g.us" && ok.texto === "oi", JSON.stringify(ok));
+    confere("grupoParaGuardar: grupo fora da lista = null", grupoParaGuardar({ key: { id: "Q2", remoteJid: "1@g.us" }, message: { conversation: "x" } }, gr) === null);
+    confere("grupoParaGuardar: conversa individual = null", grupoParaGuardar({ key: { id: "Q3", remoteJid: "5527999112233@s.whatsapp.net" }, message: { conversation: "x" } }, gr) === null);
+    confere("grupoParaGuardar: mensagem sem conteúdo (aviso interno) = null", grupoParaGuardar({ key: { id: "Q4", remoteJid: "120363000000000002@g.us" }, message: { protocolMessage: {} } }, gr) === null);
+    confere("grupoParaGuardar: contato vira tipo contato", (grupoParaGuardar({ key: { id: "Q5", remoteJid: "120363000000000002@g.us" }, message: { contactMessage: { displayName: "Maria", vcard: "BEGIN:VCARD" } } }, gr) || {}).tipo === "contato");
+    // v69 (motor 3.10): o telefone do contato vem só dentro do vCard
+    const cc = grupoParaGuardar({ key: { id: "Q6", remoteJid: "120363000000000002@g.us" }, message: { contactMessage: { displayName: "João Silva", vcard: "BEGIN:VCARD\nVERSION:3.0\nFN:João Silva\nTEL;type=CELL;type=VOICE;waid=5527998881234:+55 27 99888-1234\nEND:VCARD" } } }, gr);
+    confere("grupoParaGuardar: contato leva nome e telefone do vCard", cc && cc.texto === "[contato] João Silva: 5527998881234", JSON.stringify(cc));
+    const c2 = grupoParaGuardar({ key: { id: "Q7", remoteJid: "120363000000000002@g.us" }, message: { contactsArrayMessage: { contacts: [{ displayName: "Ana", vcard: "BEGIN:VCARD\nTEL:(27) 3722-1000\nEND:VCARD" }, { displayName: "Sem fone", vcard: "BEGIN:VCARD\nEND:VCARD" }] } } }, gr);
+    const c3 = grupoParaGuardar({ key: { id: "Q8", remoteJid: "120363000000000002@g.us" }, message: { contactMessage: { displayName: "Rita", vcard: "BEGIN:VCARD\nitem1.TEL;waid=5527988887777:+55 27 98888-7777\nitem1.X-ABLabel:celular\nEND:VCARD" } } }, gr);
+    confere("grupoParaGuardar: vCard do iPhone (item1.TEL) também vale", c3 && c3.texto === "[contato] Rita: 5527988887777", JSON.stringify(c3));
+    confere("grupoParaGuardar: vários contatos, sem waid usa os dígitos; sem telefone é ignorado", c2 && c2.texto === "[contato] Ana: 2737221000", JSON.stringify(c2));
+  }
   for (const c of casos.midiaParaBaixar || []) {
     const r = midiaParaBaixar(c.m);
     const certo = c.esperado === null ? r === null : r && Object.entries(c.esperado).every(([k, v]) => (k === "pular" ? (v ? !!r.pular : !r.pular) : r[k] === v));
@@ -344,6 +402,29 @@ function sessaoVinculada(b) {
   const sock = { onWhatsApp: async (n) => [{ exists: n === "552799112233", jid: n + "@s.whatsapp.net" }] };
   confere("jid: conta antiga sem o 9 é achada", (await jidParaEnvio(sock, "5527999112233")) === "552799112233@s.whatsapp.net");
   confere("jid: número sem WhatsApp devolve null", (await jidParaEnvio({ onWhatsApp: async () => [] }, "5527999112233")) === null);
+  // v65: grupo (mesmos casos do teste da função zap)
+  for (const c of casos.chaveTel) confere("chave do telefone " + (c.tel || "(vazio)"), chaveTel(c.tel) === c.esperado, chaveTel(c.tel));
+  for (const c of casos.grupos) {
+    const pp = participantesDoGrupo(c.meta);
+    const r = grupoLiberado({ participantes: pp, autorizados: c.autorizados, meuNumero: c.meu });
+    confere("grupo: " + c.nome, r.ok === c.ok && (!c.motivo || r.motivo.includes(c.motivo)), r.motivo);
+  }
+  for (const c of casos.grupoIgual) {
+    const r = grupoIgualAoEscolhido({ ids: c.agora }, c.escolhidos);
+    confere("grupo igual ao escolhido: " + c.nome, r.ok === c.ok, r.motivo);
+  }
+  {
+    const meta = {
+      "123@g.us": { subject: "Financeiro", participants: [{ id: "5527988881111@s.whatsapp.net" }, { id: "5527997696545@s.whatsapp.net" }] },
+      "456@g.us": { subject: "Clientes", participants: [{ id: "5527988881111@s.whatsapp.net" }, { id: "5527991234567@s.whatsapp.net" }] },
+    };
+    const sock = { groupFetchAllParticipating: async () => meta, groupMetadata: async (j) => meta[j], user: { id: "5527988881111:1@s.whatsapp.net" } };
+    const lista = await listarGrupos(sock, ["5527997696545"], "5527988881111");
+    confere("lista de grupos: autorizado primeiro, grupo com cliente barrado",
+      lista.length === 2 && lista[0].autorizado === true && lista[1].autorizado === false, JSON.stringify(lista.map(g => [g.nome, g.autorizado])));
+    const mudou = await conferirGrupoAgora(sock, { jid: "123@g.us", ids: ["5527988881111@s.whatsapp.net"], numeros: ["5527997696545"] }, "5527988881111");
+    confere("envio: grupo que mudou de participantes não recebe", mudou.ok === false && mudou.motivo.includes("mudou de participantes"), mudou.motivo);
+  }
 }
 
 // 2) quedas
@@ -448,6 +529,31 @@ function sessaoVinculada(b) {
   let erro = ""; try { lerConfig({ arquivo: arq, site }); } catch (e) { erro = e.message; }
   confere("config: chave com formato errado é recusada", /formato/.test(erro), erro);
   confere("vinculado pelo QR (me) e pelo código (registered)", vinculado({ me: { id: "x" } }) && vinculado({ registered: true }) && !vinculado({}));
+}
+
+// ---------- robô do e-mail (v64): o mesmo motor dá o pulso, isolado do WhatsApp ----------
+{
+  const b = banco(), f = fabrica(); sessaoVinculada(b); const m = novo(b, f);
+  await m.pulso();
+  confere("robô do e-mail: o pulso do motor chama a função email", b.chamadas.includes("email:robo"), b.chamadas);
+  confere("robô do e-mail: vai com a chave do motor, sem segredo de servidor", b.robo.length === 1 && b.robo[0].acao === "robo", b.robo);
+  const antes = b.chamadas.filter((c) => c === "email:robo").length;
+  await m.pulso();
+  confere("robô do e-mail: não chama a cada pulso de 30 s (espera o intervalo)",
+    b.chamadas.filter((c) => c === "email:robo").length === antes, b.chamadas);
+  b.agora += 6 * 60000;
+  await m.pulso();
+  confere("robô do e-mail: chama de novo depois do intervalo",
+    b.chamadas.filter((c) => c === "email:robo").length === antes + 1, b.chamadas);
+  await m.encerrar("fim");
+}
+{
+  // e-mail com problema (função não publicada, caixa desconectada) não pode derrubar o WhatsApp
+  const b = banco(), f = fabrica(); sessaoVinculada(b); b.emailFalha = true; const m = novo(b, f);
+  await m.pulso();
+  confere("robô do e-mail: erro no e-mail não impede o pulso do WhatsApp",
+    b.chamadas.includes("whatsapp_motor_pulso"), b.chamadas);
+  await m.encerrar("fim");
 }
 
 console.log(ok.map((x) => "OK " + x).join("\n")); console.log("FALHAS", JSON.stringify(falhas));

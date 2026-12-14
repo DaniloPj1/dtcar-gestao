@@ -3,7 +3,9 @@
 // o mesmo arquivo que o app do mecânico (/mecanico/) lê. Cada ação grava na hora.
 import { html, useState } from "../lib.js";
 import { api } from "../api.js";
-import { useApp, Campo, Texto, Seg, Modal } from "../ui.js";
+import { PAPEIS } from "../regras.js";
+import { useApp, Campo, Texto, Seg, Modal, useQuadrosDobraveis } from "../ui.js";
+import { AcessoApp } from "./admin.js";
 import { SISTEMAS_PADRAO, ICONES, ICONE_D, TIPOS, pecasDoSistema, novoId } from "../appmecanico.js";
 
 const Icone = ({ nome, tam = 28 }) => html`<svg aria-hidden="true" width=${tam} height=${tam} viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d=${ICONE_D[nome] || ICONE_D.chave}></path></svg>`;
@@ -13,7 +15,10 @@ const lista = t => String(t || "").split(/[,;]/).map(x => x.trim()).filter(Boole
 const descPos = p => p.pm === "chips" ? "Diant. | Tras. | Os 2" : p.pm === "chips2" ? "Dianteira | Traseira | As 2" : Array.isArray(p.pm) ? p.pm.join(" | ") + " (pode marcar mais de uma)" : "";
 
 export function AppMecanico() {
-  const { cfg, avisar, recarregar } = useApp();
+  useQuadrosDobraveis("app-mecanico");   // clicar no título do quadro esconde/mostra o conteúdo (25/11/2026)
+  const { cfg, dados, avisar, recarregar } = useApp();
+  const salvarAcesso = async c => { try { await api.salvarConfig(c); await recarregar(["config"]); avisar("Acesso ao app atualizado. Vale na próxima vez que a pessoa abrir o app."); } catch (e) { avisar(e.message, true); } };
+  const usuarios = (dados.perfis || []).filter(p => p.papel !== "pendente" && p.ativo !== false);
   const [sid, setSid] = useState(SISTEMAS_PADRAO[0].id), [ed, setEd] = useState(null), [salvando, setSalvando] = useState(false);
   const sis = SISTEMAS_PADRAO.find(s => s.id === sid);
   const pecas = pecasDoSistema(cfg, sis, true);
@@ -51,7 +56,11 @@ export function AppMecanico() {
       <div class="acoes"><a class="btn btn-pri" href=${ARQUIVO_APP} download="DTCar-app.apk">Baixar o app (APK)</a></div>
       <span class="dica">Para instalar: abra o arquivo no celular e, se o Android pedir, permita "instalar apps desconhecidos" para o navegador. Desinstale a versão anterior antes de instalar esta (a 1.5.0 traz o Diagnóstico OBD pelo adaptador ELM327); sem desinstalar, o Android recusa a instalação. As telas novas chegam sozinhas, sem instalar de novo.</span>
     </section>
-    <section class="card"><h2>App do mecânico · itens da lista</h2>
+    <section class="card" id="acesso-app"><h2>Quem usa o app</h2>
+      <span class="dica">Ligue o app de cada pessoa e marque as telas que ela vê. Sem mexer, administrador e consultor entram com todas as telas e o mecânico não entra. O login e a senha são criados na tela Equipe. Vale na próxima vez que a pessoa abrir o app.</span>
+      <div class="lista">${usuarios.map(p => html`<div class="linha" key=${p.id}><span class="meio"><strong>${p.nome}</strong><span>${PAPEIS[p.papel] || p.papel}</span></span><${AcessoApp} p=${p} cfg=${cfg} salvar=${salvarAcesso} /></div>`)}</div>
+    </section>
+    <section class="card"><h2>Itens da lista do mecânico no app</h2>
       <span class="dica">É o que o mecânico vê para marcar ao receber um veículo, separado por sistema. Cada mudança vale na hora; o app pega na próxima vez que for aberto.</span>
       <div class="seg" role="group" aria-label="Sistema">${SISTEMAS_PADRAO.map(s => html`<button type="button" key=${s.id} aria-pressed=${s.id === sid ? "true" : "false"} onClick=${() => setSid(s.id)}>${s.nome}</button>`)}</div>
       <div class="am-lista">${pecas.map(p => html`<div key=${p.id} class=${"am-linha" + (p.oculto ? " am-off" : "")}>

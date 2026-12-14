@@ -35,7 +35,7 @@ const TITULO = Object.fromEntries(RELATORIOS.flatMap(([, l]) => l.map(([k, t]) =
 const isoDia = d => d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
 const diaDe = iso => iso ? isoDia(new Date(iso)) : "";
 const n = v => Number(v) || 0;
-const valorItem = i => i.fornecida_cliente || i.aprovado === false ? 0 : n(i.qtd) * n(i.valor_unit) - n(i.desconto);
+export const valorItem = i => i.fornecida_cliente || i.aprovado === false ? 0 : n(i.qtd) * n(i.valor_unit) - n(i.desconto);
 const custoItem = i => i.fornecida_cliente || i.aprovado === false ? 0 : n(i.qtd) * n(i.custo_unit);
 const pctF = v => v === null || v === undefined || !isFinite(v) ? "—" : Math.round(v) + "%";
 const FMT = { reais: v => reais(v), qtd: v => qtdFmt(v), data: v => v ? fmtData(v) : "—", pct: pctF, txt: v => v ?? "" };
@@ -104,7 +104,7 @@ function useCarga(fn, deps) {
 }
 const Carregando = ({ erro }) => erro ? html`<div class="erros">Não foi possível carregar: ${erro}</div>` : html`<section class="card"><div class="esqueleto"></div></section>`;
 /** agrupa as linhas da função relatorio_itens por O.S. */
-function agruparOS(linhas) {
+export function agruparOS(linhas) {
   const m = new Map();
   for (const l of linhas || []) {
     let o = m.get(l.ordem_id);
@@ -115,11 +115,11 @@ function agruparOS(linhas) {
   for (const o of m.values()) {
     const s = t => o.itens.filter(i => i.tipo === t);
     o.servicos = s("servico").reduce((a, i) => a + valorItem(i), 0); o.pecas = s("peca").reduce((a, i) => a + valorItem(i), 0); o.terceiros = s("terceiro").reduce((a, i) => a + valorItem(i), 0);
-    o.custo = o.itens.reduce((a, i) => a + (i.tipo === "servico" ? 0 : custoItem(i)), 0); o.horas = s("servico").reduce((a, i) => a + n(i.horas), 0);
+    o.custo = o.itens.reduce((a, i) => a + custoItem(i), 0); o.horas = s("servico").reduce((a, i) => a + n(i.horas), 0);   // custo com a mão de obra (comissão, v61)
   }
   return [...m.values()];
 }
-const faturadas = l => l.filter(o => ["entregue", "recusado"].includes(o.status) && o.total > 0);
+export const faturadas = l => l.filter(o => ["entregue", "recusado"].includes(o.status) && o.total > 0);
 
 /* =================== relatórios =================== */
 function RelHistorico() {
@@ -138,13 +138,13 @@ function RelHistorico() {
     { t: base === "entrega" ? "Entrega" : "Abertura", v: o => diaDe(base === "entrega" ? o.entregue_em : o.criado_em), f: "data" },
     { t: "Placa", v: o => exPlaca(o.placa) }, { t: "Veículo", v: o => o.veiculo }, { t: "Cliente", v: o => o.cliente }, { t: "Mecânico", v: o => o.mecanico },
     { t: "Serviços", v: o => descServ(o), cls: () => "col-larga" }, { t: "Peças", v: o => o.pecas, f: "reais" }, { t: "Mão de obra", v: o => o.servicos + o.terceiros, f: "reais" },
-    { t: "Total", v: o => o.total, f: "reais" }, { t: "Custo peças", v: o => o.custo, f: "reais" },
+    { t: "Total", v: o => o.total, f: "reais" }, { t: "Custo", v: o => o.custo, f: "reais" },
     { t: "Margem", v: o => o.total ? (o.total - o.custo) / o.total * 100 : null, f: "pct" }, { t: "Situação", v: o => (situacaoOS(o) || {}).curto || o.status },
   ];
   const colsIt = [{ t: "O.S.", v: i => String(i._o.numero).padStart(5, "0") }, { t: "Data", v: i => diaDe(base === "entrega" ? i._o.entregue_em : i._o.criado_em), f: "data" }, { t: "Placa", v: i => exPlaca(i._o.placa) },
     { t: "Cliente", v: i => i._o.cliente }, { t: "Tipo", v: i => ({ servico: "Serviço", peca: "Peça", terceiro: "Terceiro" }[i.tipo]) }, { t: "Descrição", v: i => i.descricao, sub: i => i.aprovado === false ? "não aprovado" : i.fornecida_cliente ? "peça do cliente" : "" },
-    { t: "Qtd.", v: i => i.qtd, f: "qtd" }, { t: "Valor", v: i => valorItem(i), f: "reais" }, { t: "Custo", v: i => i.tipo === "servico" ? "" : custoItem(i), f: "reais", sub: i => i.nfe_ref || "" },
-    { t: "Margem", v: i => i.tipo !== "servico" && custoItem(i) > 0 && valorItem(i) > 0 ? (valorItem(i) - custoItem(i)) / valorItem(i) * 100 : null, f: "pct" }];
+    { t: "Qtd.", v: i => i.qtd, f: "qtd" }, { t: "Valor", v: i => valorItem(i), f: "reais" }, { t: "Custo", v: i => custoItem(i), f: "reais", sub: i => i.nfe_ref || "" },   // v61: serviço tem custo (comissão)
+    { t: "Margem", v: i => custoItem(i) > 0 && valorItem(i) > 0 ? (valorItem(i) - custoItem(i)) / valorItem(i) * 100 : null, f: "pct" }];
   const tot = { numero: "", custo: lista.reduce((s, o) => s + o.custo, 0), total: lista.reduce((s, o) => s + o.total, 0), pecas: lista.reduce((s, o) => s + o.pecas, 0), servicos: lista.reduce((s, o) => s + o.servicos, 0), terceiros: lista.reduce((s, o) => s + o.terceiros, 0), itens: [] };
   const exportar = () => det ? baixarCSV("historico-itens-" + de + "-a-" + ate, colsIt, itens) : baixarCSV("historico-os-" + de + "-a-" + ate, colsOS, lista, tot);
   return html`<${Moldura} chave="historico" de=${de} ate=${ate} setPer=${setPer} exportar=${exportar} legenda=${lista.length + " O.S."}
@@ -210,16 +210,16 @@ function RelColaboradores() {
   const [quem, setQuem] = useState("");
   const [lin, erro] = useCarga(() => api.apontamentos.listar({ desde: limites(de, ate)[0], ate: limites(de, ate)[1] }), [de, ate]);
   const ordens = useMemo(() => Object.fromEntries((dados.ordens || []).map(o => [o.id, o])), [dados.ordens]);
-  const linhas = useMemo(() => (lin || []).filter(s => !quem || s.perfil_id === quem).map(s => { const o = ordens[s.ordem_id] || {}; const v = o.veiculo || {};
+  const linhas = useMemo(() => (lin || []).filter(s => !quem || s.perfil_id === quem).map(s => { const o = ordens[s.ordem_id] || {}; const v = s.ordem_id ? (o.veiculo || {}) : { placa: s.placa };
     return { ...s, numero: s.os_numero || o.numero, placa: v.placa || "", veiculo: [v.marca, v.modelo].filter(Boolean).join(" "), cliente: (o.cliente || {}).nome || "", minutos: minutosDe(s), executados: (s.itens_executados || []).length, indicou: (Array.isArray(s.indicacoes) ? s.indicacoes : []).map(i => i.descricao + " → " + i.para_nome).join("; ") }; }), [lin, quem, ordens]);
-  const porPessoa = useMemo(() => { const g = new Map(); for (const x of linhas) { const k = x.perfil_nome || "?"; const y = g.get(k) || { k, servicos: 0, carros: new Set(), minutos: 0 }; y.servicos++; y.carros.add(x.ordem_id); y.minutos += x.minutos; g.set(k, y); } return [...g.values()].map(y => ({ k: y.k, servicos: y.servicos, carros: y.carros.size, minutos: y.minutos })); }, [linhas]);
+  const porPessoa = useMemo(() => { const g = new Map(); for (const x of linhas) { const k = x.perfil_nome || "?"; const y = g.get(k) || { k, servicos: 0, carros: new Set(), minutos: 0 }; y.servicos++; y.carros.add(x.ordem_id || "placa:" + x.placa); y.minutos += x.minutos; g.set(k, y); } return [...g.values()].map(y => ({ k: y.k, servicos: y.servicos, carros: y.carros.size, minutos: y.minutos })); }, [linhas]);
   const cols = [{ t: "Colaborador", v: x => x.perfil_nome }, { t: "Início", v: x => fmtDataHora(x.inicio) }, { t: "Fim", v: x => x.fim ? fmtDataHora(x.fim) : "—" }, { t: "Tempo", v: x => horasTxt(x.minutos) },
-    { t: "O.S.", v: x => x.numero ? numOS(x.numero) : "—" }, { t: "Placa", v: x => exPlaca(x.placa) }, { t: "Veículo", v: x => x.veiculo }, { t: "Cliente", v: x => x.cliente },
-    { t: "Situação", v: x => SITUACAO_AP[x.situacao] || x.situacao }, { t: "Pausa", v: x => x.motivo_pausa || "" }, { t: "Itens executados", v: x => x.executados, f: "qtd" }, { t: "Indicou", v: x => x.indicou }];
+    { t: "O.S.", v: x => x.numero ? numOS(x.numero) : x.avulso ? "sem O.S. ainda" : "—" }, { t: "Placa", v: x => exPlaca(x.placa) }, { t: "Veículo", v: x => x.veiculo }, { t: "Cliente", v: x => x.cliente },
+    { t: "Situação", v: x => SITUACAO_AP[x.situacao] || x.situacao }, { t: "Pausa", v: x => x.motivo_pausa || "" }, { t: "Itens executados", v: x => x.executados, f: "qtd" }, { t: "O que fez", v: x => x.feito_texto || "" }, { t: "Indicou", v: x => x.indicou }];
   const pessoas = (dados.perfis || []).filter(p => p.papel !== "pendente");
   return html`<${Moldura} chave="colaboradores" de=${de} ate=${ate} setPer=${setPer} exportar=${() => baixarCSV("colaboradores-" + de + "-a-" + ate, cols, linhas)}
     filtros=${html`<div class="filtros-linha"><div class="campo"><label for="rel-quem">Colaborador</label><select id="rel-quem" class="inp" value=${quem} onChange=${e => setQuem(e.target.value)}><option value="">Todos</option>${pessoas.map(p => html`<option key=${p.id} value=${p.id}>${p.nome}</option>`)}</select></div></div>`}>
-    ${!lin ? html`<${Carregando} erro=${erro} />` : html`<${Kpis} itens=${[["Serviços apontados", qtdFmt(linhas.length)], ["Carros", qtdFmt(new Set(linhas.map(x => x.ordem_id)).size)], ["Tempo trabalhado", horasTxt(linhas.reduce((t, x) => t + x.minutos, 0))]]} />
+    ${!lin ? html`<${Carregando} erro=${erro} />` : html`<${Kpis} itens=${[["Serviços apontados", qtdFmt(linhas.length)], ["Carros", qtdFmt(new Set(linhas.map(x => x.ordem_id || "placa:" + x.placa)).size)], ["Tempo trabalhado", horasTxt(linhas.reduce((t, x) => t + x.minutos, 0))]]} />
       ${porPessoa.length > 1 ? html`<section class="card"><h2>Por colaborador</h2><${Tabela} cols=${[{ t: "Colaborador", v: x => x.k }, { t: "Serviços", v: x => x.servicos, f: "qtd" }, { t: "Carros", v: x => x.carros, f: "qtd" }, { t: "Tempo", v: x => horasTxt(x.minutos) }]} linhas=${porPessoa} /></section>` : null}
       <section class="card"><${Tabela} cols=${cols} linhas=${linhas} vazio="Nenhum serviço apontado pelo app no período." /></section>
       <p class="dica">Apontamentos feitos em “Iniciar serviço” no app do celular. O tempo desconta as pausas. No app, cada colaborador vê o próprio histórico por quinzena.</p>`}

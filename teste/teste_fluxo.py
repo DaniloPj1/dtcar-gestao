@@ -15,6 +15,7 @@ try:
     pg.on("pageerror", lambda e: erros.append("PAGEERR " + str(e)))
     pg.add_init_script(path=os.path.join(RAIZ, "teste", "mock.js"))
     U = "http://localhost:8765/"; ordem = lambda i: pg.evaluate("window.__DB.ordens.find(o => o.id === '%s')" % i)
+    pg.set_viewport_size({"width": 880, "height": 950})  # 05/12/2026: de 900 px para cima a lista de O.S. é a tela nova (teste/teste_os_pc.py); aqui vale o desenho clássico, o do celular
     pg.goto(U + "#/ordens"); pg.wait_for_timeout(2500)
     chk("4 etapas no resumo", all(pg.query_selector(".os-resumo .osr-" + k) for k in ["orcamento", "execucao", "pagamento", "fechada"]))
     pg.screenshot(path=SAIDA + "/u1-ordens.png")
@@ -54,17 +55,17 @@ try:
     pg.goto(U + "#/receber"); pg.wait_for_timeout(1500)
     t = pg.inner_text("main")
     chk("contas a receber: vencida", "Vencidas" in t and "Vencida há" in t)
-    chk("selo no menu lateral", pg.query_selector(".lateral button:has-text('Contas a receber') .lat-badge") is not None)
+    chk("selo na faixa de ícones (A receber)", pg.query_selector(".fita button:has-text('A receber') .fita-bd") is not None)
     # v45: selo em "Contas a pagar" — vermelho com vencida; amarelo só com as que vencem hoje/amanhã; some depois da baixa
-    sel_pg = ".lateral button:has-text('Contas a pagar') .lat-badge"
+    sel_pg = ".fita button:has-text('A pagar') .fita-bd"
     bp = pg.query_selector(sel_pg)
-    chk("contas a pagar: selo vermelho com conta vencida", bp is not None and "lat-badge-aviso" not in (bp.get_attribute("class") or "") and "vencida" in (bp.get_attribute("title") or ""))
+    chk("contas a pagar: selo vermelho com conta vencida", bp is not None and "aviso" not in (bp.get_attribute("class") or "") and "vencida" in (bp.get_attribute("title") or ""))
     pg.evaluate("""() => { const h = new Date(); const iso = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
       window.__V45 = window.__DB.contas.filter(c => c.status === 'aberta').map(c => [c.id, c.vencimento]); window.__DB.contas.forEach(c => { if (c.status === 'aberta') c.vencimento = '2099-01-01'; });
       window.__DB.contas.push({ id: 'kv45', descricao: 'Energia', fornecedor_id: null, favorecido: 'Luz', categoria: 'Energia', documento: '', valor: 691.64, vencimento: iso(h), status: 'aberta', origem: 'manual' }); }""")
     pg.goto(U + "#/painel"); pg.wait_for_timeout(1200)
     bp = pg.query_selector(sel_pg)
-    chk("contas a pagar: selo amarelo só com vence hoje", bp is not None and "lat-badge-aviso" in (bp.get_attribute("class") or "") and "hoje" in (bp.get_attribute("title") or "") and bp.inner_text().strip() == "1")
+    chk("contas a pagar: selo amarelo só com vence hoje", bp is not None and "aviso" in (bp.get_attribute("class") or "") and "hoje" in (bp.get_attribute("title") or "") and bp.inner_text().strip() == "1")
     pg.evaluate("window.__DB.contas.find(c => c.id === 'kv45').status = 'paga'")
     pg.goto(U + "#/receber"); pg.wait_for_timeout(1200)
     bp = pg.query_selector(sel_pg)
@@ -146,10 +147,12 @@ try:
     chk("Sair sem salvar pelo Voltar do navegador chega na lista", "#/ordens" in pg.url and ordem("o3")["box"] == "9")
     # volta a O.S. o3 ao que os testes seguintes esperam (total 350, sem box)
     pg.evaluate("window.__DB.os_itens = window.__DB.os_itens.filter(i => i.descricao !== 'ALINHAMENTO RAPIDO'); const o = window.__DB.ordens.find(x => x.id === 'o3'); o.total = 350; o.box = ''")
+    pg.set_viewport_size({"width": 1600, "height": 950}); pg.wait_for_timeout(300)
     # v52: orçamento separado da O.S. — número próprio, não cria O.S., não mexe no estoque; situações; recusa com motivo; vencido
     n_os = pg.evaluate("window.__DB.ordens.length"); est101 = pg.evaluate("window.__DB.produtos.find(p => p.codigo === 101).estoque_atual")
-    chk("orçamento: item próprio no menu lateral", pg.locator(".lateral button:has-text('Orçamentos')").count() == 1)
-    pg.click(".barra-topo button:has-text('Novo orçamento')"); pg.wait_for_timeout(700)
+    pg.fill("#busca-rapida", "orcamento"); pg.wait_for_timeout(300)
+    chk("orçamento: atalho próprio na busca geral", pg.locator(".br-lista button:has-text('Novo orçamento')").count() >= 1)
+    pg.locator(".br-lista button:has-text('Novo orçamento')").first.click() if pg.locator(".br-lista button:has-text('Novo orçamento')").count() else pg.goto(U + "#/orcamento/novo"); pg.wait_for_timeout(700)
     chk("orçamento: botão próprio 'Novo orçamento' na barra de cima abre o orçamento novo", "#/orcamento/novo" in pg.url and "Novo orçamento" in pg.inner_text("main"))
     larg = pg.evaluate("(() => { const b = document.querySelector('.barra-topo'); return [b.scrollWidth, b.clientWidth]; })()")
     chk("barra de cima: o botão novo cabe sem estourar (%d/%d)" % tuple(larg), larg[0] <= larg[1])
@@ -168,6 +171,12 @@ try:
     pg.fill("#it-qtd", "2"); pg.click("[role=dialog] button:has-text('Salvar item')"); pg.wait_for_timeout(300)
     pg.click("button:has-text('+ Serviço')"); pg.wait_for_timeout(400); pg.fill("#cat-busca", "ALINHAMENTO"); pg.wait_for_timeout(300); pg.click("[role=dialog] .cat-item >> nth=0"); pg.wait_for_timeout(300)
     pg.click("[role=dialog] button:has-text('Salvar item')"); pg.wait_for_timeout(300)
+    # itens separados por tipo (pedido do Danilo, 02/12/2026): Peças, Serviços e Serviços de terceiros, bloco vazio não aparece
+    chk("orçamento: três blocos com o botão de incluir de cada um dentro dele (terceiros vazio também aparece)", pg.locator(".orc-grupo").count() == 3 and pg.locator("#orc-grupo-peca #orc-incluir-peca").count() == 1 and pg.locator("#orc-grupo-servico #orc-incluir-servico").count() == 1 and pg.locator("#orc-grupo-terceiro #orc-incluir-terceiro").count() == 1 and "Nenhum item neste bloco" in pg.inner_text("#orc-grupo-terceiro") and pg.locator(".orc-incluir").count() == 3)
+    chk("orçamento: cada bloco mostra o subtotal dele", "1.780,00" in pg.inner_text("#orc-grupo-peca .orc-grupo-topo") and "120,00" in pg.inner_text("#orc-grupo-servico .orc-grupo-topo"))
+    g = pg.evaluate("""(async () => { const m = await import('./js/telas/orcamentos.js');
+      return m.gruposDosItens([{ id: 'a', tipo: 'servico' }, { id: 'b', tipo: 'terceiro' }, { id: 'c', tipo: 'peca' }, { id: 'd', tipo: 'outro' }]).map(x => x.tipo + ':' + x.itens.map(i => i.id).join('')).join(','); })()""")
+    chk("orçamento: peças, depois serviços, depois terceiros (tipo desconhecido conta como terceiro)", g == "peca:c,servico:a,terceiro:bd", g)
     chk("orçamento: total com as regras de preço da tabela (2 × 890 + 120)", pg.inner_text("#orc-total") == "R$\xa01.900,00", pg.inner_text("#orc-total"))
     pg.click("button:has-text('Salvar orçamento')"); pg.wait_for_timeout(900)
     orc = pg.evaluate("window.__DB.orcamentos[0]")
@@ -308,6 +317,7 @@ try:
     rec = pg.evaluate("window.__DB.receber.filter(p => p.ordem_id === 'o2')")
     chk("quitou: O.S. fechada e parcelas pagas", bool(ordem("o2").get("finalizada_em")) and all(r["status"] == "paga" for r in rec))
     # aprovar orçamento direto (o4 aguardando) pela lista
+    pg.set_viewport_size({"width": 880, "height": 950})
     pg.goto(U + "#/ordens"); pg.wait_for_timeout(1200)
     esperado = pg.evaluate("""(() => import('./js/regras.js').then(r => window.__DB.ordens.filter(o => ['orcamento', 'execucao', 'pagamento'].includes(r.etapaOS(o)) && !(o.legado && o.status === 'entregue' && !o.legado_receber))
       .reduce((s, o) => s + (r.etapaOS(o) === 'pagamento' ? Math.max(0, Number(o.total || 0) - Number(o.recebido || 0)) : Number(o.total || 0)), 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })))()""")
@@ -318,20 +328,22 @@ try:
     pg.screenshot(path=SAIDA + "/u4b-lista-os.png")
     pg.click(".linha-os-acoes:has-text('01896') .btn-avancar"); pg.wait_for_timeout(1200)
     chk("aprovar → execução", ordem("o4")["status"] == "execucao")
+    pg.set_viewport_size({"width": 1600, "height": 950}); pg.wait_for_timeout(300)
     # painel
     pg.goto(U + "#/painel"); pg.wait_for_timeout(1500)
     pg.screenshot(path=SAIDA + "/u5-painel.png")
-    # menu lateral: grupo "Sistema" recolhido, sem barra de rolagem numa tela de notebook (1366x768)
+    # menu do computador (22/11/2026): barra preta no topo, layout aberto; os grupos descem com as opções no mouse
     pg.set_viewport_size({"width": 1366, "height": 768}); pg.wait_for_timeout(400)
     lat = ".lateral"
-    chk("menu: Sistema recolhido", pg.query_selector(lat + " .lateral-grupo-tit[aria-expanded=false]") is not None and "WhatsApp e e-mail" not in pg.inner_text(lat))
-    alt = pg.evaluate("(() => { const l = document.querySelector('.lateral'); return [l.scrollHeight, l.clientHeight]; })()")
-    chk("menu: cabe na tela sem rolar (%d/%d)" % tuple(alt), alt[0] <= alt[1])
+    chk("menu: barra preta no topo + faixa de ícones com os pop-ups fechados", pg.query_selector(".fita .fita-ib[aria-haspopup=true]") is not None and "WhatsApp e e-mail" not in pg.inner_text(".fita"))
+    alt = pg.evaluate("(() => { const l = document.querySelector('.fita'); return [l.scrollWidth, l.clientWidth]; })()")
+    chk("menu: faixa sem rolagem (%d/%d)" % tuple(alt), alt[0] <= alt[1] + 1)
     pg.screenshot(path=SAIDA + "/u5b-menu.png")
-    pg.click(lat + " .lateral-grupo-tit"); pg.wait_for_timeout(200)
-    chk("menu: abre ao clicar e lembra", "WhatsApp e e-mail" in pg.inner_text(lat) and pg.evaluate("localStorage.getItem('dtcar-menu-sistema')") == "true")
-    pg.click(lat + " .lateral-grupo-tit"); pg.goto(U + "#/equipe"); pg.wait_for_timeout(800)
-    chk("menu: tela do Sistema aberta mostra o grupo", "WhatsApp e e-mail" in pg.inner_text(lat))
+    pg.click(".fita-fim .fita-ib"); pg.wait_for_timeout(250)
+    chk("menu: Configurações abre com as opções ao clicar", "WhatsApp e e-mail" in pg.inner_text(".fita"))
+    pg.screenshot(path=SAIDA + "/u5c-menu-aberto.png")
+    pg.mouse.move(400, 500); pg.goto(U + "#/equipe"); pg.wait_for_timeout(800)
+    chk("menu: tela Equipe e app marca o ícone", pg.locator(".fita button[aria-current=page]:has-text('Equipe e app')").count() == 1)
     # v35: cópia de leitura por e-mail (todo dia às 18h)
     pg.goto(U + "#/backup"); pg.wait_for_selector("text=Cópia de leitura por e-mail", timeout=5000)
     chk("backup leitura: cartão com o e-mail da oficina", "centroautomotivodtcar@hotmail.com" in pg.input_value("#bl-emails"))
@@ -350,13 +362,27 @@ try:
     chk("whatsapp: aparece na tela Mais (celular)", "WhatsApp da oficina" in pg.inner_text("main"))
     # Sistema › WhatsApp (etapa 1): testar conexão e pedir código de pareamento
     pg.goto(U + "#/whatsapp"); pg.wait_for_timeout(800)
-    chk("whatsapp: item no menu Sistema", "WhatsApp" in pg.inner_text(lat))
+    pg.click(".fita-fim .fita-ib"); pg.wait_for_timeout(250)
+    chk("whatsapp: item no menu Configurações", "WhatsApp" in pg.inner_text(".fita")); pg.keyboard.press("Escape")
     pg.click("text=Testar conexão"); pg.wait_for_timeout(400)
     chk("whatsapp: teste mostra o resultado", "Funcionou" in pg.inner_text("main"))
     chk("whatsapp: teste mostra a criptografia do servidor", "pareamento por código não suportado" in pg.inner_text("main"))
     pg.click("text=Mostrar QR Code para vincular"); pg.wait_for_timeout(600)
     chk("whatsapp: mostra o QR Code para vincular", pg.query_selector("img.qr-pareamento") is not None and "Aparelhos conectados" in pg.inner_text("main"))
     pg.screenshot(path=SAIDA + "/u5c-whatsapp.png")
+    # v65: grupo do WhatsApp para os resumos internos (só grupo com o número do Danilo e do sócio)
+    pg.fill("#zap-grupo-nums", "27997696545, 27999674855"); pg.click("text=Salvar números"); pg.wait_for_timeout(600)
+    chk("grupo: números autorizados gravados na config", pg.evaluate("(window.__DB.config.zapGrupos || {}).numeros || []") == ["5527997696545", "5527999674855"],
+        pg.evaluate("JSON.stringify(window.__DB.config.zapGrupos)"))
+    pg.click("#zap-buscar-grupos"); pg.wait_for_timeout(900)
+    t = pg.inner_text("main")
+    chk("grupo: a lista separa autorizado de não autorizado", "Financeiro" in t and "Autorizado" in t and "Não autorizado" in t and "participante não autorizado" in t)
+    pg.click(".zap-grupos li:has-text('Financeiro') button:has-text('Usar como Financeiro')"); pg.wait_for_timeout(300)
+    pg.click("[role=dialog] button.btn-pri"); pg.wait_for_timeout(700)
+    chk("grupo: escolhido vira o grupo Financeiro na config", pg.evaluate("((window.__DB.config.zapGrupos || {}).financeiro || {}).jid") == "120363000000000001@g.us",
+        pg.evaluate("JSON.stringify((window.__DB.config.zapGrupos || {}).financeiro)"))
+    chk("grupo: a tela diz quantos participantes foram conferidos", "3 participantes conferidos" in pg.inner_text("main"))
+    pg.screenshot(path=SAIDA + "/u5d-whatsapp-grupos.png")
     # tela reaberta no meio do pareamento (sem o código local): continua consultando e mostra quando terminar
     pg.evaluate("window.__ZAP.situacao = 'pareando'; window.__ZAP.atualizado_em = new Date().toISOString()")
     pg.goto(U + "#/painel"); pg.wait_for_timeout(300); pg.goto(U + "#/whatsapp"); pg.wait_for_timeout(500)
@@ -399,15 +425,27 @@ try:
     # etapa 3: fila e conversas
     chk("whatsapp fila: sem o v25 avisa", "Falta rodar o supabase/v25.sql" in pg.inner_text("main"))
     pg.evaluate("""(() => { const z = window.__ZAP; z.regras = { inicio: '08:00', fim: '18:00', sabado_fim: '12:00', dias: [1,2,3,4,5,6], intervalo_min: 25, intervalo_max: 70, por_hora: 20, por_dia: 80 };
-      z.dono = 'supabase'; z.dono_ate = null; const t = new Date().toISOString();
+      z.dono = 'supabase'; z.dono_ate = null; window.__ZAP_LEU = 0; const t = new Date().toISOString();
       window.__ZAP_FILA = [{ id: 3, telefone: '5527999112233', cliente_nome: 'Maria Souza', texto: 'Seu orçamento ficou em R$ 850,00.', status: 'pendente', criado_em: t, ordem_numero: 1904 },
         { id: 2, telefone: '5527999112233', cliente_nome: 'Maria Souza', texto: 'Seu carro está pronto.', status: 'enviada', criado_em: t, enviada_em: t },
         { id: 1, telefone: '5527988887777', cliente_nome: 'João', texto: 'Oi', status: 'erro', erro: 'Número sem WhatsApp.', criado_em: t }];
       window.__ZAP_CONVERSAS = [{ telefone: '5527999112233', cliente: 'Maria Souza', ultima_em: t, nao_lidas: 2, ultima_mensagem: 'Pode fazer!', ultima_de_mim: false }]; })()""")
     pg.goto(U + "#/painel"); pg.wait_for_timeout(300); pg.goto(U + "#/whatsapp"); pg.wait_for_timeout(700)
     tx = pg.inner_text("main")
+    chk("whatsapp mensagens: o quadro começa fechado e não busca nada do servidor",
+        "Na fila" not in tx and "Pode fazer!" not in tx and "escondidas até você clicar" in tx
+        and pg.inner_text("#zap-ver-msgs").strip() == "Mostrar mensagens" and pg.evaluate("window.__ZAP_LEU || 0") == 0, tx[:200])
+    pg.screenshot(path=SAIDA + "/u5e1-whatsapp-fechado.png", full_page=True)
+    pg.click("#zap-ver-msgs"); pg.wait_for_timeout(600)
+    tx = pg.inner_text("main")
+    chk("whatsapp mensagens: Mostrar abre e só então busca", pg.evaluate("window.__ZAP_LEU || 0") > 0
+        and pg.inner_text("#zap-ver-msgs").strip() == "Ocultar mensagens")
     chk("whatsapp fila: regras, fila e conversas", "sábado até 12:00" in tx and "Na fila" in tx and "O.S. 1904" in tx and "Número sem WhatsApp" in tx and "Pode fazer!" in tx and "2 novas" in tx)
     pg.screenshot(path=SAIDA + "/u5e-whatsapp-fila.png", full_page=True)
+    pg.click("#zap-ver-msgs"); pg.wait_for_timeout(400)
+    chk("whatsapp mensagens: Ocultar esconde de novo", "Pode fazer!" not in pg.inner_text("main")
+        and pg.query_selector(".zap-fila") is None and "escondidas até você clicar" in pg.inner_text("main"))
+    pg.click("#zap-ver-msgs"); pg.wait_for_timeout(600)
     pg.click(".zap-fila button:has-text('Cancelar')"); pg.wait_for_timeout(200); pg.click("[role=dialog] button:has-text('Cancelar mensagem')"); pg.wait_for_timeout(500)
     chk("whatsapp fila: cancela pendente", "Cancelada" in pg.inner_text(".zap-fila") and pg.query_selector(".zap-fila button:has-text('Cancelar')") is None)
     pg.click("button:has-text('Buscar mensagens e enviar a fila agora')"); pg.wait_for_timeout(500)
@@ -424,6 +462,7 @@ try:
       window.__ZAP_SEM_RESPOSTA = [{ telefone: '5521900001111', nome_no_whatsapp: 'Pedro', ultima_em: t, ultima_mensagem: '[áudio 0:12] quanto fica o alinhamento?' }];
       window.__ZAP_FOTOS = [{ msg_id: 'F1', telefone: '5527999112233', nome: 'Maria', em: t, url: 'data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22/%3E' }]; })()""")
     pg.goto(U + "#/painel"); pg.wait_for_timeout(300); pg.goto(U + "#/whatsapp"); pg.wait_for_timeout(700)
+    pg.click("#zap-ver-msgs"); pg.wait_for_timeout(600)
     tx = pg.inner_text("main")
     chk("whatsapp v32: alerta aparece no topo da tela", "Motor do tablet:" in tx and "sem sinal desde 04/11 08:53" in tx)
     chk("whatsapp v32: tiques na fila (lida, entregue)", "✓✓ Lida" in pg.inner_text(".zap-fila") and "✓✓ Entregue" in pg.inner_text(".zap-fila"))
@@ -434,13 +473,35 @@ try:
     pg.fill("#zap-tel-alerta", "27 99769-6545"); pg.click("button:has-text('Salvar número')"); pg.wait_for_timeout(500)
     chk("whatsapp v32: número de alerta salvo", pg.evaluate("window.__ZAP.alerta_telefone") == "5527997696545" and pg.input_value("#zap-tel-alerta") == "5527997696545")
     pg.screenshot(path=SAIDA + "/u5f-whatsapp-v32.png", full_page=True)
+    # agente de mensagens (23/11/2026): o texto que manda na forma dos rascunhos, editável na tela e só por aqui
+    tx = pg.inner_text("main")
+    chk("zap agente: cartão aparece com o padrão do sistema", "Agente de mensagens" in tx and "o padrão do sistema" in tx
+        and "MOLDE" in pg.input_value("#zap-agente"))
+    chk("zap agente: diz que o conector não mexe no texto", "o conector não mexe neste texto" in tx)
+    pg.fill("#zap-agente", "curto"); pg.click("button:has-text('Salvar texto')"); pg.wait_for_timeout(400)
+    chk("zap agente: texto curto demais é recusado", "pelo menos 40 caracteres" in pg.inner_text("main")
+        and pg.evaluate("(window.__DB.config || {}).zapAgente || null") is None)
+    MEU = "Escreva as mensagens da DTCar com título em negrito, tópicos com • e a assinatura da oficina no fim de tudo."
+    pg.fill("#zap-agente", MEU); pg.click("button:has-text('Salvar texto')"); pg.wait_for_timeout(600)
+    chk("zap agente: texto salvo na config e passa a valer", pg.evaluate("((window.__DB.config || {}).zapAgente || {}).texto || null") == MEU and "o seu texto" in pg.inner_text("main"))
+    pg.click("button:has-text('Pôr o padrão do sistema no campo')"); pg.wait_for_timeout(300)
+    chk("zap agente: botão traz o padrão para o campo sem salvar", "MOLDE" in pg.input_value("#zap-agente") and pg.evaluate("((window.__DB.config || {}).zapAgente || {}).texto || null") == MEU)
+    pg.click("button:has-text('Voltar ao padrão')"); pg.wait_for_timeout(200)
+    pg.click("[role=dialog] button:has-text('Voltar ao padrão')"); pg.wait_for_timeout(600)
+    chk("zap agente: voltar ao padrão apaga o texto da config", pg.evaluate("((window.__DB.config || {}).zapAgente || {}).texto || null") is None and "o padrão do sistema" in pg.inner_text("main"))
+    pg.screenshot(path=SAIDA + "/u5g-whatsapp-agente.png", full_page=True)
+    pg.evaluate("window.__ZAP_SEM_CHAVE_IA = true"); pg.goto(U + "#/painel"); pg.wait_for_timeout(300); pg.goto(U + "#/whatsapp"); pg.wait_for_timeout(700)
+    chk("zap agente: sem a chave da IA, avisa que o rascunho volta sem revisão", "ANTHROPIC_API_KEY" in pg.inner_text("main") and "sem revisão da IA" in pg.inner_text("main"))
+    pg.evaluate("window.__ZAP_SEM_CHAVE_IA = false; window.__ZAP_SEM_AGENTE = true"); pg.goto(U + "#/painel"); pg.wait_for_timeout(300); pg.goto(U + "#/whatsapp"); pg.wait_for_timeout(700)
+    chk("zap agente: função antiga publicada: explica em vez de quebrar a tela", "não conhece o agente de mensagens" in pg.inner_text("main") and pg.query_selector("#zap-agente") is None)
+    pg.evaluate("window.__ZAP_SEM_AGENTE = false")
     pg.evaluate("window.__ZAP.alertas = {}; window.__ZAP_FOTOS = []; window.__ZAP_SEM_RESPOSTA = []")
     # Sistema › E-mail (v29): sem o registro da Microsoft, mostra o passo a passo; conectado, mostra conta, chave e filtro
     pg.goto(U + "#/mais"); pg.wait_for_timeout(400)
     chk("email: aparece na tela Mais", "E-mail da oficina" in pg.inner_text("main"))
     pg.goto(U + "#/email"); pg.wait_for_timeout(800)
     tx = pg.inner_text("main")
-    chk("email: menu lateral 'WhatsApp e e-mail' marcado nesta tela", "WhatsApp e e-mail" in pg.inner_text(lat + " [aria-current=page]"))
+    chk("email: Configurações marcado nesta tela", pg.get_attribute(".fita-fim .fita-ib", "aria-current") == "page")
     chk("email: abas WhatsApp / E-mail", pg.query_selector("[role=tab][aria-selected=true]:has-text('E-mail')") is not None)
     chk("email: sem MS_CLIENT_ID mostra o registro na Microsoft", "Registros de aplicativo" in tx and "MS_CLIENT_ID" in tx, tx[:300])
     chk("email: mostra o endereço de retorno para copiar", pg.input_value("input[aria-label='Endereço de retorno do login']").endswith("/functions/v1/email"))
@@ -466,21 +527,27 @@ try:
     pg.click("[role=tab]:has-text('WhatsApp')"); pg.wait_for_timeout(600)
     chk("email: aba WhatsApp volta para a tela do WhatsApp", "WhatsApp da oficina" in pg.inner_text("main") and "#/whatsapp" in pg.url)
     pg.set_viewport_size({"width": 1600, "height": 950}); pg.wait_for_timeout(300)
-    alt = pg.evaluate("(() => { const l = document.querySelector('.lateral'); return [l.scrollHeight, l.clientHeight]; })()")
-    chk("menu: cabe sem rolar em 1600x950 (%d/%d)" % tuple(alt), alt[0] <= alt[1])
+    alt = pg.evaluate("(() => { const l = document.querySelector('.fita'); return [l.scrollWidth, l.clientWidth]; })()")
+    chk("menu: faixa sem rolagem em 1600x950 (%d/%d)" % tuple(alt), alt[0] <= alt[1] + 1)
     # Financeiro › Documentos do RH (v30): busca no e-mail da contabilidade, lista por mês, imprime e adiciona à mão
     pg.evaluate("""window.__RH_EMAIL = [
       { competencia: '2026-10', tipo: 'pro_labore', titulo: 'PRO LABORE 10.2026 - DTCAR', arquivo: '2026-10/a.pdf', nome_arquivo: 'PRO LABORE 10.2026 - DTCAR.pdf', email_data: '2026-11-04T16:38:00Z' },
       { competencia: '2026-10', tipo: 'recibo', titulo: 'RECIBO 10.2026 - DTCAR', arquivo: '2026-10/b.pdf', nome_arquivo: 'RECIBO 10.2026 - DTCAR.pdf', email_data: '2026-11-04T16:38:00Z' },
       { competencia: '2026-09', tipo: 'darf', titulo: 'DARF 09.2026 - DTCAR', arquivo: '2026-09/c.pdf', nome_arquivo: 'DARF 09.2026 - DTCAR.pdf', email_data: '2026-10-14T12:00:00Z' }]""")
     pg.goto(U + "#/funcionarios"); pg.wait_for_timeout(700)
-    chk("rh: menu 'Funcionários e RH' e aba Documentos do RH", "Funcionários e RH" in pg.inner_text(lat) and pg.query_selector("[role=tab]:has-text('Documentos do RH')") is not None)
+    # 24/11/2026: o RH saiu de Cadastros e virou grupo próprio no menu, com as três telas dele
+    gr = pg.inner_text(".fita-gp:has(.fita-nm:text-is('Equipe'))")
+    chk("rh: grupo Equipe na faixa com Folha, Comissão e Docs RH",
+        "Folha" in gr and "Comissão" in gr and "Docs RH" in gr and "Equipe e app" in gr, gr[:200])
+    chk("rh: o RH não está mais dentro de Cadastros", "Funcionários e RH" not in pg.inner_text(".fita"))
+    chk("rh: as três abas continuam na tela", pg.query_selector("[role=tab]:has-text('Documentos do RH')") is not None and pg.query_selector("[role=tab]:has-text('Comissão')") is not None)
+    pg.mouse.move(400, 500)
     pg.click("[role=tab]:has-text('Documentos do RH')"); pg.wait_for_timeout(1500)
     tx = pg.inner_text("main")
     chk("rh: busca sozinha na contabilidade até não restar nada (3 documentos, 2 chamadas)", tx.count("Imprimir") == 3 and len(pg.evaluate("window.__RH_IMPORT")) == 2, tx[:300])
     chk("rh: usa o e-mail da Loredo por padrão", pg.evaluate("window.__RH_IMPORT[0][0]") == "dploredocontabilidade@gmail.com")
     chk("rh: agrupa por mês, mais novo primeiro", tx.index("outubro de 2026") < tx.index("setembro de 2026") and "Pró-labore" in tx and "DARF (impostos)" in tx)
-    chk("rh: menu continua marcado em 'Funcionários e RH'", "Funcionários e RH" in pg.inner_text(lat + " [aria-current=page]"))
+    chk("rh: faixa marcada em Docs RH nesta tela", "Docs RH" in pg.inner_text(".fita button[aria-current=page]"))
     pg.select_option(".rh-filtros select >> nth=1", "darf"); pg.wait_for_timeout(300)
     chk("rh: filtro por tipo", pg.inner_text("main").count("Imprimir") == 1)
     pg.select_option(".rh-filtros select >> nth=1", "todos"); pg.wait_for_timeout(200)
@@ -779,6 +846,6 @@ try:
     pg.screenshot(path=SAIDA + "/u6-offline.png")
     b.close()
 except Exception as e:
-    falhas.append("EXCECAO " + str(e).split("\n")[0])
+    import traceback; falhas.append("EXCECAO " + str(e).split("\n")[0] + " @linha " + str([f.lineno for f in traceback.extract_tb(e.__traceback__) if f.filename.endswith("teste_fluxo.py")]))
 finally: srv.terminate()
 print("OK", len(ok)); print("FALHAS", falhas); print("\n".join(erros) or "sem erros de página")

@@ -227,6 +227,153 @@ Tudo o que aparece na tela, nos textos e nos comentários do código fica em **p
   acaba, saem mesmo fora do horário comercial (sem o motor, o agendamento de 1 min acorda a zap para elas: v39). IA: depois de uma falha, nova tentativa só depois de 45 s. Configuração em `whatsapp_conexao.avisos`
   (padrões em `whatsapp_avisos_cfg()`). Tabelas fora do backup, do banco do PC e do espelho. Mudou `paraGuardar`/`mensagemCitada`? Mude
   as duas cópias e marque `motor-vX.Y`. Testes: `python3 teste/teste_v36.py` (Postgres local) e `deno run -A teste/teste_zap.ts`.
+  **Grupos do WhatsApp (v65 envio; v68 leitura, 01/12/2026):** os grupos são escolhidos em Sistema › WhatsApp, cada um pelo apelido em
+  `cfg.zapGrupos` (`financeiro`, `servicos` = "Orçamentos e serviços"; só vale grupo cujos participantes sejam os números autorizados). O motor 3.9
+  pede `whatsapp_motor_grupos_ler` (renova a cada 5 min) e manda ao banco, por `whatsapp_motor_grupo_mensagens`, SÓ as mensagens dos grupos
+  escolhidos (`grupoParaGuardar` em `motor-zap/whats.js`); o banco confere de novo (`whatsapp_grupo_por_jid`) e descarta o resto. Ficam em
+  `whatsapp_grupo_mensagens` por 30 dias (limpeza `whatsapp_grupo_limpar`, cron 06h UTC), só o administrador lê, FORA de `whatsapp_mensagens`
+  (conversa de cliente, avisos e resumo não veem grupo), do backup, do banco do PC e do espelho. Parte 1 só guarda (v68). **Parte 2 (v69, 01/12/2026): a IA
+  interpreta o grupo "servicos".** A função `zap` (ação `grupo`, acordada por cron `dtcar-zap-grupo` de 1 min via `whatsapp_grupo_acordar`) pega as
+  mensagens novas (`whatsapp_grupo_pegar`; ignora as do próprio sistema `de_mim` e as de mais de 6 h), a IA (Haiku) só CLASSIFICA e devolve JSON
+  (agendamento | contato | duvida | conversa) e o BANCO (`whatsapp_grupo_resultado`) confere placa/data/telefone e grava: agendamento na Agenda
+  (não duplica carro+dia; exige nome do cliente), contato em `clientes` (não duplica telefone). Sempre manda um aviso ao número privado do Danilo
+  (`whatsapp_interno`); dúvida = pergunta lá, e a resposta dele (Responder em cima do aviso) reabre a mensagem com contexto. O resumo do
+  agendamento só vai ao grupo com **OK** do Danilo em cima do aviso (`whatsapp_comando` agora é um porteiro: resposta a uma proposta é tratada
+  em `whatsapp_grupo_propostas`; o resto cai em `whatsapp_comando_cliente`, o comando antigo do v36). CANCELAR não posta e NÃO desfaz a agenda.
+  Motor 3.10 lê o telefone do vCard de contato mandado no grupo (`contatosDaMensagem`). **Áudio sem texto no grupo é ignorado (07/12/2026, pedido do Danilo):** o motor só guarda "[audio]" (a transcrição existe só nas conversas individuais), então `audioSemTexto` em `zap/index.ts` dá a mensagem como lida (conversa) sem chamar a IA e sem avisar o Danilo; áudio já transcrito segue para a IA. `whatsapp_grupo_propostas` é log de 30 dias (fora do backup,
+  como as mensagens do grupo). Testes: `bash teste/teste_v68.sh`, `bash teste/teste_v69.sh`, `node teste/teste_motor.js`, `deno run -A teste/teste_zap.ts`.
+- **LINHA PESSOAL — o número do Danilo no robô (v72, pedido dele em 03/12/2026) — etapa 1 de 2.** "Quero colocar o meu número
+  pessoal, que eu também uso para o trabalho, no robô; quero que ele monitore as mensagens que eu recebo." A dor é o FORA DE
+  HORÁRIO: fora do expediente o robô se apresenta como assistente, pega o assunto com a pessoa e avisa o Danilo. Etapa 1 =
+  ler, filtrar, avisar e responder com texto GRAVADO (sem IA, custo zero); etapa 2 = a IA conversando e criando agendamento,
+  no caminho do v69 (classifica, o banco confere e grava).
+  **É uma LINHA SEPARADA, de propósito.** A linha da oficina (whatsapp_conexao id = 1) é a que fala com cliente, manda
+  boleto, PDF e O.S., e carrega fila, tiques, resumo e o fluxo de OK/CANCELAR. Pôr uma segunda linha ali exigiria mexer em
+  ~20 funções em produção, com risco de parar o WhatsApp da oficina. Então a linha pessoal tem tabelas próprias
+  (`whatsapp_pessoal_conexao`, `_sessao`, `_mensagens`, `_fila`), processo próprio no tablet e chave própria (`dtp_`, a do
+  motor da oficina é `dtm_` e uma não serve para a outra). **Nada nas tabelas e funções da oficina mudou.** A única ponte é o
+  aviso ao Danilo, que sai pela fila da oficina (`whatsapp_interno`, v36) — ela já conhece o número dele e o silêncio da madrugada.
+  **O que NÃO é configurável, e por quê:** (1) só conversa individual (grupo, status, canal nunca entram); (2) o número da
+  OFICINA, o número dos avisos e a própria linha pessoal nunca são lidos nem respondidos — sem isso o robô responderia os
+  avisos do próprio sistema, em laço; (3) quem pediu PARAR não recebe resposta; (4) **contato fora de grupo marcado para ler
+  não é guardado e nem sai do tablet** — é assim que a conversa de família fica fora do sistema; (5) o robô nunca começa
+  conversa. `whatsapp_pessoal_excluido()` e `whatsapp_pessoal_pode_ler()` são as portas no banco.
+  **O filtro é do Danilo:** `cfg.zapPessoal` (tabela config, SEM tabela nova e sem SQL para mudar) com os GRUPOS DE CONTATOS
+  que ele cria na tela, cada um com `ler`, `responder`, `clientes` (todos os clientes do cadastro, pelo telefone), a lista de
+  números e a resposta gravada. Regras puras em `js/zappessoal.js` (sem window/document: a tela E o motor importam), com a
+  cópia que vale em SQL no v72 — o motor filtra no tablet, o banco confere de novo e descarta o resto (mesmo desenho do v68).
+  **Resposta automática:** só fora do expediente (chave `so_fora_horario`), nunca no silêncio 22h–7h, uma por contato a cada
+  `espera_resposta_h` (12 h), não responde se o próprio Danilo já respondeu pelo celular dele, não responde mensagem com mais
+  de 30 min (motor parado, histórico do celular) e tem teto por dia. Intervalo de 15 a 40 s antes de sair.
+  **Pausa do almoço (v73, 03/12/2026):** a oficina fecha das 11h às 13h, então DENTRO da pausa conta como FORA do expediente
+  (é quando o robô responde). A pausa fica em `cfg.zapPessoal.horario.pausa = {de, ate}` e só vale com as duas horas escritas
+  e o fim depois do começo, no mesmo dia (`pausaValida` em `js/zappessoal.js` e a cópia em SQL na
+  `whatsapp_pessoal_no_expediente`; MUDOU UMA, MUDE A OUTRA). `pausaParcial` guarda a pausa meio digitada sem efeito nenhum;
+  pausa preenchida que não vale ganha aviso escrito na tela. Sem pausa gravada, nada muda. O v73 recria a função e REPETE o
+  `revoke` do v72 (o `create or replace` não mexe nos grants de função que já existe, mas o revoke cobre o banco montado do
+  zero). `whatsapp_pessoal_tem_pausa()` diz à tela se o v73 rodou (papel do `api.temV12()`); ela é aberta a `authenticated`
+  DE PROPÓSITO — devolve só `true`, não lê nada — e no `api.js` só "função inexistente" vira o aviso de SQL faltando (erro
+  de rede não pode acusar o v73 à toa). O motor não usa a regra de expediente, então a pausa NÃO pede etiqueta `motor-v*`.
+  Teste: `bash teste/teste_v73.sh`.
+  **Ligação não atendida (v74, 03/12/2026, motor 1.1):** pedido do Danilo no mesmo dia ("...ou uma ligação pelo zap
+  que eu não atendi"), TODO configurável na tela em `cfg.zapPessoal.ligacao` (responder, so_fora_horario, recusada,
+  recusada_min, texto; sem SQL para mudar). PERDIDA responde NA HORA em qualquer horário (só o silêncio da madrugada
+  segura; `so_fora_horario` da ligação começa DESLIGADO, ao contrário das mensagens — escolha dele). RECUSADA espera
+  `recusada_min` (2) minutos A PARTIR DA CHAMADA e o banco CANCELA no envio se ele tiver falado com a pessoa
+  (`whatsapp_pessoal_motor_proxima`: qualquer registro `de_mim` depois da chamada — mensagem ou reação). O motor
+  manda a ligação como registro em `whatsapp_pessoal_mensagens` (tipo `ligacao`/`ligacao_recusada`, msg_id
+  `lig_<id>`) e a REAÇÃO do próprio Danilo como tipo `reacao` (só para o cancelamento enxergar; reação de outra
+  pessoa não entra). A PORTA do tablet vale para ligação também: contato fora da lista branca não sai do aparelho, e
+  ligação de grupo nunca entra. A fila ganhou a origem `ligacao`; a espera de 12 h entre respostas passou a contar
+  mensagens E ligações (o `whatsapp_pessoal_decidir` foi recriado no v74 por isso). Regra com cópia dupla:
+  `decidirLigacao` em `js/zappessoal.js` ≡ `whatsapp_pessoal_decidir_ligacao` em SQL — mudou uma, mude a outra.
+  `whatsapp_pessoal_tem_ligacao()` é a marca do v74 para a tela. O código do motor só chega ao tablet com a etiqueta
+  **`motor-v3.12`**. Teste: `bash teste/teste_v74.sh`.
+  **Duas travas que a revisão independente do PR #257 pegou, e que não podem voltar:** (1) as funções internas
+  (`_cfg`, `_grupo`, `_pode_ler`, `_decidir`, `_excluido`, `_conferir`…) são `security definer` e leem a `config` e o
+  cadastro de clientes por dentro — **sem `revoke … from public, anon, authenticated` elas ficam abertas pelo padrão do
+  Postgres**, e com a chave publicável (que é pública) qualquer um lia a lista de contatos do Danilo e descobria,
+  telefone por telefone, quem é cliente da oficina. Só as `whatsapp_pessoal_motor_*` ficam abertas para `anon`.
+  (2) O conector: `whatsapp_pessoal_sessao` entrou em `BLOQUEADAS` e o `qr_svg`/`motor_hash` da linha pessoal em
+  `ESCONDIDAS` (`agente/ferramentas.ts`) — quem lê esse QR entra como aparelho conectado no WhatsApp PESSOAL dele.
+  Tabela nova desta linha precisa entrar nessas duas listas.
+  **Motor:** `motor-zap/pessoal.js` (VERSAO 1.1 desde o v74), processo separado no MESMO tablet, com `iniciar_pessoal.sh`,
+  `configurar_pessoal.sh`, `instalar_pessoal.sh` e `parar_pessoal.sh`. Quem busca a versão nova do código e instala a
+  biblioteca continua sendo o `iniciar.sh` da oficina (os dois usam a mesma pasta do repositório; dois `git checkout` ao mesmo
+  tempo se atrapalhariam). **O pareamento é no tablet**, não na função zap: o motor desenha o QR Code em SVG com o
+  `js/qr.js` do próprio sistema (o mesmo do Pix do boleto) e manda no sinal; a tela mostra. **A etiqueta é a MESMA dos dois
+  motores** (`iniciar.sh` pega a `motor-v*` mais nova): o `VERSAO = "1.0"` do `pessoal.js` é só o número que aparece na
+  tela, e o código dele só chega ao tablet quando sai uma etiqueta `motor-vX.Y` nova — a primeira com este PR é a
+  **`motor-v3.11`**. Antes dela, `instalar_pessoal.sh` guarda a chave e avisa que o código ainda não chegou.
+  **Tela (até o v77; hoje é a Central, ver v78):** Sistema › WhatsApp › **Meu número** (`#/meu-numero`, `js/telas/whatsapppessoal.js`, só administrador; 4ª aba de
+  `AbasMensagens`). O quadro das mensagens começa FECHADO e, fechado, nada é buscado do servidor — conversa do número pessoal
+  dele não fica à vista de quem passa na recepção.
+  **Risco que ficou escrito na tela:** a conexão não é oficial e aqui o número exposto é o DELE. Por isso: só responde quem
+  escreveu, uma vez por contato, com intervalo, e sem envio em massa.
+  Agendamentos: `dtcar-pessoal-limpar` (30 dias, 06h20 UTC) e `dtcar-pessoal-vigia` (10 em 10 min: robô sem sinal 15 min e
+  conversa sem resposta há mais de 2 h, avisados pela fila da oficina).
+  Tabelas fora do backup, do banco do PC e da restauração (log de 30 dias) e **preservadas pelo espelho**. Antes e depois da
+  virada o comportamento é o mesmo. Testes: `bash teste/teste_v72.sh` (banco inteiro), `node teste/teste_pessoal.mjs`
+  (regras + motor com WhatsApp de mentira) e `python3 teste/teste_zap_pessoal.py` (tela, PC e celular).
+  **Contatos do Meu número (v76, 07/12/2026, motor 1.3):** pedido do Danilo — "uma aba que me mostra meus contatos e a opção de
+  responder ou não pelo robô". Tela: quadro "5. Contatos" em Meu número (`CartaoContatos` em `js/telas/whatsapppessoal.js`), uma linha
+  por pessoa (PC) ou bloco de duas linhas (celular até 640 px): grupo + "Padrão do grupo | Sempre responde | Nunca responde". A lista junta
+  `whatsapp_pessoal_contatos` (agenda e escolhas), clientes do cadastro e quem já escreveu, sem repetir (`whatsapp_pessoal_contatos_lista`).
+  **Como entra no filtro sem reescrever nada:** `whatsapp_pessoal_grupo` (v72) foi recriada — o grupo escolhido para o contato vale no lugar do
+  achado por números/clientes, e "nunca"/"sempre" só trocam o `responder` do grupo devolvido; `pode_ler`, `decidir`, `decidir_ligacao` e
+  `motor_guardar` continuam como estavam. "Sempre" NÃO vence silêncio, PARAR, teto do dia, espera de 12 h nem grupo que não lê, e sem grupo não
+  faz nada (o robô nunca fala com quem não está em grupo). O `motor_pulso` passou a incluir na lista branca os contatos postos em grupo que lê.
+  A cópia em JS (`js/zappessoal.js`) NÃO conhece o contato escolhido: o que vale é o SQL.
+  **Privacidade:** a agenda do WhatsApp (só nome e número, nunca mensagem) só sobe se `cfg.zapPessoal.sincronizar_contatos` estiver LIGADO na
+  tela (começa desligado; o banco ignora o que vier com ele desligado). A tabela é fechada (sem política; entra em `BLOQUEADAS` do conector);
+  "Apagar a agenda importada" tira quem não foi classificado. Mensagem de quem está em "Sem grupo" segue não saindo do tablet.
+  Tabela fora do backup, banco do PC e restauração (como o resto da linha pessoal) e preservada pelo espelho. Motor 1.3: `contacts.upsert`,
+  `contacts.update` e `messaging-history.set` alimentam um mapa só em memória (`anotarContato`; nome salvo vale mais que apelido; id `@lid` só
+  serve com `phoneNumber`); `enviarAgenda` manda até 500 por sinal e não repete. O código só chega ao tablet com a etiqueta **`motor-v3.14`**.
+  `whatsapp_pessoal_tem_contatos()` é a marca do v76 para a tela. Testes: `bash teste/teste_v76.sh`, `node teste/teste_pessoal.mjs`,
+  `python3 teste/teste_zap_pessoal.py`.
+  **Central do número (v77, 08/12/2026) — aba Conversas:** primeira aba da "Central" (`#/central`, `js/telas/central.js`, só administrador, ao lado de
+  Meu número). Mostra as conversas REAIS que o robô já guarda (`whatsapp_pessoal_resumo`/`_mensagens_de`, v72) em estilo de aplicativo (lista +
+  bolhas; no celular, uma tela por vez) e deixa o Danilo ESCREVER por ele: `whatsapp_pessoal_enviar(tel, texto)` (admin, só texto, até 1200
+  letras) põe na fila que o motor já esvazia (`whatsapp_pessoal_fila`, origem `danilo`, já permitida desde o v72); o duplo clique (mesmo texto,
+  mesmo número, 20 s) devolve a mesma linha; PARAR continua barrando no envio (`motor_proxima`). `whatsapp_pessoal_fila_de(tel)` mostra a
+  situação ("Na fila", "Enviando", "Enviada", "Não saiu", "Cancelada") embaixo da bolha. Nunca para o número da oficina, dos avisos ou da própria linha; freio de 20 na fila e 60 por hora; o que não saiu em 10 minutos expira (`motor_proxima` recriada no v77). Não conta no teto de respostas do robô. **A mensagem escrita pela Central NÃO volta como "de mim"** (o motor descarta o tipo "append"): quem confere "o Danilo respondeu" (decisão, envio da fila e coleta, v78: `whatsapp_pessoal_danilo_ultima`) conta também a linha da fila de origem `danilo` enviada/enviando, e é assim que o robô para de responder aquele contato sozinho. Só aparecem conversas de contatos em grupo que o robô lê:
+  quem está em "Sem grupo" não é guardado. (v78: a trava "Mostrar as conversas" saiu — as abas Conversas e Lidas abrem já mostrando; nada é buscado enquanto a aba não está aberta e o polling pausa com a página escondida.)
+  Não mexe no motor (sem etiqueta `motor-v*`). `whatsapp_pessoal_tem_enviar()` é a marca do v77 para a tela. Fora do backup (como o resto
+  da linha). Testes: `bash teste/teste_v77.sh` e `python3 teste/teste_central.py`. **Atualizado no v78 (abaixo).**
+  **Central do número COMPLETA (v78, 08/12/2026, motor 1.4, PR claude/central-meu-numero-v2):** a tela "Meu número" (`whatsapppessoal.js`) foi
+  APAGADA; `#/meu-numero` redireciona para `#/central` (ícone próprio em Configurações, permissão `ajustes`). Dez abas, nesta ordem: Conversas,
+  Resumo, Regras, Robô, Horários, Ligações, Grupos, Contatos, Lidas, Conexão (`js/telas/central.js` = casca + Conversas; `central_abas.js` = as
+  outras; `central_ui.js` = chave, ficha, campos que gravam ao sair). Nada é simulado (sem painel "o que o robô faria?"), sem TTS e sem
+  transcrição: o áudio recebido só TOCA. **Conversas:** "celular" com bolhas + ficha do contato ao lado (embaixo no celular): número, grupo
+  ("Trocar grupo"), última mensagem, "Hoje o robô" (`efeitoContato` em `js/zappessoal.js`), e "Como o robô responde este contato" (Padrão/Sempre/
+  Nunca + Marcar/Tirar PARAR) — gravam as MESMAS marcas da aba Contatos (contato sem registro ganha um). A mensagem que o ROBÔ mandou não é
+  guardada pelo motor: a conversa junta `whatsapp_pessoal_fila_de` (janela de `guardar_dias`) com as guardadas (`juntarConversa`).
+  **Motor de regras novo** (`cfg.zapPessoal.regras`, ordem = prioridade; eventos, quando, ações avisar/ignorar/responder/coletar): cópia em JS
+  (`js/zappessoal.js`) e em SQL (v78) — **mudou uma, mude a outra**; `node teste/teste_regras_js_sql.mjs` compara as duas (322 casos). A coleta
+  (placa, problema, intenção) vira agendamento na Agenda, uma vez só (`whatsapp_pessoal_coletas`, índice único por mensagem de origem).
+  **PIN no servidor** (`whatsapp_pessoal_pin`, bcrypt; 3 erros bloqueiam 5 min): quem gera chave nova do robô precisa dele
+  (`whatsapp_pessoal_nova_chave_pin`). **Áudio:** o motor 1.4 baixa e manda à função `zap` (cabeçalho `x-dtcar-pessoal` com a chave `dtp_`,
+  ação `audio`) → pasta privada `whatsapp-pessoal-audio`; a tela pede o link assinado (`audio_pessoal`, 10 min). Prazo "Guardar N dias" e teto
+  do plano (passou de ~900 MB apaga os mais antigos até ~800 MB; áudio apagado mostra "Áudio apagado (prazo de guarda)"). PARAR vale só para a
+  linha pessoal. `whatsapp_pessoal_tem_central()` é a marca do v78: **sem o v78 a tela abre com aviso e os recursos novos ficam desligados**.
+  **Conferido de novo no envio (revisão do PR #285):** `whatsapp_pessoal_motor_proxima` cancela, com o motivo escrito em `erro`, a resposta do robô
+  (origem `auto`/`ligacao`, inclusive a pergunta) se: o Danilo mandou mensagem (reação não conta) depois do `criado_em`; robô ou resposta automática
+  desligados; contato em "Nunca" ou PARAR; passou de 10 min do `liberar_em`; caiu no silêncio. `whatsapp_pessoal_fila_cancelar` devolve UMA vaga do teto
+  por resposta contada (texto + pergunta contam uma). A coleta guarda a linha da fila da PERGUNTA (`coletas.fila_id`) e só fecha com mensagem do contato
+  DEPOIS do `enviada_em` dela, sem mensagem do Danilo depois, e com robô ligado/contato fora de PARAR e "Nunca"; pergunta cancelada = coleta `expirada`.
+  PIN: bloqueio progressivo (3 erros = 5 min, depois 10, 20… até 24 h; só acerto zera). A fila é guardada por no mínimo 3 dias (maior espera = 72 h).
+  Tabelas novas (`_pin`, `_coletas`) fora do backup, do banco do PC e da restauração (log operacional) e em `BLOQUEADAS` do conector. Depende do
+  Danilo: rodar `supabase/v78.sql`, etiqueta **`motor-v3.15`**, reiniciar o tablet, publicar `zap` e `agente` (BLOQUEADAS mudou). Testes:
+  `bash teste/teste_v78.sh`, `node teste/teste_pessoal.mjs`, `python3 teste/teste_central.py`, `python3 teste/teste_zap_pessoal.py`.
+  **Ainda não feito (etapa 2):** a IA conversando no lugar do texto gravado (pegar placa, reclamação e agendamento e gravar
+  na Agenda, como o v69 faz com o grupo), transcrição do áudio recebido nesta linha (hoje o áudio entra como "[audio]", como
+  na linha da oficina antes do v32; a chave `transcrever` já existe no `cfg.zapPessoal` e no sinal do motor, mas ainda não
+  tem efeito — por isso ela NÃO aparece na tela) e ferramentas do conector para ler esta linha.
+- **O.S. de carro sem placa (v70, 01/12/2026, ORC-00008 do Franco):** `orcamento_aprovar` aceita placa em BRANCO quando marca e modelo estão
+  preenchidos no orçamento: a O.S. abre com `veiculo_id` nulo (já existia assim) e marca/modelo/ano só na cópia `ordens.veiculo`; não cria veículo
+  (`veiculos.placa` é `not null unique`). Placa digitada inválida continua sendo erro, e sem placa e sem marca/modelo também. Só a função mudou
+  (sem tabela nova, sem tela). Teste: `bash teste/teste_v70.sh`.
   **Agente de mensagens (23/11/2026, sem SQL): o texto que manda na FORMA das mensagens.** O Danilo dita o conteúdo; o agente dá a forma.
   O molde que ele aprovou: título em negrito com **um** ícone (o único da mensagem, escolhido pelo assunto), saudação pela hora do envio
   ("Sr."/"Sra." + primeiro nome; empresa = o contato pelo nome, com a empresa junto do veículo; "Boa noite" das 18h em diante), informações
@@ -239,6 +386,19 @@ Tudo o que aparece na tela, nos textos e nos comentários do código fica em **p
   e recusa qualquer outra — mesma proteção do número dos avisos, contra ordem falsa vinda de e-mail ou mensagem. `garantirAssinatura`
   completa as duas linhas finais quando a IA esquece (só se couber nos 1.400 do rascunho; não inventa conteúdo nenhum). Nada muda no
   caminho do OK: o rascunho continua voltando para o Danilo e nada vai ao cliente sem ele.
+  **Modelos no mesmo molde (23/11/2026, motor 3.5, sem SQL):** os textos de `js/mensagens.js` (entrada, orçamento, adicionais, pronto,
+  entrega, cobrança, `msgCobrancaParcela` e `msgBoasVindas`) passaram a sair no molde do agente — eles são a MAIORIA das mensagens que o
+  cliente recebe, e são montados por regra, não pela IA (texto de modelo é sempre a mesma estrutura com dados do sistema: mandar à IA
+  custaria por envio, demoraria e faria o texto variar). `montar(icone, titulo, nome, cfg, linhas, agora)` monta tudo; `topicos()` só usa
+  `• ` com duas informações ou mais; a assinatura é `cfg.nome` + a linha fixa em negrito. **Tratamento deduzido do primeiro nome**
+  (`tratamento`): o cadastro não guarda sexo (decisão do Danilo, 23/11: deduzir e aceitar o erro raro) — termina em A é "Sra.", fora
+  `MASC_EM_A`, mais a lista `FEM_SEM_A`; empresa não leva tratamento e vem sem o tipo societário, em até 3 palavras (`nomeEmpresa`).
+  O cadastro grava em MAIÚSCULAS, então o nome é escrito normal na mensagem (`capitalizar`, com as preposições em minúscula).
+  **Saudação resolvida na HORA DO ENVIO** (`comSaudacaoDoEnvio` em `motor-zap/whats.js` e a cópia na `zap/index.ts`, aplicada dentro do
+  `enviarTexto`): a mensagem é montada quando o Danilo clica, mas a fila segura fora do horário comercial — uma montada às 19h sairia
+  "Boa noite" às 8h da manhã. Corrige só a PRIMEIRA saudação, nas 4 primeiras linhas (o título vem antes), e não toca em texto que não
+  tem saudação. `horaBrasilia` cai em UTC−3 se o aparelho não tiver a tabela de fusos. Motor antigo (3.4) manda como foi montado —
+  é o comportamento de hoje, nada quebra. Testes: `node teste/teste_mensagens.mjs` e `deno run -A teste/teste_whatsapp_pdf.ts`.
   **v38 (05/11/2026): pacote de mensagens para o mesmo número.** O intervalo de 25–70 s vale entre contatos; se a próxima que a fila vai
   pegar (mesma ordem da `whatsapp_pegar_proxima`: `interno` primeiro, depois `id`) é para o MESMO número e entrou até 5 min depois da que
   acabou de sair e pode sair agora (PARAR, horário e limites, como na retirada), o intervalo é 3 s (`whatsapp_pacote_segue`, usada pela `whatsapp_resultado` e pelo gatilho `whatsapp_fila_pacote`, que
@@ -334,6 +494,15 @@ Tudo o que aparece na tela, nos textos e nos comentários do código fica em **p
   espelho); `p_forcar = true` manda de novo; `contas_aviso_texto(turno)` só mostra o texto. Menu lateral: selo em "Contas a pagar"
   (`alertaPagar` em `js/app.js`, mesma janela de datas; vermelho com vencida, `lat-badge-aviso` só com hoje/amanhã), relido ao trocar de
   tela e a cada 2 min. Teste: `bash teste/teste_v45.sh` (Postgres local) e `python3 teste/teste_fluxo.py`.
+  **v83 (13/12/2026, pedido do Danilo): só de segunda a sexta.** Os agendamentos passaram a `0 12 * * 1-5` e `0 19 * * 1-5` (9h e 16h de Brasília, fora
+  da pausa do almoço das 11h às 13h) e a `contas_aviso_enviar` ganhou a trava `contas_aviso_dia_util` (sábado e domingo não saem nada; `p_forcar = true` continua
+  valendo em qualquer dia). Na sexta o aviso das 9h já inclui o que vence até segunda; na segunda as vencidas do fim de semana aparecem em "Vencidas".
+  Só o aviso de contas a pagar mudou; as outras mensagens do robô não. Teste: `bash teste/teste_v83.sh`.
+- **WhatsApp e fim de semana (v84, 13/12/2026, pedido do Danilo).** O robô do número da oficina não manda NADA para o Danilo no sábado e no domingo (nem aviso de cliente, nem resumo, nem alerta do sistema).
+  `whatsapp_interno` grava o aviso já `cancelada` (erro "Fim de semana…") e, de segunda a sexta, só deixa sair entre 7h–11h e 13h–18h (`whatsapp_no_expediente`; fora disso o aviso espera a próxima abertura em `liberar_em`, `whatsapp_proxima_janela`).
+  Segunda 7h (cron `dtcar-zap-resumo-segunda`, `0 10 * * 1`) `whatsapp_resumo_segunda` manda UM resumo com as mensagens de cliente desde o sábado 0h e a contagem dos avisos do sistema que ficaram sem mandar; marca `resumida_em` para o resumo das 8h não repetir.
+  Resposta automática ao cliente que escreve sábado/domingo (`whatsapp_fds_responder`, chamada por `whatsapp_avisos_tratar`): uma por contato por fim de semana (`whatsapp_fds_respostas`), sem grupo, PARAR, propaganda nem o número de alerta, limite `fds_max`. **Nasce DESLIGADA** (`avisos.fds_resposta=false`): só liga depois de o Danilo aprovar o texto (nada a cliente sem prévia). Texto e horário em `avisos.fds_texto` e `avisos.fds_horario`.
+  Tudo se ajusta em `whatsapp_conexao.avisos` (`so_expediente`, `expediente`, `fds_sem_aviso`); `whatsapp_vigiar` não acusa "fila parada" de aviso que espera a abertura. Tabelas novas ficam fora do backup/banco do PC (log operacional). Teste: `bash teste/teste_v84.sh`.
 - **Site institucional (v47, pedido do Danilo em 08/11/2026):** o site da oficina fica no repositório `dtcar-site` e usa este Supabase só para o
   conteúdo editável: `site_rascunho` (uma linha) e `site_publicacoes` (histórico; ninguém altera nem apaga), só administrador; o visitante lê só
   `site_conteudo_publicado()`; fotos na pasta pública `site` (5 MB, jpg/png/webp, só administrador grava). Fora do backup, do banco do PC e do
@@ -645,7 +814,20 @@ Segundo app mobile (separado do `mecanico/`), para **administrador e consultor**
 - Digital: a leitura vale até fechar o app (`dtcar-app-aberto` em sessionStorage); só a chave de renovação do Supabase vai para o cofre do aparelho, nunca a senha; ao trancar ("Sair" com a digital ligada) a chave vai para o cofre e a sessão sai do aparelho.
 - APK de teste: Actions > "App DTCar (gerar APK)" > Run workflow (`.github/workflows/app-apk.yml`; usa `app/montar_www.py`, que leva só a tela "Sem internet" `offline.html`, e `app/preparar_android.py`). Assinatura de depuração: cada geração usa chave nova, então APK novo exige desinstalar o anterior. O arquivo para baixar fica em `app/download/DTCar-app.apk` (botão na aba "App do mecânico"): troque-o e `VERSAO_APP` em `js/telas/appmecanico.js` quando sair APK novo. `sw.js` não intercepta `/app/` nem `.apk`.
 - **Etapa 2-B do app (16/11/2026 à noite, branch claude/app-etapa-2b; precisa do `supabase/v60.sql`)**: `agendamentos.mecanico_id/mecanico_nome` (campo "Mecânico que vai mexer" no agendamento do sistema; `api.agenda.salvar` regrava sem a coluna e marca `api.semV60()` se o v60 não rodou) e tabela `servico_apontamentos` (início/pausa/fim do mecânico, itens executados, indicações de responsável; RLS: equipe lê, cada um grava o seu, gestor qualquer um; função `apontamento_visto`; único aberto por pessoa e O.S.). App: telas **Iniciar serviço** (`Servico`, placa → O.S. aberta → iniciar; um em andamento por vez; pausar com motivo; finalizar marcando itens — `api.salvarItens` marca executado na O.S. — e indicando responsável, que vê o aviso com bolinha e OK = `apontamento_visto`; sem O.S. → pedido de orçamento com a placa via sessionStorage `dtcar-app-placa-pedido`), **Agenda** (lista; administrador todos, colaborador só `mecanico_id` dele) e **Meus serviços** (por quinzena). Sistema: Relatórios › "Serviços por colaborador (app)" (`RelColaboradores`, filtro de data e pessoa, tempo desconta pausas). Backup/réplica/restauração incluem `servico_apontamentos`. Testes: `teste/v60_cenarios.sql` (Postgres local via `teste/montar_banco.sh`), `teste_app_sistema.py` (204), `teste_etapa2b_sistema.py` (11), `teste_app_mecanico_admin.py` (50).
+- **Técnico responsável entra sozinho na comissão (v82, pedido do Danilo em 10/12/2026):** a `comissao_quinzena` (v61) continua lendo só `servico_apontamentos`;
+  quem grava o apontamento agora é o BANCO. Com a O.S. entregue (`entregue_em`) e `ordens.tecnico_id` de um funcionário com acesso (`perfil_id`),
+  `os_tecnico_apontar(ordem)` (security definer, sem EXECUTE para a API; chamada por gatilhos em `ordens`, `os_itens` e `servico_apontamentos`) mantém UM
+  apontamento finalizado `automatico = true` (inicio = fim = `entregue_em`, que decide a quinzena) com os serviços aprovados que o mecânico não apontou —
+  apontamento feito no app ou pelo "Puxar O.S." (`automatico = false`) SEMPRE vence e tira o item do automático. Troca de técnico move só o que não tem comissão
+  lançada (`comissao_itens` vivo); lançado fica onde está; vazio é apagado; O.S. cancelada/recusada, sem técnico, técnico sem acesso ou não entregue não geram nada.
+  Aparece também em "Meus serviços" do app. Tabela já está em backup/réplica (só coluna nova). Teste: `bash teste/teste_v82.sh`.
 - **Etapa 2-A do app (16/11/2026 à noite, PR da branch claude/app-etapa-2a)**: login por **usuário** sem e-mail (`emailDoLogin` em js/appacesso.js: "joao" → joao@app.dtcarcentroautomotivo.com.br, domínio da oficina, conta confirmada na criação; a função `equipe` aceita `login` usuário ou e-mail; telas de entrar do app e do sistema aceitam os dois; Equipe mostra "usuário x"); **horário de uso** por colaborador em Equipe › App do celular (`cfg.appAcessos[id].horario = {de, ate, dias}`, `foraDoHorario`; o app recusa no login e trava a tela se o horário acabar com ele aberto; administrador sem limite); **placa do Início guardada** (sessionStorage `dtcar-app-placa-inicio`, só no Início; some ao limpar ou sair); **Voltar do celular volta uma tela por vez** (pilha de rotas em app/telas.js + `usarPasso` para passos dentro da tela: pedido aberto, sistema escolhido em Peças); **aviso pelo WhatsApp na agenda só para o administrador**, botão pequeno `.zap-mini`; **fotos das peças** no app (`FotoPeca` em app/telas.js lê catalogo/fotos/<pasta>/<foto>.jpg; miniatura e ampliação). Testes: teste_app_sistema.py (171), teste_app_mecanico_admin.py (50), teste_equipe.ts (21).
+- **Administrador indica o mecânico ao iniciar o serviço (07/12/2026, sem SQL):** em Iniciar serviço (`Servico` em `app/telas.js`) o login administrador escolhe o
+  "Mecânico" (acessos ativos de mecânico/consultor) e o serviço (pela placa, com ou sem O.S.) é gravado no NOME dele (`servico_apontamentos.perfil_id`, o mesmo
+  apontamento do v60/v66): ele vê em Meus serviços (bolinha no Início) e em Iniciar serviço, no app dele. Sem escolher o mecânico, o botão fica travado (o serviço
+  não cai no nome do administrador por esquecimento); um serviço em andamento por mecânico continua valendo. O administrador também **pausa e finaliza no nome
+  do mecânico** ("Com os mecânicos agora": todos os apontamentos abertos dos outros; a política do v60 já deixa o gestor gravar em qualquer um). Consultor e mecânico
+  seguem iniciando o próprio serviço, sem a escolha. O bloco "Iniciar o serviço para" do adm Prime na O.S. (`PrimeOS`) continua como estava.
 - **Orçamento pelo app é só um PEDIDO** (pedido do Danilo, 16/11/2026 à tarde): ninguém lança item nem preço no app. Em Orçamentos o mecânico/consultor escreve o que é para orçar e envia (função `supabase/functions/pedido`, ações `novo` e `acrescentar`; qualquer membro, grava com a chave de servidor porque a tabela orcamentos só aceita gestor; marca "Pedido pelo app" em obs_internas). O orçamento aparece no sistema em elaboração com o selo "Pedido pelo app" e no **sino** da barra do sistema (`Sino` em js/telas/topo.js, `api.avisosApp`, lido a cada minuto; visto fica em localStorage `dtcar-avisos-vistos`). Enquanto aberto fica em "Orçamentos abertos" no app, com "Acrescentar ao pedido"; aprovado no sistema, quem pediu vê o aviso "virou a O.S. nnnn" no app (`avisosDe`, visto em `dtcar-app-vistos`). Na O.S. em andamento, "Acrescentar itens a orçar" grava um evento tipo `a_orcar` (api.evento, pela sincronização) e também cai no sino. Início: a placa mostra a situação do carro (O.S. e orçamentos abertos, histórico). **Nenhuma tela do app abre o layout do sistema** (sem links `?app=1`): a O.S. é vista no `OSDetalhe` do app, sem preço para quem não tem verValores. Ícone do APK = logo branca sobre o azul #2f6fb5 (`app/icone.png`). Publicar `pedido` com "Verify JWT" desligado; sem ela a tela avisa. Testes: `deno run -A teste/teste_pedido.ts`, `teste_app_sistema.py`, `teste_avisos_app.py`.
 - **Login e senha do colaborador criados pelo sistema** (pedido do Danilo, 16/11/2026): Sistema › Equipe › "+ Criar acesso" (nome, e-mail, senha com "Gerar", papel) e "Trocar senha" em cada pessoa, pela função `supabase/functions/equipe` (só administrador, conferido por `e_admin`; `auth.admin.createUser` já confirmado + nome/papel em `perfis`; `updateUserById` para a senha; a própria senha não é por ali). A senha nunca é guardada nem registrada. Publicar com "Verify JWT" desligado; sem a função publicada a tela avisa. `api.equipe.criar/senha` em `js/api.js`. Testes: `deno run -A teste/teste_equipe.ts` e `python3 teste/teste_app_mecanico_admin.py`.
 - **Quem entra e o que vê é definido pelo administrador em Sistema › Equipe** (pedido do Danilo, 16/11/2026): bloco "App do celular" em cada pessoa — chave entra/não entra e as telas marcadas — gravado em `cfg.appAcessos[id]` (tabela config, sem SQL; `js/appacesso.js`: `acessoApp(cfg, perfil)`, `TELAS_APP`). Sem nada gravado vale o padrão do papel: administrador e consultor entram com todas as telas, mecânico não entra; mecânico liberado consulta sem ver valores (papel `leitura_sem_valores` em `perfilNoApp`) e nunca ganha + Orçamento (`telasDoPapel`). O app lê `config` no login (`app/app.js`) e de novo ao carregar os dados (`app/telas.js`): Início, abas e rotas mostram só as telas liberadas; tela não liberada cai no Início. Vale na próxima vez que a pessoa abrir o app.
@@ -863,8 +1045,16 @@ Segundo app mobile (separado do `mecanico/`), para **administrador e consultor**
    Mexeu no banco do PC (`desktop/banco.js`, `js/replica.js`, `comBancoDoPC`, `js/alteracoes.js`, `js/fila.js`)? Rode também
    `xvfb-run -a desktop/node_modules/electron/dist/electron teste/teste_banco_pc.cjs --no-sandbox` (programa real contra Supabase falso).
    Mexeu em `desktop/`? Rode também `xvfb-run -a node teste/teste_programa.js` (abre o programa sem internet), depois de `npm install` e `node preparar.js` em `desktop/`.
-5. Não mexer em `CNAME`, nas configurações do GitHub Pages, nem nos segredos do repositório.
-6. Revisão cruzada: quando um agente faz a mudança, o outro revisa o PR (regras acima, textos em português, teste passando) antes do Danilo aprovar.
+5. **Publicar função do Supabase (25/11/2026): é automático.** O merge na `main` que mexe em `supabase/functions/**`
+   dispara o workflow `.github/workflows/funcoes.yml`, que publica SÓ as funções mexidas com o CLI do Supabase
+   (segredo `SUPABASE_ACCESS_TOKEN` do repositório) e confere depois que cada uma responde. Para publicar à mão:
+   Actions › "Funções do Supabase (publicar)" › Run workflow ("mudadas", "todas" ou os nomes). Duas regras que não podem
+   quebrar: **função nova entra em `supabase/config.toml` com `verify_jwt = false` ANTES do primeiro deploy** (sem isso o
+   CLI publica com o Verify JWT ligado e a função para de atender), e a `agente` já vai com `index.ts` + `ferramentas.ts`
+   juntos — o CLI resolve o import, então não se monta mais o "arquivo único" à mão. Colar no painel continua valendo
+   como saída de emergência (o painel às vezes não carrega o código da função).
+6. Não mexer em `CNAME`, nas configurações do GitHub Pages, nem nos segredos do repositório.
+7. Revisão cruzada: quando um agente faz a mudança, o outro revisa o PR (regras acima, textos em português, teste passando) antes do Danilo aprovar.
 
 ### Compras — preço por fornecedor pela placa, carrinho e pedidos (v59 + v165, pedido do Danilo em 16/11/2026) — etapa 1
 - **Ideia do Danilo:** pesquisar a peça pela PLACA do carro (essencial) ou pelo código/descrição, ver o preço de cada fornecedor numa tela só para
@@ -947,6 +1137,25 @@ Segundo app mobile (separado do `mecanico/`), para **administrador e consultor**
   do portal" (marcada) chama a ação; falha vira aviso, o item fica no carrinho do sistema do mesmo jeito. Rolemar/Pellegrino: ainda não
   mapeados (a ação responde "ainda não está pronto"). **Ainda não feito:** carrinho do portal da Rolemar e do Pellegrino (precisa de um
   clique do Danilo em cada portal para gravar a rota); busca por placa dentro de cada portal; robô da Toli no PC.
+
+### Quadro "Dólar e outras moedas" no Painel (pedido do Danilo em 02/12/2026, protótipo aprovado por ele; sem SQL)
+- `MoedasJanela` (`js/telas/casa.js`) e o fundo/gráfico em `js/moedascena.js` (sem window/document ao carregar). Cores e animação seguem o dia da moeda
+  (`nivelDe`: queda, estável, alta leve, em alta, alta forte, disparada); **a situação vem sempre escrita** no quadro, a cor e o desenho são só enfeite.
+  Dados da AwesomeAPI (sem chave): `last` das cinco moedas e `daily/<moeda>-BRL/30` da moeda escolhida (cache no aparelho `dtcar-moedas2` e
+  `dtcar-moedas-serie2`; moeda, período 7/15/30 e conversor ficam guardados). PC e celular são o mesmo desenho, que muda por LARGURA DO QUADRO
+  (container query, 560 px), não por tela. Classes próprias `mo-*` e `w-*` (não reaproveitar `clima-*`, que é do quadro do tempo).
+  Testes: `node teste/teste_moedas.mjs` e `python3 teste/teste_painel_casa.py`.
+
+### Card "Indicadores do período" no Painel (pedido do Danilo em 02/12/2026, protótipo aprovado por ele; sem SQL)
+- `Indicadores` (`js/telas/painel.js`) é UM card só (janela sem moldura, `.ind` em `css/app.css`): situação escrita pela variação do faturamento sobre o período
+  anterior (Queda forte, Em queda, Estável, Em alta, Alta forte — a faixa colorida é só reforço), faturamento grande, barras do período com as do período anterior
+  tracejadas (cursor ou dedo numa barra mostra o dia), filtro de período DENTRO do card (mesmo `escolherPer` do topo) e os números em **mini-cards dentro do card**:
+  Faturamento repetido em cor própria (fundo escuro) + recebido, margem, ticket, balcão, aprovação, prazo e entradas, cada um com a variação escrita e abrindo a sua
+  tela. Prazo menor é bom (`bomSobe=false`); aprovação compara em pontos. Hoje não tem barras (só um dia). Desenho DIFERENTE do quadro do dólar de propósito
+  (o Danilo quer o mesmo jeito de ler, outro visual). Mesmo padrão de tamanho dos outros cards (container query 560/900 px). Só quem vê valores (`valores: true`).
+  **Correção do mesmo dia (v260):** a 1ª versão ficava com 826/761/487 px em ¼/⅓/½ (fora do padrão); agora a altura não cresce no estreito (mini-cards em 3 colunas só com rótulo curto, valor e variação; a linha de contexto vai para a dica), sem faixa colorida na lateral. Medir sempre nos 5 tamanhos e no celular antes de entregar card novo.
+  **Mesma altura na linha (v261, 02/12/2026):** o quadro do dólar tinha um invólucro (`.moedas-caixa`, que guarda o container query) que não esticava o desenho até a altura do vizinho — o dólar ficava 395 px ao lado dos Indicadores com 419 px. Todo card com invólucro precisa de `display:flex;flex-direction:column` e o desenho de dentro com `flex:1 1 auto`. O `teste_indicadores.py` mede indicadores e dólar (com dados) lado a lado em 1259, 1366 e 1920 px.
+  Testes: `python3 teste/teste_indicadores.py` e `python3 teste/teste_painel_casa.py`.
 
 ### Quadro "Óleo e filtros" recolhido na página do veículo (15/11/2026, v138)
 - Com ficha gravada, o card começa recolhido: só a linha de cima (litros, viscosidade, selo) e o botão "Mostrar/Ocultar" (`#fo-alternar`). O corpo (`#fo-corpo`) com filtros, "Refazer ou editar" e "Confirmar" só existe aberto. Sem ficha, o card continua como antes. Vale para PC e celular (é o mesmo componente).
@@ -1061,3 +1270,63 @@ Branch `obd-etapas-1-4`, PR #167. **Não está na main.** Depende do `supabase/v
 `teste_obdextra.mjs` · `teste_obdmodelo.mjs` 28 · `teste_obdfalhas.mjs` 16 · `teste_v63.sh` (banco inteiro) · `teste_celular.py`.
 
 - **Mudou `catalogo/falhas/*.tsv` ou `catalogo/traduz_sae.py`?** `python3 -I catalogo/gerar_falhasdados.py`. **Modelo novo do OBDb?** baixe o `signalsets/v3/default.json` como `<Marca-Modelo>.json` e rode `python3 -I tools_obdb.py <pasta>`.
+
+### Altura única das janelas do Painel (pedido do Danilo, 02/12/2026, v262)
+- Toda janela-card do Painel tem a MESMA altura em qualquer tamanho (¼, ⅓, ½, ⅔, inteira): `--janela-alt` = 420 px no PC e 460 px no celular (≤640 px). O que não couber rola dentro da janela; o que sobrar fica em branco.
+- Ficam na altura do conteúdo só as faixas: busca, ações, atalhos, hoje, resultado, caixames, gastos, agenda, contas , alertas e a janela do clima (volta a esticar até o vizinho da linha, como antes) (lista `:not(.j-…)` no CSS). Em edição do painel a altura é livre.
+- Gráfico dos Indicadores reduzido (64 px PC / 52 / 42 px nos tamanhos menores) para o card caber em 420 px sem rolar.
+- Teste: `teste/teste_painel_altura.py` (todas as janelas, 5 tamanhos, PC 1366/1920 e celular).
+- Gráfico dos Indicadores com poucos dias (ex.: "Este mês" no dia 2): cada barra tem no máximo 30 px de largura e fica à esquerda, em vez de virar bloco largo (v264).
+
+### Agenda no Painel: calendário do mês (pedido do Danilo, 02/12/2026, v267)
+- A janela `agenda` (antes "Agenda da semana") é o calendário do mês todo (`SemanaJanela` em `js/telas/agenda.js`, CSS `.agm-*`): dias com agenda destacados (fundo azul, barra embaixo e "n serv." escrito; dias passados apagados), hoje no círculo escuro, setas de mês e botão Hoje. Clicar no dia mostra a agenda dele ao lado (embaixo nos tamanhos estreitos); clicar no serviço abre o agendamento; "Abrir este dia" vai para `/agenda?d=AAAA-MM-DD`.
+- Cancelados não aparecem. Altura única do Painel (420/460 px); o dia rola por dentro. Nome da janela no Personalizar: "Agenda".
+- Teste: `teste/teste_agenda_painel.py` (PC e celular); `teste_agenda.py` ajustado ao novo quadro. Falha antiga do `teste_agenda.py` ("agenda livre: dois no mesmo horário", nome em maiúsculas) já ocorre na `main`.
+
+### Contas a pagar no Painel (pedido do Danilo, 02/12/2026)
+- A janela `contas` tem fundo de card e a altura padrão do Painel (420/460 px). No alto, três totais (Vencidas, Hoje, Próximos 7 dias) que também filtram a lista (clicar de novo tira o filtro); embaixo, todas as contas em aberto por vencimento, com "Vencida há N dias" / "Vence hoje" / "Vence em dd/mm" escritos; clicar na conta abre `/financeiro`; rodapé com total e botões Contas a pagar e Lançar boleto. **Sem calendário** (o Danilo tirou do protótipo).
+- Cuidado: a classe `.q` já existe (quadradinho de legenda de 10 px); não use para texto.
+- Teste: `teste/teste_contas_painel.py`.
+
+## Quadro do tempo com Oficina hoje e atalhos dentro (02/12/2026)
+- Pedido do Danilo: unir clima + Oficina hoje + atalhos num quadro só, com **o quadro do tempo exatamente como era** (foto, desenho, ícones, relógio, dias). Só entram duas faixas embaixo, em vidro translúcido (`.clima-mais`, classes `cmx-*` em `css/app.css`).
+- `ClimaJanela({ extra })` (`js/telas/casa.js`) recebe as faixas e as mostra também sem previsão (`.clima-off`, com as cores do tema). `conteudo.clima` em `painel.js` monta os 7 cartões (Entradas, Entregas, No pátio, Atenção + as 3 etapas, que ainda filtram o quadro) e chama `AtalhosFaixa`.
+- Layout versão 12 (`layoutV12`, flag `painelV12`): quem tem o quadro do tempo ganha-o em linha inteira e perde as janelas soltas `hoje`, `atalhos` e `patio` (elas continuam em JANELAS, mas não aparecem em "Adicionar janela" enquanto o clima estiver no painel). Sem clima no layout, nada muda.
+- Atalhos: lista em `cfg.atalhos` (ids de `ATALHOS_CAT`); sem ela vale `ATALHOS_PADRAO` (os 14 de sempre). O "+" ao lado do título abre o editor (só `ajustes`): × tira, arrastar/← →/‹ › reordena, "+ Adicionar" lista os que faltam; Salvar grava para toda a equipe. Cada atalho segue a permissão de antes.
+- O quadro não segue a altura padrão do Painel (é exceção, como as faixas). Com ele em ½ ao lado do dólar, fica mais alto que o dólar.
+- Teste: `python3 teste/teste_topo_painel.py` (26). `teste_indicadores.py` já falhava na `main` (botão "7 dias"), não é daqui.
+
+## Painel: "Para onde foi o dinheiro" e "Serviços que mais faturaram" redesenhados (03/12/2026)
+- **Para onde foi o dinheiro** (`js/telas/painelgastos.js`): uma janela só. "De onde veio" = rosca do faturamento do mês (serviços, peças, terceiros;
+  conta em `composicaoDoMes` de `js/numeros.js`, a mesma do card Resultado do mês; o "Faturado" do cabeçalho é `porMes(d).fat[mes]`, igual ao card)
+  + "Para onde foi" (categorias pagas; clicar numa categoria mostra quem recebeu) + peças por fornecedor. Os componentes antigos
+  (`CategoriasGasto`, `SubcategoriasGasto`, `PecasPorFornecedor` em `painelnum.js`) ficaram sem uso na tela.
+- **Serviços que mais faturaram** (`js/telas/painelservicos.js` + `js/servicosfaturam.js`): lista com posição escrita, faixa de participação dos 5
+  primeiros, líder marcado; clicar abre o detalhe (faturou, vezes, médio, maior/menor, **modelos de carro que mais fazem o serviço**, últimas O.S. que
+  abrem a O.S.). Sai do `relatorio_itens` do período do Painel (O.S. entregues, itens de serviço aprovados e não fornecidos pelo cliente), sem SQL novo.
+  Diferença para o card antigo: o servidor (`painel_resumo.top_servicos`) também contava serviço de balcão; aqui só O.S. Modelo = `marca modelo` do veículo da O.S.
+- Padrão de tamanho: o desenho muda pela largura da JANELA (`useModo`, quebras em 560 e 900 px, classes `gp-l/m/s` e `sv-l/m/s`), a altura não cresce;
+  o que não cabe vira abas (gastos) ou some (serviços: 10/8/5 itens). Gastos continua fora da altura padrão; Serviços usa a altura padrão (420/460).
+- Testes: `teste/teste_gastos_servicos.py` (conteúdo, clique, detalhe, altura nos 5 tamanhos PC e celular, nada cortado) e `teste/teste_servicosfaturam.mjs`.
+- Cuidado: botões com margem negativa para o "hover" estourar a largura geram rolagem lateral na janela (`overflow:auto`); aqui o recuo é de 8 px dentro do botão.
+
+## Painel: janela "Composição da receita" completa (03/12/2026, protótipo aprovado)
+- `js/telas/painelcomposicao.js` (janela) + `js/composicaoreceita.js` (contas puras). A rosca e o total vêm de `r.composicao` do `painel_resumo` (período do Painel);
+  a comparação (▲/▼) vem de `ra.composicao` (período anterior). **Sobrou** por fatia, **itens que mais pesam** e **últimas O.S. do item** vêm do `relatorioItens` do período
+  (O.S. entregues, itens aprovados e não fornecidos pelo cliente; custo = `custo_unit`, que na mão de obra é a comissão, v61). Sobrou = valor dos itens COM custo lançado menos o custo;
+  abaixo de 80% de cobertura aparece "Margem incompleta" e o % ganha asterisco. "Outros" lista pelo nome do item (o sistema não guarda qual oficina fez o terceiro).
+- Últimos meses: `composicaoDoMes` (js/numeros.js) sobre o cache do ano (`useNumeros`), até 6 meses do ano corrente (em janeiro/fevereiro mostra menos barras).
+- Layout pela largura da janela (`useLargura`, quebras em 340/560/900 px): ≥900 três colunas; 560–899 duas colunas com abas; <560 abas Resumo/O que pesa/Meses. Fundo de card próprio
+  (`.painel .janela.j-composicao`) e, só no PC e na inteira, altura pelo conteúdo (`.t12` com `height:auto!important`); nos demais tamanhos a altura padrão do Painel.
+- Testes: `teste/teste_composicao_receita.py` (113 verificações) e `teste/teste_composicaoreceita.mjs`.
+
+## Painel: janela "Peças, estoque e pagamentos" (03/12/2026, protótipo aprovado)
+- `js/telas/painelpecas.js` junta as antigas "Peças que mais venderam", "Estoque baixo" e "Formas de pagamento" numa janela só (chave `pecas`;
+  as chaves `estoque` e `formas` saíram de JANELAS e os layouts salvos com elas são filtrados sozinhos em `cfg.painel.filter(j => JANELAS[j.k])`).
+- Peças: `relatorioItens` do período + `detalharComposicao` (agora com custo/vCom/sobrou POR ITEM em `js/composicaoreceita.js`); clicar numa peça
+  mostra vendeu, sobrou e as últimas O.S. Balcão não entra nessa lista (só O.S. entregues). Estoque: `dados.produtos` + `estoqueBaixo` (de agora,
+  não segue o período), com "faltam N" e a lista de compra pronta para copiar (`textoListaCompra`). Formas: `r.formas` com % sobre `r.faturamento`
+  e aviso escrito quando há "Não informado" (barra âmbar).
+- Layout pela largura da janela (`useLargura` de painelcomposicao.js): ≥900 três colunas com números de relance no topo; 560–899 peças + abas;
+  <560 abas Peças/Estoque baixo/Pagamentos. Fundo de card próprio (`.painel .janela.j-pecas`), altura padrão do Painel (420/460), classes `.pep-*`.
+- Teste: `teste/teste_pecas_estoque_pagamentos.py` (101 verificações: conteúdo, detalhe, lista de compra, aviso, fundo, altura nos 5 tamanhos PC e celular).

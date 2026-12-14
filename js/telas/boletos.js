@@ -7,13 +7,16 @@
 // Tabelas boletos e boletos_arquivos do supabase/v28.sql.
 import { html, useState, useEffect, useMemo } from "../lib.js";
 import { api } from "../api.js";
-import { useApp, Campo, Texto, Modal, Abas, Vazio } from "../ui.js";
-import { reais, fmtData, fmtDataHora, hojeISO, arred, soDig, norm, numOS, linkWhats, fmtDoc } from "../util.js";
+import { useApp, Campo, Texto, Modal, Abas, Vazio, FiltroVencimento, noVencimento } from "../ui.js";
+import { reais, fmtData, fmtDataHora, hojeISO, arred, soDig, norm, numOS, linkWhats, fmtDoc, lsGet, lsSet } from "../util.js";
 import { codigoBarras, linhaDigitavel, linhaFmt, nossoNumero, nossoNumeroFmt, conferirCarteira, conferirBoleto, montarRemessa, nomeRemessa,
   lerRetorno, ehLiquidacao, pixCopiaCola, textoCnab } from "../cnab.js";
 import { pdfBoletos, nomePdf, codigoBeneficiario, ESPECIES } from "../boletopdf.js";
 import { referenteOS } from "./recibos.js";
 import { baixarParcela } from "./receber.js";
+import { PainelBoletos } from "./boletospainel.js";
+import { ehReserva, montarPainel } from "../boletospainel.js";
+export { ehReserva };
 
 /** Carteira de cobrança: o que foi conferido no internet banking (03/11/2026) + o que o Danilo ajustar */
 /** Só entram para emissão as parcelas criadas a partir desta data: as anteriores já têm boleto emitido fora (PicPay), decisão do Danilo em 04/11/2026 */
@@ -43,8 +46,7 @@ export function situacaoDaApi(s) {
 const SIT = { gerado: ["Aguardando o banco", "info"], registrado: ["Registrado", "ok"], rejeitado: ["Rejeitado", "bad"], pago: ["Pago", "ok"],
   baixa_pedida: ["Baixa pedida", "warn"], baixado: ["Baixado", "muted"], enviado: ["Aguardando o banco", "info"] };
 const ATIVOS = ["gerado", "enviado", "registrado", "baixa_pedida"];
-/** Reserva do Claude (v41): a parcela foi separada para emitir pela API e a resposta do Sicredi não chegou. Não é boleto para pagar. */
-export const ehReserva = b => b.situacao === "gerado" && !b.linha_digitavel && /^000/.test(String(b.nosso_numero || ""));
+// ehReserva (reserva do Claude, v41) mora em js/boletospainel.js, junto das regras do painel
 const pagadorDe = (c, o) => { c = c || {}; const oc = (o && o.cliente) || {};
   return { nome: c.nome || oc.nome || "", doc: soDig(c.doc || oc.doc), endereco: [c.rua, c.complemento].filter(Boolean).join(" ") || c.endereco || "",
     bairro: c.bairro || "", cep: soDig(c.cep), cidade: c.cidade || "", uf: (c.uf || "").toUpperCase() }; };
@@ -55,11 +57,15 @@ const empresa = cfg => ({ nome: cfg.nome, cnpj: cfg.cnpj, endereco: cfg.endereco
 export const msgBoleto = (b, cfg) => `Olá, ${(b.pagador_nome || "").split(" ")[0]}! Aqui é da ${cfg.nome}.\n\nSegue o boleto ${b.descricao ? "(" + b.descricao + ") " : ""}no valor de *${reais(b.valor)}* com vencimento em *${fmtData(b.vencimento)}*.\n\n` +
   `Linha digitável:\n${linhaFmt(b.linha_digitavel)}` + (b.qr_url ? `\n\nOu pague com Pix (copia e cola):\n${emvDoBoleto(b, cfg)}` : "") + `\n\nQualquer dúvida, estamos à disposição.`;
 
+const LS_VENC_BOL = "dtcar-boletos-venc";
 export function Boletos() {
   const { dados, cfg, perfil, avisar, confirmar, recarregar, ir } = useApp();
-  const [aba, setAba] = useState("emitir"), [boletos, setBoletos] = useState(null), [arquivos, setArquivos] = useState([]), [erro, setErro] = useState("");
-  const [nfs, setNfs] = useState({});
+  const [aba, setAba] = useState("painel"), [boletos, setBoletos] = useState(null), [arquivos, setArquivos] = useState([]), [erro, setErro] = useState("");
+  const [nfs, setNfs] = useState({}), [diaLiq, setDiaLiq] = useState(hojeISO());
   const [marcadas, setMarcadas] = useState({}), [ocupado, setOcupado] = useState(""), [resultado, setResultado] = useState(null), [ajustes, setAjustes] = useState(false), [q, setQ] = useState("");
+  // filtro por data de vencimento dos boletos, guardado no aparelho (pedido do Danilo em 25/11/2026)
+  const [venc, setVenc] = useState(() => lsGet(LS_VENC_BOL) || { venc: "", de: "", ate: "" });
+  const mudaVenc = v => { setVenc(v); lsSet(LS_VENC_BOL, v); };
   const cob = carteira(cfg), faltaCarteira = faltaNaCarteira(cob), porApi = cob.modo === "api";
   const ler = async () => { try { const [b, a] = await Promise.all([api.boletos.listar(), api.boletos.arquivos.listar().catch(() => [])]); setBoletos(b); setArquivos(a); } catch (e) { setErro(e.message); } };
   useEffect(() => { recarregar(["receber", "clientes"]); ler(); }, []);
@@ -188,6 +194,58 @@ export function Boletos() {
     await recarregar(["receber", "ordens"]); await ler();
   };
 
+  /** Pela API: baixa os boletos pagos num dia. A lista "liquidados" só diz QUAIS nossos números foram pagos; valor e data vêm da consulta
+   *  de cada boleto (formato já provado). Boleto sem O.S. não entra. Sem gravar (gravar=false) só mostra o que seria lançado. */
+  const baixarLiquidados = async (dia, gravar) => {
+    if (cob.ambiente !== "producao") { setErro("A API está no ambiente de teste (Sandbox): não há boletos de verdade para consultar."); return null; }
+    setOcupado("liquidados"); setErro("");
+    const log = []; let n = 0;
+    try {
+      const r0 = await api.sicredi({ acao: "liquidados", ambiente: "producao", dia });
+      const vistos = new Set(), nossos = [];
+      for (const it of (r0 && r0.itens) || []) {
+        const nn = soDig([it && it.nossoNumero, it && it.nosso_numero, it && it.numeroNossoNumero].find(v => v != null && soDig(v)) || "");
+        if (!nn) { log.push(["warn", "Item da lista do banco não reconhecido (sem nosso número): conferir no Portal PJ."]); continue; }
+        if (!vistos.has(nn)) { vistos.add(nn); nossos.push(nn); }
+      }
+      if (!nossos.length && !log.length) log.push(["muted", "O banco não informou boleto pago em " + fmtData(dia) + "."]);
+      for (const nn of nossos) {
+        const b = (boletos || []).find(x => soDig(x.nosso_numero) === nn || x.nosso_numero === nn);
+        if (!b) { log.push(["warn", nossoNumeroFmt(nn) + ": pago no banco, mas não é boleto deste sistema."]); continue; }
+        const quem = b.pagador_nome + " " + reais(b.valor);
+        if (b.situacao === "pago") { log.push(["muted", quem + ": pagamento já registrado antes."]); continue; }
+        if (!b.ordem_id) { log.push(["muted", quem + ": boleto sem O.S. — não entra."]); continue; }
+        const r = await api.sicredi({ acao: "consultar", ambiente: "producao", nosso_numero: b.nosso_numero }), s = situacaoDaApi(r.situacao);
+        if (!s.pago) { log.push(["warn", quem + ": o banco não confirmou o pagamento (" + r.situacao + "). Nada foi lançado."]); continue; }
+        const liq = r.dadosLiquidacao || {}, valorPago = Number(liq.valor) || Number(b.valor), data = (liq.data || dia || hojeISO()).slice(0, 10);
+        const o = dados.ordens.find(x => x.id === b.ordem_id) || {}, falta = Math.max(0, Number(o.total || 0) - Number(o.recebido || 0));
+        let aviso = "";
+        // só compara com a O.S. que está carregada: sem ela, "faltava R$ 0,00" seria alarme falso
+        if (o.id && valorPago > falta + 0.009) {
+          aviso = "O.S. " + (o.numero || b.os_numero) + ": pago " + reais(valorPago) + ", faltava " + reais(falta) + " — excedente de " + reais(valorPago - falta) + ". Confira (juros, multa ou valor lançado a mais).";
+          log.push(["warn", aviso]);
+        }
+        n++;
+        if (!gravar) { log.push(["ok", quem + ": vai lançar " + reais(valorPago) + " na O.S. " + (o.numero || b.os_numero) + " (" + s.forma + ", " + fmtData(data) + ")."]); continue; }
+        log.push(await registrarPagamento(b, { valorPago, data, dataCredito: r.dataPrevisaoPagamento || null, forma: s.forma, ocorrencia: "Baixa do dia " + fmtData(dia) + ". Situação no banco: " + r.situacao + (aviso ? ". ATENÇÃO: " + aviso : "") }));
+      }
+    } catch (e) { log.push(["bad", "Parou: " + e.message]); }
+    setOcupado("");
+    if (!gravar) return { log, n };
+    setResultado({ titulo: "Pagos do dia " + fmtData(dia) + " (API do Sicredi)", linhas: log });
+    await recarregar(["receber", "ordens"]); await ler();
+    return { log, n };
+  };
+  /** Dois passos: mostra a prévia do que será lançado e só grava depois do "sim" */
+  const pedirLiquidados = async () => {
+    const prev = await baixarLiquidados(diaLiq, false);
+    if (!prev) return;
+    if (!prev.n) return setResultado({ titulo: "Pagos do dia " + fmtData(diaLiq), linhas: prev.log.length ? prev.log : [["muted", "Nada a lançar."]] });
+    const sim = await confirmar({ titulo: "Baixar os pagos de " + fmtData(diaLiq), botao: "Lançar " + prev.n + " pagamento(s)",
+      texto: html`<span>Confira antes de lançar. Cada pagamento vira recibo na O.S. e baixa a parcela:<span class="lista-simples">${prev.log.map((l, i) => html`<span key=${i}>${l[1]}</span>`)}</span></span>` });
+    if (sim) await baixarLiquidados(diaLiq, true);
+  };
+
   /** Lê o arquivo de retorno e aplica cada ocorrência */
   const importar = async arquivo => {
     if (!arquivo) return;
@@ -246,9 +304,14 @@ export function Boletos() {
   };
   const tel = b => { const c = dados.clientes.find(x => x.id === b.cliente_id); return (c && c.telefone) || ""; };
 
-  const lista = (boletos || []).filter(b => !q || norm(b.pagador_nome).includes(norm(q)) || String(b.os_numero).includes(q) || b.nosso_numero.includes(soDig(q)));
+  const lista = (boletos || []).filter(b => noVencimento(b.vencimento, venc))
+    .filter(b => !q || norm(b.pagador_nome).includes(norm(q)) || String(b.os_numero).includes(q) || (soDig(q) && b.nosso_numero.includes(soDig(q))));
   const grupos = { abertos: lista.filter(b => ATIVOS.includes(b.situacao)), pagos: lista.filter(b => b.situacao === "pago"), outros: lista.filter(b => ["rejeitado", "baixado"].includes(b.situacao)) };
   const soma = l => l.reduce((s, b) => s + Number(b.valor), 0);
+  const hoje = hojeISO(), painel = montarPainel(boletos || [], lista, hoje, { todosPagos: !!venc.venc });
+  const acoesPainel = { ordem: b => dados.ordens.find(o => o.id === b.ordem_id), pdf: b => pdfBoletos([b], cob, empresa(cfg)).save(nomePdf(b)),
+    copiar: b => { navigator.clipboard && navigator.clipboard.writeText(b.qr_url ? emvDoBoleto(b, cfg) : b.linha_digitavel); avisar(b.qr_url ? "Pix copia e cola copiado." : "Linha digitável copiada."); },
+    zap: b => linkWhats(tel(b), msgBoleto(b, cfg)), os: b => ir("/os/" + b.ordem_id), recibos: () => ir("/recibos"), baixa: pedirBaixa };
   const liberarReserva = async b => {
     if (!await confirmar({ titulo: "Liberar a reserva", texto: "Só libere depois de conferir no Portal PJ do Sicredi que este boleto NÃO foi registrado (" + b.pagador_nome + ", " + reais(b.valor) + ", vencimento " + fmtData(b.vencimento) + "). A parcela volta a poder receber boleto.", botao: "Liberar", perigo: true })) return;
     try { await api.boletos.atualizar(b.id, { situacao: "rejeitado", ocorrencia: "Reserva do Claude liberada por " + perfil.nome + " em " + fmtDataHora(new Date().toISOString()) + ": não estava no banco." }); avisar("Reserva liberada."); await ler(); }
@@ -272,21 +335,27 @@ export function Boletos() {
 
   return html`<div class="pagina larga-media financeiro">
     <div class="painel-topo"><div><h1>Boletos Sicredi</h1><span class="sub">Boleto com QR Code Pix · carteira ${codigoBeneficiario(cob)} · ${porApi ? "API do Sicredi (" + (cob.ambiente === "producao" ? "produção" : "ambiente de teste") + ")" : "arquivo de remessa e retorno"}</span></div>
-      <span class="rec-acoes">${porApi ? html`<button type="button" class="btn" disabled=${!!ocupado} onClick=${atualizarPelaApi}>${ocupado === "atualizar" ? "Consultando…" : "Atualizar pagamentos"}</button>` : null}
+      <span class="rec-acoes acoes-bol">${porApi ? html`<button type="button" class="btn" disabled=${!!ocupado} onClick=${atualizarPelaApi}>${ocupado === "atualizar" ? "Consultando…" : "Atualizar pagamentos"}</button>
+        <label class="filtro dia-liq"><span>Pagos no dia</span><input class="inp" type="date" value=${diaLiq} onInput=${e => setDiaLiq(e.target.value || hojeISO())} /></label>
+        <button type="button" class="btn btn-pri" disabled=${!!ocupado || !diaLiq} onClick=${pedirLiquidados}>${ocupado === "liquidados" ? "Consultando…" : "Baixar os pagos do dia"}</button>` : null}
       <button type="button" class="btn" onClick=${() => setAjustes(true)}>Dados da carteira</button></span></div>
     ${cfg.espelhoLegado !== false ? html`<div class="aviso">Período de transição: só gere boletos reais depois da virada. Até lá, use ${porApi ? html`o <b>Testar ligação</b> (Dados da carteira)` : html`o <b>arquivo de teste</b>`} para os testes.</div>` : null}
     ${porApi && cob.ambiente !== "producao" ? html`<div class="aviso">A API está no <b>ambiente de teste do Sicredi (Sandbox)</b>: dá para testar a ligação, mas nenhum boleto de verdade é registrado. Troque para Produção em Dados da carteira quando o Sicredi liberar.</div>` : null}
     ${faltaCarteira.length ? html`<div class="aviso">Falta completar a carteira: ${faltaCarteira.join(" ")} <button type="button" class="btn-link" onClick=${() => setAjustes(true)}>Completar</button></div>` : null}
-    <div class="kpis fin-kpis">
+    ${aba === "painel" ? null : html`<div class="kpis fin-kpis">
       <div class="kpi"><span>Para emitir</span><b class="kpi-din">${reais(candidatas.reduce((s, p) => s + Number(p.valor), 0))}</b><small>${candidatas.length} parcela(s) "Boleto"</small></div>
       <div class="kpi"><span>Aguardando o banco</span><b class="kpi-din">${reais(soma(grupos.abertos.filter(b => b.situacao !== "registrado")))}</b><small>${grupos.abertos.filter(b => b.situacao !== "registrado").length} boleto(s)</small></div>
       <div class="kpi"><span>Registrados em aberto</span><b class="kpi-din">${reais(soma(grupos.abertos.filter(b => b.situacao === "registrado")))}</b><small>${grupos.abertos.filter(b => b.situacao === "registrado").length} boleto(s)</small></div>
       <div class=${"kpi" + (grupos.outros.filter(b => b.situacao === "rejeitado").length ? " kpi-alerta" : "")}><span>Rejeitados</span><b class="kpi-din">${grupos.outros.filter(b => b.situacao === "rejeitado").length}</b><small>corrija e emita de novo</small></div>
-    </div>
+    </div>`}
     ${erro ? html`<div class="erros">${erro}</div>` : null}
     <section class="card">
-      <${Abas} abas=${[["emitir", "Emitir (" + candidatas.length + ")"], ["abertos", "Em aberto (" + grupos.abertos.length + ")"], ["pagos", "Pagos"], ["outros", "Rejeitados e baixados"], ["arquivos", "Retorno e arquivos"]]} ativa=${aba} onTroca=${setAba} />
-      ${aba === "emitir" ? html`<div>
+      <${Abas} abas=${[["painel", "Painel"], ["emitir", "Emitir (" + candidatas.length + ")"], ["abertos", "Em aberto (" + grupos.abertos.length + ")"], ["pagos", "Pagos"], ["outros", "Rejeitados e baixados"], ["arquivos", "Retorno e arquivos"]]} ativa=${aba} onTroca=${setAba} />
+      ${aba === "painel" ? html`<div>
+        <div class="fin-sel" style=${{ margin: "12px 0" }}><label class="filtro fin-busca"><span>Buscar</span><input class="inp" type="search" placeholder="Cliente, O.S. ou nosso número" value=${q} onInput=${e => setQ(e.target.value)} /></label>
+          <${FiltroVencimento} id="bol-venc" valor=${venc} onMuda=${mudaVenc} /></div>
+        ${!boletos ? html`<div class="esqueleto"></div>` : html`<${PainelBoletos} painel=${painel} hoje=${hoje} tel=${tel} acoes=${acoesPainel} ocupado=${ocupado} vazioMsg="Nenhum boleto aqui." />`}
+      </div>` : aba === "emitir" ? html`<div>
         <p class="sub" style=${{ margin: "12px 0" }}>Parcelas em aberto combinadas como <b>Boleto</b> em Contas a receber. O cliente precisa ter CPF/CNPJ e endereço completo com CEP.</p>
         ${antigas.length ? html`<p class="sub" style=${{ margin: "0 0 12px" }}>${antigas.length} parcela(s) de antes de ${fmtData(cob.desde)} (${reais(antigas.reduce((s, p) => s + Number(p.valor || 0), 0))}) não aparecem aqui: o boleto delas já foi emitido fora (PicPay). Elas continuam em Contas a receber.</p>` : null}
         ${linhasEmitir.length ? html`<div class="lista">${linhasEmitir.map(l => html`<label class=${"linha conta-linha" + (l.problemas.length ? " s-vencida" : "")} key=${l.p.id}>
@@ -309,7 +378,9 @@ export function Boletos() {
             ${a.tipo === "remessa" ? html`<span class="rec-acoes"><button type="button" class="btn btn-sm" onClick=${async () => { const x = await api.boletos.arquivos.um(a.id); baixar(x.nome, x.conteudo); }}>Baixar de novo</button></span>` : null}</div>`)}</div>`
           : html`<${Vazio}>Nenhum arquivo ainda.</${Vazio}>`}
       </div>` : html`<div>
-        <div class="fin-sel" style=${{ margin: "12px 0" }}><label class="filtro fin-busca"><span>Buscar</span><input class="inp" type="search" placeholder="Cliente, O.S. ou nosso número" value=${q} onInput=${e => setQ(e.target.value)} /></label></div>
+        <div class="fin-sel" style=${{ margin: "12px 0" }}><label class="filtro fin-busca"><span>Buscar</span><input class="inp" type="search" placeholder="Cliente, O.S. ou nosso número" value=${q} onInput=${e => setQ(e.target.value)} /></label>
+          <${FiltroVencimento} id="bol-venc" valor=${venc} onMuda=${mudaVenc} /></div>
+        ${venc.venc ? html`<p class="sub" id="bol-venc-resumo">${grupos[aba].length} boleto(s) no filtro de vencimento · ${reais(soma(grupos[aba]))}</p>` : null}
         ${!boletos ? html`<div class="esqueleto"></div>` : grupos[aba].length ? html`<div class="lista">${grupos[aba].map(linhaBoleto)}</div>` : html`<${Vazio}>Nenhum boleto aqui.</${Vazio}>`}
       </div>`}
     </section>

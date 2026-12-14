@@ -32,6 +32,8 @@
 
 /* barras do Início */
 .barra{height:52px;padding:0 10px;border-radius:10px;background:var(--azul);color:#fff;text-decoration:none;display:flex;align-items:center;gap:12px;flex-shrink:0;border:0;width:100%;text-align:left}
+/* 23/11/2026: MEUS SERVIÇOS em outro tom, o azul da casa — é o botão do próprio mecânico */
+.barra.meu{background:#174f94}
 .barra .bola{width:36px;height:36px;border-radius:50%;background:#fff;color:var(--tinta);display:flex;align-items:center;justify-content:center;flex-shrink:0}
 .barra span:last-child{font-size:15px;font-weight:700;letter-spacing:.02em}
 
@@ -532,12 +534,9 @@ select.inp{appearance:none;-webkit-appearance:none;background-image:url("data:im
 #obd-adaptador-abrir .selo{margin-right:2px}
 #obd-acoes .nota:empty{display:none}
 /* Segurar para falar e corretor no pedido (22/11/2026: o App DTCar absorve o app do mecânico) */
-.fala-linha{display:flex;gap:8px;margin-top:8px}
-.btn-fala{flex:2;min-height:48px;border:0;border-radius:10px;background:#2f6fb5;color:#fff;font-weight:700;font-size:15px;touch-action:none;-webkit-user-select:none;user-select:none}
-.btn-fala.on{background:#174f94}
+.fala-linha{display:flex;gap:8px;margin-top:8px}  /* 23/11/2026: o ditado saiu; sobrou o Arrumar a escrita */
 .btn-arrumar{flex:1;min-height:48px;border:1px solid #c9ced4;border-radius:10px;background:#fff;color:#16191d;font-weight:600}
 .btn-arrumar:disabled{opacity:.5}
-#pd-ouvindo{margin-top:6px;font-style:normal;color:#174f94;font-weight:600}
 
 /* A faixa é a mesma sempre, mas fora da condição dela (faixa de marcha lenta com o motor acelerado)
    ela não julga: tudo cinza, sem vermelho. Acusar defeito numa acelerada seria mentira. */
@@ -546,3 +545,7 @@ select.inp{appearance:none;-webkit-appearance:none;background-image:url("data:im
 .faixa-nao-julga .mostrador-arco .zona.trabalho{stroke:#aeb6bf}
 .faixa-nao-julga .mostrador-arco .zona.depois{stroke:#8a949e}
 .faixa-txt.faixa-nao-julga{color:#8a949e}
+
+/* adm Prime na O.S. (28/11/2026): escolha do mecânico e o botão Iniciar na mesma linha */
+.prime .linha{display:flex;gap:8px;align-items:center}
+.prime .linha .inp{flex:1;min-width:0}

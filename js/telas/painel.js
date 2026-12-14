@@ -6,11 +6,16 @@ import { useApp, Placa, Status, Vazio, I, useVisao, TrocaVisao } from "../ui.js"
 import { reais, numOS, tempoDesde, fmtData, hojeISO, norm, normPlaca, soDig, lsGet, lsSet, fmtTel, exPlaca, linkWhats } from "../util.js";
 import { STATUS, ABERTOS, ETAPAS, etapaOS, situacaoOS, pode } from "../regras.js";
 import { LS_NOVA } from "./entrada.js";
-import { ClimaJanela, NoticiasJanela, AtalhosJanela } from "./casa.js";
+import { ClimaJanela, NoticiasJanela, MoedasJanela, EmailsJanela, AtalhosJanela, AtalhosFaixa } from "./casa.js";
 import { PreviaOS } from "./previaos.js";
+import { OrdensPC } from "./ordenspc.js";
+import { figuraDoCarro } from "../carfig.js";
 const temPainelLado = () => typeof matchMedia === "function" && matchMedia("(min-width: 1100px)").matches;
-import { ResultadoMes, FluxoCaixaMes, AnalisePeriodo, CategoriasGasto, SubcategoriasGasto, PecasPorFornecedor } from "./painelnum.js";
-import { estoqueBaixo } from "./produtos.js";
+import { ResultadoMes, FluxoCaixaMes, AnalisePeriodo } from "./painelnum.js";
+import { GastosJanela } from "./painelgastos.js";
+import { PecasJanela } from "./painelpecas.js";
+import { ComposicaoJanela } from "./painelcomposicao.js";
+import { ServicosJanela } from "./painelservicos.js";
 import { CancelarModal, EncerrarModal, MenuOS, proximaEtapa, avancarEtapa } from "./acoesos.js";
 import { situacaoParcela } from "./receber.js";
 import { SemanaJanela } from "./agenda.js";
@@ -71,25 +76,25 @@ export const JANELAS = {
   busca: { t: "Busca rápida", tam: 12 },
   acoes: { t: "Ações do dia a dia", tam: 12 },
   atalhos: { t: "Atalhos", tam: 12 },
-  clima: { t: "Previsão do tempo — Colatina/ES", tam: 4 },
-  noticias: { t: "Notícias do Espírito Santo", tam: 8 },
+  clima: { t: "Previsão do tempo — Colatina/ES", tam: 6 },
+  noticias: { t: "Notícias — cidade, estado e país", tam: 8 },
+  moedas: { t: "Dólar e outras moedas", tam: 4 },
+  emails: { t: "E-mails recebidos", tam: 4 },
   resultado: { t: "Resultado do mês · regime de competência", tam: 12, valores: true, fin: true, obs: "O.S. entregues e balcão" },
   caixames: { t: "Fluxo de caixa · regime de caixa", tam: 12, valores: true, fin: true, obs: "o que entrou e saiu no mês" },
   analise: { t: "Análise no período · regime de caixa", tam: 12, valores: true, fin: true, obs: "mês a mês" },
   gastos: { t: "Para onde foi o dinheiro", tam: 12, valores: true, fin: true, obs: "contas pagas neste mês" },
   hoje: { t: "Oficina hoje", tam: 7 },
   patio: { t: "Pátio", tam: 5 },
-  agenda: { t: "Agenda da semana", tam: 12 },
+  agenda: { t: "Agenda", tam: 12 },
   alertas: { t: "Precisa de atenção", tam: 8 },
-  estoque: { t: "Estoque baixo", tam: 4 },
   quadro: { t: "Quadro de O.S.", tam: 12 },
   minhas: { t: "Minhas O.S.", tam: 12 },
   indicadores: { t: "Indicadores do período", tam: 12, valores: true, res: true },
   grafico: { t: "Faturamento no período", tam: 8, valores: true, res: true },
   composicao: { t: "Composição da receita", tam: 4, valores: true, res: true },
   servicos: { t: "Serviços que mais faturaram", tam: 4, valores: true, res: true },
-  pecas: { t: "Peças que mais venderam", tam: 4, valores: true, res: true },
-  formas: { t: "Formas de pagamento", tam: 4, valores: true, res: true },
+  pecas: { t: "Peças, estoque e pagamentos", tam: 12, valores: true, res: true },
   balcao: { t: "Vendas de balcão de hoje", tam: 4, valores: true },
   recibos: { t: "Últimos recibos", tam: 4, valores: true },
   manutencao: { t: "Manutenção programada vencendo", tam: 6, valores: true },
@@ -97,49 +102,101 @@ export const JANELAS = {
   aniversarios: { t: "Aniversariantes do mês", tam: 3, valores: true },
   contas: { t: "Contas a pagar", tam: 12, valores: true, fin: true },
 };
-export const LAYOUT_PADRAO = [["clima", 4], ["noticias", 8], ["busca", 12], ["acoes", 12], ["atalhos", 12], ["hoje", 7], ["patio", 5], ["resultado", 12], ["caixames", 12], ["analise", 12], ["gastos", 12], ["agenda", 12], ["contas", 12], ["alertas", 8], ["estoque", 4], ["quadro", 12], ["indicadores", 12], ["grafico", 8], ["composicao", 4],
-  ["servicos", 4], ["pecas", 4], ["formas", 4], ["manutencao", 6], ["recuperar", 3], ["aniversarios", 3]].map(([k, tam]) => ({ k, tam }));
+export const LAYOUT_PADRAO = [["clima", 12], ["noticias", 8], ["moedas", 4], ["emails", 4], ["busca", 12], ["acoes", 12], ["resultado", 12], ["caixames", 12], ["analise", 12], ["gastos", 12], ["agenda", 12], ["contas", 12], ["alertas", 8], ["quadro", 12], ["indicadores", 12], ["grafico", 8], ["composicao", 4],
+  ["servicos", 4], ["pecas", 12], ["manutencao", 6], ["recuperar", 3], ["aniversarios", 3]].map(([k, tam]) => ({ k, tam }));
 const TAMANHOS = [[3, "¼"], [4, "⅓"], [6, "½"], [8, "⅔"], [12, "Inteira"]];
+// Regra do Danilo (29/11/2026): TODAS as janelas oferecem os mesmos tamanhos (¼, ⅓, ½, ⅔, inteira) e, no tamanho escolhido,
+// têm a mesma largura e a mesma altura das outras da linha (o CSS da grade estica as janelas da mesma linha).
+const tamDe = j => j.tam;
+/** Versão 11: quadro do tempo com mais de meia tela vira meia tela e o dólar vai para o lado dele; os Indicadores que
+ *  estavam entre os dois em meia tela passam a linha inteira (senão ficaria meia linha vazia). Não mexe no resto. */
+/** Versão 12: o quadro do tempo vira a linha inteira e passa a trazer Oficina hoje e os atalhos; as janelas soltas saem do layout. */
+export function layoutV12(salvo) {
+  return salvo.filter(j => j.k !== "hoje" && j.k !== "atalhos" && j.k !== "patio").map(j => j.k === "clima" ? { ...j, tam: 12 } : j);
+}
+export function layoutV11(salvo) {
+  const c = salvo.find(j => j.k === "clima");
+  if (!c || c.tam <= 6) return salvo;
+  let l = salvo.map(j => j.k === "clima" ? { ...j, tam: 6 } : j);
+  const m = l.find(j => j.k === "moedas");
+  if (m) { l = l.filter(j => j.k !== "moedas"); const i = l.findIndex(j => j.k === "clima"); l = [...l.slice(0, i + 1), { ...m, tam: 6 }, ...l.slice(i + 1)];
+    const ind = l[i + 2]; if (ind && ind.k === "indicadores" && ind.tam === 6) l = l.map(j => j.k === "indicadores" ? { ...j, tam: 12 } : j); }
+  return l;
+}
 
+/** Contas a pagar no Painel (protótipo aprovado em 02/12/2026, sem o calendário): três totais que também filtram a lista,
+ *  e a lista de todas as contas em aberto por vencimento, com "Vencida" / "Vence hoje" escritos. A janela tem a altura padrão do Painel. */
 function ContasJanela({ l }) {
   const { ir } = useApp();
+  const [filtro, setFiltro] = useState("todas");
   if (!l) return html`<span class="dica">Carregando…</span>`;
   const hoje = hojeISO(), sete = somaDiasISO(hoje, 7), soma = x => x.reduce((s, c) => s + Number(c.valor), 0);
   const venc = l.filter(c => c.vencimento < hoje), hj = l.filter(c => c.vencimento === hoje), sem = l.filter(c => c.vencimento > hoje && c.vencimento <= sete);
-  return html`<div class="contas-janela"><div class="contas-mini">
-      <button type="button" class=${venc.length ? "c-bad" : ""} title="Abrir contas a pagar" onClick=${() => ir("/financeiro")}><span>Vencidas</span><b>${reais(soma(venc))}</b><small>${venc.length}</small></button>
-      <button type="button" class=${hj.length ? "c-warn" : ""} title="Abrir contas a pagar" onClick=${() => ir("/financeiro")}><span>Hoje</span><b>${reais(soma(hj))}</b><small>${hj.length}</small></button>
-      <button type="button" title="Abrir contas a pagar" onClick=${() => ir("/financeiro")}><span>Próximos 7 dias</span><b>${reais(soma(sem))}</b><small>${sem.length}</small></button></div>
-    ${l.length ? html`<ul class="ranking">${l.slice(0, 5).map(c => html`<li key=${c.id}><span>${c.descricao}</span><b class=${c.vencimento < hoje ? "c-bad" : ""}>${reais(c.valor)}</b><small>${fmtData(c.vencimento).slice(0, 5)}</small></li>`)}</ul>` : html`<span class="dica">Nenhuma conta em aberto.</span>`}
-    <div class="acoes"><button type="button" class="btn btn-sm" onClick=${() => ir("/financeiro")}>Contas a pagar</button><button type="button" class="btn btn-sm" onClick=${() => ir("/financeiro?nova=pdf")}>Lançar boleto</button></div>
-    <span class="dica">Total em aberto: ${reais(soma(l))}</span></div>`;
+  const lista = filtro === "venc" ? venc : filtro === "hoje" ? hj : filtro === "sete" ? sem : l;
+  const dias = c => Math.round((new Date(hoje + "T12:00:00") - new Date(c.vencimento + "T12:00:00")) / 864e5);
+  const quando = c => { const dd = fmtData(c.vencimento).slice(0, 5), n = dias(c);
+    return c.vencimento < hoje ? html`<span class="qd"><b>Vencida</b> há ${n} ${n === 1 ? "dia" : "dias"} · ${dd}</span>` : c.vencimento === hoje ? html`<span class="qd"><b>Vence hoje</b></span>` : html`<span class="qd">${"Vence em " + dd}</span>`; };
+  const Total = ({ k, rot, x, cls }) => html`<button type="button" class=${"cj-tot" + (cls ? " " + cls : "")} aria-pressed=${filtro === k} onClick=${() => setFiltro(f => f === k ? "todas" : k)}><span>${rot}</span><b>${reais(soma(x))}</b><small>${x.length} conta(s)</small></button>`;
+  return html`<div class="cj">
+    <div class="cj-tots"><${Total} k="venc" rot="Vencidas" x=${venc} cls=${venc.length ? "c-bad" : ""} /><${Total} k="hoje" rot="Hoje" x=${hj} cls=${hj.length ? "c-warn" : ""} /><${Total} k="sete" rot="Próximos 7 dias" x=${sem} /></div>
+    ${lista.length ? html`<div class="cj-lista">${lista.map(c => html`<button type="button" key=${c.id} class=${"cj-it" + (c.vencimento < hoje ? " venc" : c.vencimento === hoje ? " hoje" : "")} title="Abrir contas a pagar" onClick=${() => ir("/financeiro")}>
+        <span class="nm">${c.descricao}</span><span class="v">${reais(c.valor)}</span>${quando(c)}</button>`)}</div>`
+      : html`<div class="cj-vazio">${l.length ? "Nenhuma conta neste filtro." : "Nenhuma conta em aberto."}</div>`}
+    <div class="cj-rodape"><span>${filtro === "todas" ? "Total em aberto" : "Total do filtro"}: <b>${reais(soma(lista))}</b></span><span class="espaco"></span>
+      <button type="button" class="btn btn-sm" onClick=${() => ir("/financeiro")}>Contas a pagar</button><button type="button" class="btn btn-pri btn-sm" onClick=${() => ir("/financeiro?nova=pdf")}>Lançar boleto</button></div></div>`;
 }
 
-const Ranking = ({ itens, vazio, total }) => itens && itens.length ? html`<ol class="ranking">${itens.map((t, i) => html`<li key=${i}><span>${t.nome}</span><b>${reais(t.v)}</b><small>${total ? pct(t.v, total) + "%" : t.n + "×"}</small></li>`)}</ol>` : html`<span class="dica">${vazio}</span>`;
 
-function Indicadores({ r, ra, iv, per }) {
-  const n = x => Number(x) || 0, fat = n(r.faturamento), margem = fat - n(r.custo), ticket = r.saidas ? n(r.faturamento_os ?? fat) / r.saidas : 0, ant = ra || {};
-  const comp = r.composicao || {}, cobertura = n(comp.peca) ? n(comp.peca_com_custo) / n(comp.peca) : 1, duvidosa = cobertura < 0.8, taxa = r.decididos ? r.aprovados / r.decididos : null;
-  const k = (rot, valor, extra, cls) => html`<div class=${"kpi" + (cls ? " " + cls : "")}><span>${rot}</span><b class="kpi-din">${valor}</b>${extra ? html`<small>${extra}</small>` : null}</div>`;
-  return html`<div class="kpis">
-    ${k("Faturamento", reais(fat), html`<${Delta} atual=${fat} anterior=${n(ant.faturamento)} /> ${iv.titulo}`, "kpi-forte")}
-    ${k("Recebido em recibos", reais(r.recebido), n(r.recebido) && fat ? Math.round(n(r.recebido) / fat * 100) + "% do faturado" : "sem recibos no período")}
-    ${k("Margem bruta", reais(margem), duvidosa ? "Custo lançado em " + Math.round(cobertura * 100) + "% das peças: valor superestimado" : (fat ? Math.round(margem / fat * 100) : 0) + "% do faturamento", duvidosa ? "alerta-kpi" : "")}
-    ${k("Ticket médio das O.S.", reais(ticket), html`${r.saidas} saídas <${Delta} atual=${r.saidas} anterior=${n(ant.saidas)} />`)}
-    ${r.balcao !== undefined ? k("Vendas de balcão", reais(r.balcao), r.balcao_n + " venda(s)") : null}
-    ${k("Aprovação de orçamentos", taxa === null ? "—" : Math.round(taxa * 100) + "%", r.decididos + " decididos")}
-    ${k("Prazo médio", r.prazo_medio ? n(r.prazo_medio).toLocaleString("pt-BR", { maximumFractionDigits: 1 }) + " dias" : "—", "da entrada à entrega")}
-    ${k("Entradas de O.S.", r.entradas, html`<${Delta} atual=${r.entradas} anterior=${n(ant.entradas)} />`)}
-  </div>${per !== "hoje" ? null : null}`;
-}
+/* ---------- Indicadores do período: UM card só, com os números em mini-cards (pedido do Danilo em 02/12/2026) ---------- */
+// Situação escrita pela variação do faturamento sobre o período anterior (a cor da faixa é só reforço).
+const NIV_IND = [[-15, "quedaforte", "Queda forte"], [-3, "queda", "Em queda"], [3, "estavel", "Estável"], [15, "alta", "Em alta"], [1e9, "altaforte", "Alta forte"]];
+const nivInd = p => NIV_IND.find(x => p < x[0]);
+const nfp = v => Math.abs(v).toLocaleString("pt-BR", { maximumFractionDigits: 1 });
+/** Variação escrita ("▲ 8,2% subiu"). `bomSobe` diz se subir é bom (prazo e custo: não). A palavra sempre acompanha a seta. */
+const mud = (p, num, bomSobe = true) => { const s = p > 0.05, c = p < -0.05;
+  return { txt: (s ? "▲ " : c ? "▼ " : "■ ") + (s || c ? num + " " : "") + (s ? "subiu" : c ? "caiu" : "igual"), cls: !s && !c ? "eq" : s === bomSobe ? "up" : "down" }; };
+const mudPct = (a, b, bomSobe) => { if (!b) return null; const p = (a / b - 1) * 100; return isFinite(p) ? { p, ...mud(p, nfp(p) + "%", bomSobe) } : null; };
 
-function Composicao({ r }) {
-  const comp = r.composicao || {}, n = x => Number(x) || 0, tot = n(comp.servico) + n(comp.peca) + n(comp.terceiro);
-  if (!tot) return html`<span class="dica">Sem itens no período.</span>`;
-  return html`<div class="pilha" role="img" aria-label="Composição da receita"><i class="s1" style=${{ width: pct(comp.servico, tot) + "%" }}></i><i class="s2" style=${{ width: pct(comp.peca, tot) + "%" }}></i><i class="s3" style=${{ width: pct(comp.terceiro, tot) + "%" }}></i></div>
-    <ul class="legenda"><li><span class="q s1"></span>Mão de obra<b>${reais(comp.servico)} · ${pct(comp.servico, tot)}%</b></li><li><span class="q s2"></span>Peças<b>${reais(comp.peca)} · ${pct(comp.peca, tot)}%</b></li>
-      ${n(comp.terceiro) ? html`<li><span class="q s3"></span>Outros<b>${reais(comp.terceiro)} · ${pct(comp.terceiro, tot)}%</b></li>` : null}</ul>
-    ${n(comp.custo_peca) ? html`<span class="dica">Margem nas peças com custo lançado: ${pct(n(comp.peca_com_custo) - n(comp.custo_peca), n(comp.peca_com_custo))}%</span>` : null}`;
+function Indicadores({ r, ra, iv, per, escolherPer }) {
+  const { ir } = useApp(); const [sel, setSel] = useState(null);
+  const n = x => Number(x) || 0, ant = ra || {}, nomePer = PERIODOS.find(p => p[0] === per)[1];
+  const fat = n(r.faturamento), fatA = n(ant.faturamento), margem = fat - n(r.custo), margemA = fatA - n(ant.custo);
+  const ticket = r.saidas ? n(r.faturamento_os ?? fat) / r.saidas : 0, ticketA = ant.saidas ? n(ant.faturamento_os ?? fatA) / ant.saidas : 0;
+  const comp = r.composicao || {}, cobertura = n(comp.peca) ? n(comp.peca_com_custo) / n(comp.peca) : 1, duvidosa = cobertura < 0.8;
+  const taxa = r.decididos ? r.aprovados / r.decididos : null, taxaA = ant.decididos ? ant.aprovados / ant.decididos : null;
+  const pf = mudPct(fat, fatA), niv = pf ? nivInd(pf.p) : NIV_IND[2];
+  const barras = per !== "hoje" && r.serie && r.serie.length ? serie(r.serie, iv.ini, iv.fim, iv.grupo) : [];
+  const antes = barras.length ? serie(ra && ra.serie, iv.iniA, iv.fimA, iv.grupo) : [];
+  const mx = Math.max(1, ...barras.map(x => x.v), ...antes.map(x => x.v));
+  const achar = e => { const t = document.elementFromPoint(e.clientX, e.clientY), el = t && t.closest && t.closest(".i-b"); setSel(el ? +el.dataset.i : null); };
+  const pt = sel != null && barras[sel] ? barras[sel] : null, ptM = pt && sel > 0 ? mudPct(pt.v, barras[sel - 1].v) : null;
+  const ptA = ra && sel != null ? antes[sel] : null;
+  const CURTO = { "Recebido em recibos": "Recebido", "Ticket médio das O.S.": "Ticket médio", "Vendas de balcão": "Balcão", "Aprovação de orçamentos": "Aprovação", "Entradas de O.S.": "Entradas O.S." };
+  const cel = (rota, rot, valor, extra, m, aviso, forte) => html`<button type="button" class=${"i-cel" + (aviso ? " aviso" : "") + (forte ? " forte" : "")} key=${rot} title=${rot + " — " + extra + ". Abrir a tela."} onClick=${() => ir(rota)}>
+    <span>${CURTO[rot] || rot}</span><b>${valor}</b>${m ? html`<small class=${"v " + m.cls}>${m.txt}</small>` : html`<small class="c">sem período anterior</small>`}<small class="c">${extra}</small></button>`;
+  const vr = pt ? (ptM ? { ...ptM, txt: ptM.txt + " sobre o ponto anterior" } : { txt: "Primeiro ponto do período", cls: "eq" }) : pf ? { ...pf, txt: pf.txt + " sobre o período anterior" } : { txt: "Sem período anterior para comparar", cls: "eq" };
+  return html`<div class="ind-caixa"><div class=${"ind e-" + niv[1]}>
+    <div class="i-topo"><span class="i-tit">Indicadores do período</span>
+      <div class="i-per" role="group" aria-label="Período dos indicadores">${PERIODOS.map(([p, t]) => html`<button type="button" key=${p} aria-pressed=${per === p} onClick=${() => escolherPer(p)}>${t}</button>`)}</div></div>
+    <div class="i-corpo">
+      <div class="i-hero"><div class="i-rot">${pt ? "Faturamento em " + pt.rot : "Faturamento · " + nomePer}</div><div class="i-val">${reais(pt ? pt.v : fat)}</div>
+        <div class=${"i-var " + vr.cls}>${vr.txt}</div>
+        ${pf ? html`<span class=${"i-sit " + pf.cls}>${niv[2]}</span>` : null}</div>
+      <div class="i-graf">${barras.length ? html`<div class="i-barras" role="img" aria-label=${"Faturamento " + nomePer + ": " + reais(fat) + (fatA ? ", período anterior " + reais(fatA) : "")}
+          onPointerMove=${achar} onPointerDown=${achar} onPointerLeave=${() => setSel(null)} onPointerUp=${e => { if (e.pointerType !== "mouse") setSel(null); }}>
+          ${barras.map((x, i) => html`<div key=${i} data-i=${i} class=${"i-b" + (sel === i ? " on" : "")}>${antes[i] ? html`<u style=${{ height: antes[i].v / mx * 100 + "%" }}></u>` : null}<i style=${{ height: Math.max(x.v ? 2 : 0, x.v / mx * 100) + "%" }}></i></div>`)}</div>
+        <div class="i-leg"><span>${nomePer}</span><span class="p">Período anterior: ${iv.titulo}</span>${ptA && sel != null ? html`<span class="qd">${antes[sel] ? "então: " + reais(ptA.v) : ""}</span>` : null}</div>`
+        : html`<span class="dica">${per === "hoje" ? "Escolha um período maior para ver as barras do faturamento." : "Nenhuma saída neste período."}</span>`}</div></div>
+    <div class="i-grade">
+      ${cel("/relatorios", "Faturamento", reais(fat), iv.titulo, pf, false, true)}
+      ${cel("/recibos", "Recebido em recibos", reais(r.recebido), n(r.recebido) && fat ? Math.round(n(r.recebido) / fat * 100) + "% do faturado" : "sem recibos no período", mudPct(n(r.recebido), n(ant.recebido)))}
+      ${cel("/relatorios", "Margem bruta", reais(margem), duvidosa ? "Custo lançado em " + Math.round(cobertura * 100) + "% das peças: valor superestimado" : (fat ? Math.round(margem / fat * 100) : 0) + "% do faturamento", mudPct(margem, margemA), duvidosa)}
+      ${cel("/ordens", "Ticket médio das O.S.", reais(ticket), r.saidas + " saídas", mudPct(ticket, ticketA))}
+      ${r.balcao !== undefined ? cel("/balcao", "Vendas de balcão", reais(r.balcao), r.balcao_n + " venda(s)", mudPct(n(r.balcao), n(ant.balcao))) : null}
+      ${cel("/orcamentos", "Aprovação de orçamentos", taxa === null ? "—" : Math.round(taxa * 100) + "%", r.decididos + " decididos", taxa !== null && taxaA !== null ? mud((taxa - taxaA) * 100, Math.round(Math.abs(taxa - taxaA) * 100) + " pts") : null)}
+      ${cel("/ordens", "Prazo médio", r.prazo_medio ? n(r.prazo_medio).toLocaleString("pt-BR", { maximumFractionDigits: 1 }) + " dias" : "—", "da entrada à entrega", r.prazo_medio && ant.prazo_medio ? mudPct(n(r.prazo_medio), n(ant.prazo_medio), false) : null)}
+      ${cel("/ordens", "Entradas de O.S.", r.entradas, "no período", mudPct(n(r.entradas), n(ant.entradas)))}
+    </div></div></div>`;
 }
 
 function VendasHoje() {
@@ -214,11 +271,22 @@ export function Painel() {
     if (novas.length) { const i = salvo.findIndex(j => j.k === "atalhos"); const em = i < 0 ? salvo.length : i + 1;
       salvo = [...salvo.slice(0, em), ...novas, ...salvo.slice(em)]; }
   }
+  // janelas novas da versão 10 (dólar e e-mails no painel, pedido do Danilo em 25/11/2026): entram uma vez, ao lado do clima
+  if (!cfg.painelV10) {
+    const falta = [["moedas", 4], ["emails", 4]].filter(([k]) => !salvo.some(j => j.k === k)).map(([k, tam]) => ({ k, tam }));
+    if (falta.length) { const i = Math.max(0, salvo.findIndex(j => j.k === "noticias")); salvo = [...salvo.slice(0, i + 1), ...falta, ...salvo.slice(i + 1)]; }
+  }
   // janelas novas da versão 8 (atalhos, notícias e previsão do tempo, pedido do Danilo em 22/11/2026): entram uma vez
   if (!cfg.painelV8) {
     if (!salvo.some(j => j.k === "atalhos")) { const i = Math.max(0, salvo.findIndex(j => j.k === "acoes")); salvo = [...salvo.slice(0, i + 1), { k: "atalhos", tam: 12 }, ...salvo.slice(i + 1)]; }
     if (!salvo.some(j => j.k === "noticias")) { const i = Math.max(0, salvo.findIndex(j => j.k === "agenda")); salvo = [...salvo.slice(0, i + 1), { k: "noticias", tam: 8 }, { k: "clima", tam: 4 }, ...salvo.slice(i + 1)]; }
   }
+  // versão 11 (pedido do Danilo em 29/11/2026: "quadro do tempo padrão como os outros"): o tempo fica em meia tela, ao lado
+  // do dólar, e os Indicadores, que ficavam sobrando meia linha, ocupam a linha inteira. Entra uma vez; depois vale o Personalizar.
+  if (!cfg.painelV11) salvo = layoutV11(salvo);
+  // versão 12 (pedido do Danilo em 02/12/2026): Oficina hoje e atalhos entram DENTRO do quadro do tempo, que ocupa a linha inteira.
+  // Entra uma vez; só mexe no layout de quem tem o quadro do tempo (sem ele, Oficina hoje e atalhos continuam onde estão).
+  if (!cfg.painelV12 && salvo.some(j => j.k === "clima")) salvo = layoutV12(salvo);
   const layout = editar ? rascunho : salvo;
   let visiveis = layout.filter(j => (ver || !JANELAS[j.k].valores) && (fin || !JANELAS[j.k].fin));
   const [contasAb, setContasAb] = useState(null), [sefazNovas, setSefazNovas] = useState(0);
@@ -265,7 +333,6 @@ export function Painel() {
   if (sefazNovas) extras.push({ t: sefazNovas + " nota(s) de compra nova(s) na SEFAZ", s: "Dê entrada no estoque, lance as duplicatas ou ignore.", cor: "info", r: "/sefaz" });
   if (admin) { const u = cfg.ultimoBackup, d = u ? Math.floor((Date.now() - new Date(u.em)) / DIA) : null;
     if (d === null || d > 7) extras.push({ t: d === null ? "Nenhum backup baixado ainda" : "Último backup há " + d + " dias", s: "Baixe uma cópia dos dados e guarde fora do computador.", cor: "warn", r: "/backup" }); }
-  const baixo = dados.produtos.filter(estoqueBaixo);
   const deHoje = iso => iso && new Date(iso).toDateString() === new Date().toDateString();
   const entradasHoje = dados.ordens.filter(o => deHoje(o.criado_em) && o.status !== "cancelado").length;
   const saidasHoje = dados.ordens.filter(o => o.status === "entregue" && deHoje(o.entregue_em));
@@ -290,15 +357,28 @@ export function Painel() {
     busca: () => html`<${BuscaRapida} />`,
     acoes: () => html`<${AcoesDia} />`,
     atalhos: () => html`<${AtalhosJanela} />`,
-    clima: () => html`<${ClimaJanela} />`,
+    clima: () => { const totPatio = ativas.reduce((x, o) => x + Number(o.total || 0), 0), vSai = saidasHoje.reduce((x, o) => x + Number(o.total || 0), 0);
+      const Cartao = ({ cls = "", rot, val, mini, onClick, titulo, p }) => html`<button type="button" class=${"cmx-tl " + cls} title=${titulo} aria-pressed=${p} onClick=${onClick}><span>${rot}</span><b>${val}</b><small>${mini}</small></button>`;
+      const cor = { orcamento: "#ffc14d", execucao: "#7fb8ff", pagamento: "#5be39b" };
+      return html`<${ClimaJanela} extra=${html`<div class="clima-mais">
+        <div class="cmx-faixa"><div class="cmx-rot">Oficina hoje</div><div class="cmx-tiles">
+          <${Cartao} rot="Entradas hoje" val=${entradasHoje} mini="O.S. abertas hoje" titulo="Abrir as ordens de serviço" onClick=${() => ir("/ordens")} />
+          <${Cartao} rot="Entregas hoje" val=${ver ? reaisCurto(vSai) : saidasHoje.length} mini=${saidasHoje.length + " veículo(s) entregue(s)"} titulo="Abrir as O.S. finalizadas" onClick=${() => ir("/ordens?filtro=finalizadas")} />
+          <${Cartao} rot="No pátio" val=${ver ? reaisCurto(totPatio) : ativas.length} mini=${ativas.length + " O.S. em aberto"} titulo="Abrir as O.S. em aberto" onClick=${() => ir("/ordens")} />
+          <${Cartao} rot="Precisa de atenção" val=${nAlerta} mini=${nAlerta ? "previsão e recebimento" : "tudo em dia"} titulo="Ver o que precisa de atenção"
+            onClick=${() => { const j = document.querySelector(".j-alertas"); j ? j.scrollIntoView({ behavior: "smooth", block: "start" }) : ir("/ordens?filtro=atrasadas"); }} />
+          ${["orcamento", "execucao", "pagamento"].map(k => { const l = naEtapaP(k), v = valorDe(k);
+            return html`<${Cartao} key=${k} cls=${"cmx-et" + (foco === k ? " cmx-ativo" : "")} p=${foco === k} rot=${ET[k].t} val=${ver ? reaisCurto(v) : l.length}
+              mini=${l.length + " · " + (k === "orcamento" ? "aguardando o cliente" : k === "execucao" ? "no box" : "a receber")} titulo="Filtrar o quadro por esta etapa" onClick=${() => setFoco(foco === k ? "" : k)} />`; }).map((el, i) => html`<span key=${i} class="cmx-cor" style=${{ "--c": cor[["orcamento", "execucao", "pagamento"][i]], display: "contents" }}>${el}</span>`)}
+        </div></div>
+        <${AtalhosFaixa} /></div>`} />`; },
     noticias: () => html`<${NoticiasJanela} />`,
+    moedas: () => html`<${MoedasJanela} />`,
+    emails: () => html`<${EmailsJanela} />`,
     resultado: () => html`<${ResultadoMes} />`,
     caixames: () => html`<${FluxoCaixaMes} />`,
     analise: () => html`<${AnalisePeriodo} />`,
-    gastos: () => html`<div class="pn-g3">
-      <div class="pn-card"><h4>Categorias de gasto</h4><${CategoriasGasto} /></div>
-      <div class="pn-card"><h4>Gastos por subcategoria<small>dentro de cada categoria, quem recebeu</small></h4><${SubcategoriasGasto} /></div>
-      <div class="pn-card"><h4>Gasto com peças por fornecedor</h4><${PecasPorFornecedor} /></div></div>`,
+    gastos: () => html`<${GastosJanela} />`,
     hoje: () => { const A = (p, txt) => html`<svg class="pn-anel" viewBox="0 0 40 40" aria-hidden="true">
         <circle cx="20" cy="20" r="16" fill="none" stroke="rgba(255,255,255,.32)" stroke-width="5"></circle>
         <circle cx="20" cy="20" r="16" fill="none" stroke="#fff" stroke-width="5" pathLength="100"
@@ -327,20 +407,17 @@ export function Painel() {
     alertas: () => nAlerta ? html`<div class="lista">${extras.map((x, n) => html`<button type="button" key=${"x" + n} class="linha" onClick=${() => ir(x.r)}><span class=${"dot s-" + x.cor}></span><span class="meio"><strong>${x.t}</strong><span>${x.s}</span></span></button>`)}${(verTodos ? alertas : alertas.slice(0, 6)).map(([o, t, c], n) => html`<button type="button" key=${n} class="linha" onClick=${() => ir("/os/" + o.id)}><span class=${"dot s-" + c}></span><span class="meio"><strong>${t}</strong><span>${numOS(o.numero)} · ${exPlacaCurta(o)} · ${o.cliente.nome}</span></span></button>`)}
         ${antigas.length ? html`<button type="button" class="linha" onClick=${() => ir("/ordens?filtro=herdadas")}><span class="dot s-info"></span><span class="meio"><strong>${antigas.length} O.S. antigas do sistema anterior ainda abertas</strong><span>Revise e encerre: entregue, recuse ou cancele cada uma.</span></span></button>` : null}</div>
         ${alertas.length > 6 ? html`<button type="button" class="btn-link" onClick=${() => setVerTodos(!verTodos)}>${verTodos ? "Mostrar menos" : "Ver todos (" + alertas.length + ")"}</button>` : null}` : html`<span class="dica">Tudo em dia.</span>`,
-    estoque: () => baixo.length ? html`<ul class="ranking">${baixo.slice(0, 7).map(p => html`<li key=${p.id}><span>${p.descricao}</span><b class="c-bad">${Number(p.estoque_atual).toLocaleString("pt-BR")} ${p.unidade}</b><small>mín. ${Number(p.estoque_min).toLocaleString("pt-BR")}</small></li>`)}</ul>
-        <button type="button" class="btn-link" onClick=${() => ir("/cadastros?aba=produtos")}>Ver produtos</button>` : html`<span class="dica">Nenhum produto abaixo do mínimo.</span>`,
     quadro: () => html`${foco ? html`<div class="filtro-ativo">Mostrando: ${(ET[foco] || STATUS[foco] || {}).t} <button type="button" class="btn-link" onClick=${() => setFoco("")}>mostrar todas</button></div>` : null}
       <div class=${"colunas" + (foco ? " uma" : "")}>${["orcamento", "execucao", "pagamento"].filter(s => !foco || s === foco).map(s => { const l = naEtapaP(s).sort((a, b) => a.criado_em < b.criado_em ? -1 : 1);
         return html`<section class="coluna" key=${s}><div class="secao-topo"><h4>${ET[s].t}</h4><span class=${"pill p-" + ET[s].cor}>${l.length}</span></div>
           ${l.length ? html`<div class="lista">${(foco ? l : l.slice(0, 6)).map(o => html`<${LinhaOS} key=${o.id} o=${o} verValores=${ver} onClick=${() => ir("/os/" + o.id)} />`)}</div>
             ${!foco && l.length > 6 ? html`<button type="button" class="btn btn-sm" onClick=${() => setFoco(s)}>Ver todas (${l.length})</button>` : null}` : html`<span class="dica">Nenhuma.</span>`}</section>`; })}</div>`,
     minhas: () => minhas.length ? html`<div class="lista">${minhas.map(o => html`<${LinhaOS} key=${o.id} o=${o} verValores=${ver} onClick=${() => ir("/os/" + o.id)} />`)}</div>` : html`<span class="dica">Nenhuma O.S. atribuída a você.</span>`,
-    indicadores: () => r ? html`<${Indicadores} r=${r} ra=${ra} iv=${iv} per=${per} />` : semRes(),
+    indicadores: () => r ? html`<${Indicadores} r=${r} ra=${ra} iv=${iv} per=${per} escolherPer=${escolherPer} />` : semRes(),
     grafico: () => !r ? semRes() : r.serie && r.serie.length && per !== "hoje" ? html`<${Barras} dados=${serie(r.serie, iv.ini, iv.fim, iv.grupo)} titulo=${"Faturamento por " + (iv.grupo === "mes" ? "mês" : "dia")} />` : html`<span class="dica">${per === "hoje" ? "Escolha um período maior para ver o gráfico." : "Nenhuma saída neste período."}</span>`,
-    composicao: () => r ? html`<${Composicao} r=${r} />` : semRes(),
-    servicos: () => r ? html`<${Ranking} itens=${r.top_servicos} vazio="Sem serviços no período." />` : semRes(),
-    pecas: () => r ? html`<${Ranking} itens=${r.top_pecas} vazio="Sem peças no período." />` : semRes(),
-    formas: () => r ? html`<${Ranking} itens=${(r.formas || []).map(f => ({ nome: f.forma, v: f.v }))} total=${Number(r.faturamento)} vazio="Sem pagamentos no período." />${(r.formas || []).length ? html`<span class="dica">Desconte as taxas de cartão: o que entra no caixa é menor que o faturado.</span>` : null}` : semRes(),
+    composicao: () => r ? html`<${ComposicaoJanela} r=${r} ra=${ra} iv=${iv} per=${per} />` : semRes(),
+    servicos: () => ver ? html`<${ServicosJanela} iv=${iv} per=${per} />` : null,
+    pecas: () => html`<${PecasJanela} r=${r} erroRes=${erroRes} iv=${iv} per=${per} />`,
     balcao: () => html`<${VendasHoje} />`,
     recibos: () => html`<${UltimosRecibos} />`,
     manutencao: () => manut.length ? html`<ul class="ranking">${manut.slice(0, 7).map(x => html`<li key=${x.v.id}><span>${exPlaca(x.v.placa)} · ${x.c.nome.split(" ")[0]} · ${x.oque}</span><b class=${x.data < hoje ? "c-bad" : ""}>${fmtData(x.data)}</b>
@@ -356,9 +433,10 @@ export function Painel() {
   const mover = (i, d) => setRascunho(l => { const n = [...l], j = i + d; if (j < 0 || j >= n.length) return l; [n[i], n[j]] = [n[j], n[i]]; return n; });
   const soltar = (alvo) => { if (arrastando === null || arrastando === alvo) return; setRascunho(l => { const n = [...l]; const [x] = n.splice(arrastando, 1); n.splice(alvo, 0, x); return n; }); setArrastando(null); };
   const salvarLayout = async () => { setSalvando(true);
-    try { await api.salvarConfig({ ...cfg, painel: rascunho, painelV5: true, painelV6: true, painelV7: true, painelV8: true, painelV9: true }); await recarregar(["config"]); setEditar(false); avisar("Painel salvo para toda a equipe."); } catch (e) { avisar(e.message, true); } finally { setSalvando(false); } };
+    try { await api.salvarConfig({ ...cfg, painel: rascunho, painelV5: true, painelV6: true, painelV7: true, painelV8: true, painelV9: true, painelV10: true, painelV11: true, painelV12: true }); await recarregar(["config"]); setEditar(false); avisar("Painel salvo para toda a equipe."); } catch (e) { avisar(e.message, true); } finally { setSalvando(false); } };
   const restaurar = async () => { if (await confirmar({ titulo: "Restaurar painel padrão", texto: "As janelas voltam para a organização original.", botao: "Restaurar" })) setRascunho(LAYOUT_PADRAO.map(j => ({ ...j }))); };
-  const ocultas = Object.keys(JANELAS).filter(k => !(rascunho || []).some(j => j.k === k));
+  // com o quadro do tempo no painel, Oficina hoje, pátio e atalhos já vivem dentro dele: não aparecem de novo na lista de adicionar
+  const ocultas = Object.keys(JANELAS).filter(k => !(rascunho || []).some(j => j.k === k) && !((rascunho || []).some(j => j.k === "clima") && ["hoje", "atalhos", "patio"].includes(k)));
 
   const hora = new Date().getHours(), saud = hora < 12 ? "Bom dia" : hora < 18 ? "Boa tarde" : "Boa noite";
   const rasc = lsGet(LS_NOVA), temRasc = rasc && (rasc.placa || rasc.clienteId || rasc.reclamacao);
@@ -367,7 +445,6 @@ export function Painel() {
       <div><h1>${saud}, ${perfil.nome.split(" ")[0]}</h1><span class="sub">${new Date().toLocaleDateString("pt-BR", { weekday: "long", day: "numeric", month: "long" })}</span></div>
       <div class="acoes">
         ${precisaRes ? html`<div class="periodo" role="group" aria-label="Período dos indicadores">${PERIODOS.map(([p, t]) => html`<button type="button" key=${p} aria-pressed=${per === p} onClick=${() => escolherPer(p)}>${t}</button>`)}</div>` : null}
-        ${!editar ? html`<${Tamanho} />` : null}
         ${admin && !editar ? html`<button type="button" class="btn btn-sm" onClick=${iniciarEdicao}>${I.editar} Personalizar</button>` : null}
         ${pode(perfil, "verValores") ? html`<button type="button" class="btn" onClick=${() => ir("/balcao")}>Venda de balcão</button>` : null}
         ${pode(perfil, "entrada") ? html`<button type="button" class="btn btn-pri" onClick=${() => ir("/entrada")}>${temRasc ? "Continuar O.S." : "+ Nova O.S."}</button>` : null}
@@ -379,12 +456,12 @@ export function Painel() {
       ${ocultas.length ? html`<div class="chips adicionar-janela"><span class="sub">Adicionar janela:</span>${ocultas.map(k => html`<button type="button" key=${k} class="chip-f" onClick=${() => setRascunho(l => [...l, { k, tam: JANELAS[k].tam }])}>+ ${JANELAS[k].t}</button>`)}</div>` : null}
     </div>` : null}
     <div class=${"grade-painel" + (editar ? " editando" : "")}>
-      ${visiveis.map((j, i) => { const def = JANELAS[j.k], idx = layout.indexOf(j); const semTitulo = ["busca", "acoes", "atalhos", "patio", "clima", "noticias"].includes(j.k) && !editar;
-        return html`<section key=${j.k} class=${"janela t" + j.tam + " j-" + j.k + (semTitulo ? " sem-moldura" : "") + (arrastando === idx ? " arrastando" : "")} style=${{ "--tam": j.tam }}
+      ${visiveis.map((j, i) => { const def = JANELAS[j.k], idx = layout.indexOf(j); const semTitulo = ["busca", "acoes", "atalhos", "patio", "clima", "noticias", "moedas", "emails", "indicadores"].includes(j.k) && !editar;
+        return html`<section key=${j.k} class=${"janela t" + tamDe(j) + " j-" + j.k + (semTitulo ? " sem-moldura" : "") + (arrastando === idx ? " arrastando" : "")} style=${{ "--tam": tamDe(j) }}
           draggable=${editar ? "true" : "false"} onDragStart=${e => { setArrastando(idx); e.dataTransfer.effectAllowed = "move"; }} onDragOver=${e => editar && e.preventDefault()} onDrop=${e => { e.preventDefault(); soltar(idx); }} onDragEnd=${() => setArrastando(null)}
           aria-label=${def.t}>
           ${editar ? html`<div class="janela-ctrl"><span class="pegador" aria-hidden="true">⠿</span><b>${def.t}</b>
-            <select class="inp inp-curto" aria-label=${"Tamanho de " + def.t} value=${j.tam} onChange=${e => setRascunho(l => l.map(x => x.k === j.k ? { ...x, tam: +e.target.value } : x))}>${TAMANHOS.map(([v, t]) => html`<option value=${v}>${t}</option>`)}</select>
+            <select class="inp inp-curto" aria-label=${"Tamanho de " + def.t} value=${tamDe(j)} onChange=${e => setRascunho(l => l.map(x => x.k === j.k ? { ...x, tam: +e.target.value } : x))}>${TAMANHOS.map(([v, t]) => html`<option value=${v}>${t}</option>`)}</select>
             <button type="button" class="btn btn-sm" aria-label="Mover para antes" onClick=${() => mover(idx, -1)}>↑</button><button type="button" class="btn btn-sm" aria-label="Mover para depois" onClick=${() => mover(idx, 1)}>↓</button>
             <button type="button" class="btn btn-sm btn-perigo" aria-label=${"Remover " + def.t} onClick=${() => setRascunho(l => l.filter(x => x.k !== j.k))}>Remover</button></div>`
           : !semTitulo ? html`<header class="janela-cab"><h3>${def.t}</h3>${def.res ? html`<span class="sub">${PERIODOS.find(p => p[0] === per)[1]}</span>` : def.obs ? html`<span class="sub">${def.obs}</span>` : j.k === "alertas" && nAlerta ? html`<span class="pill p-warn">${nAlerta}</span>` : null}</header>` : null}
@@ -394,7 +471,10 @@ export function Painel() {
   </div>`;
 }
 /** Tamanho da tela no computador (pedido do Danilo em 23/11/2026): compacto junta tudo, largo usa o monitor inteiro.
- *  Fica guardado NESTE aparelho (localStorage), porque cada monitor da oficina é de um tamanho. */
+ *  Fica guardado NESTE aparelho (localStorage), porque cada monitor da oficina é de um tamanho.
+ *  28/11/2026: o botão saiu de dentro do Painel. Agora é um só, na barra de cima, e vale POR ABA (Proporcao em
+ *  js/telas/topo.js) — antes eram dois controles na mesma tela e um anulava o outro. Esta função continua sendo quem
+ *  põe o tamanho na tela; o componente Tamanho fica para quem ainda o importar. */
 const TAMANHOS_TELA = [["compacto", "Compacto"], ["medio", "Médio"], ["largo", "Largo"]];
 export function aplicarTamanhoTela(t) { document.documentElement.dataset.tela = t || "medio"; }
 export function Tamanho() {
@@ -434,40 +514,53 @@ function GradeOS({ lista, ver, ir, soma, total, acoesDe, prox = {}, sel, onVer }
     <tfoot><tr><td colspan="9">${total} O.S.${total > lista.length ? " (mostrando " + lista.length + ")" : ""}</td>${ver ? html`<td class="num">${reais(soma)}</td><td></td><td></td>` : null}<td></td><td></td></tr></tfoot></table></div>`;
 }
 
-/** O.S. em cards (só no computador): uma cor por etapa (classe e-*), o mesmo botão de avançar etapa e o mesmo menu da lista */
+/** O.S. em cards (só no computador): card branco com a faixa da etapa na lateral e a FIGURA DO CARRO
+    (protótipo aprovado pelo Danilo em 29/11/2026), o mesmo botão de avançar etapa e o mesmo menu da lista */
 const COR_ETAPA = { orcamento: "orc", execucao: "exe", pagamento: "pag", fechada: "fec", recusado: "rec", cancelado: "can" };
-function CardsOS({ lista, ver, ir, acoesDe, prox = {}, sel, onVer }) {
+/* figura que não carregou (veículo sem arquivo, ou programa do Windows sem internet): some com a moldura,
+   nos cards e também na visão de lista, para a linha não ficar com um buraco no lugar do carro */
+const esconderFigura = e => { const f = e.target.closest(".osc-carro, .los-carro"); if (f) f.hidden = true; };
+function CardsOS({ lista, ver, ir, acoesDe, prox = {}, sel, onVer, grade = false }) {
   const abrir = o => onVer ? onVer(o.id) : ir("/os/" + o.id);
   const hoje = hojeISO();
   const carta = o => {
     const e = o._pendente ? "prov" : COR_ETAPA[etapaOS(o)] || "can", st = situacaoOS(o);
     const atrasada = ["diagnostico", "aguardando", "execucao"].includes(o.status) && o.previsao_entrega && o.previsao_entrega < hoje;
     const aReceber = o.status === "entregue" && o.recebido !== undefined && !o.finalizada_em;
+    // recebido de O.S. em aberto é abatido em qualquer etapa (regra do Danilo em 11/12/2026)
+    const recAberto = !o._pendente && !o.finalizada_em && !["cancelado", "recusado"].includes(o.status) && Number(o.recebido || 0) > 0;
     const parcVencida = ver && prox[o.id] && prox[o.id].vencimento < hoje;
-    const ficha = [o.veiculo.ano, o.veiculo.cor, o.km_entrada ? Number(o.km_entrada).toLocaleString("pt-BR") + " km" : ""].filter(Boolean).join(", ");
+    const ficha = [o.veiculo.ano, o.veiculo.cor, o.km_entrada ? Number(o.km_entrada).toLocaleString("pt-BR") + " km" : ""].filter(Boolean).join(" · ");
     const quando = atrasada ? "previsão vencida" : parcVencida ? "recebimento vencido" : o.status === "entregue" && o.entregue_em ? "entregue em " + fmtData(o.entregue_em) : "há " + tempoDesde(o.criado_em);
+    const fig = figuraDoCarro(o.veiculo);
     return html`<article key=${o.id} class=${"os-card e-" + e + (sel === o.id ? " os-sel" : "")}>
       <button type="button" class="botao-limpo osc-corpo" onClick=${() => abrir(o)}>
-        <span class="osc-cab"><span class="osc-id"><small><b class="osc-num">${o._provisorio || numOS(o.numero)}</b> · aberta em ${fmtData(o.criado_em)}</small>
-          <strong>${[o.veiculo.marca, o.veiculo.modelo].filter(Boolean).join(" ") || "Veículo"}</strong>${ficha ? html`<span>${ficha}</span>` : null}</span>
+        <span class="osc-l1"><b class="osc-num">${o._provisorio || numOS(o.numero)}</b>
+          <span class="osc-data">${I.calendario}Aberta em ${fmtData(o.criado_em)}</span></span>
+        <span class="osc-veic">
+          ${fig ? html`<span class="osc-carro"><img src=${fig} alt="" loading="lazy" onError=${esconderFigura} /></span>` : null}
+          <span class="osc-mod"><strong>${[o.veiculo.marca, o.veiculo.modelo].filter(Boolean).join(" ") || "Veículo"}</strong>${ficha ? html`<span>${ficha}</span>` : null}</span>
           <${Placa} placa=${o.veiculo.placa} /></span>
-        <span class="osc-cli"><b>${o.cliente.nome}</b>${o.cliente.telefone ? html`<span>${fmtTel(o.cliente.telefone)}</span>` : null}</span>
-        ${o.reclamacao ? html`<span class="osc-recl">${o.reclamacao}</span>` : null}
+        <span class="osc-li osc-cli">${I.pessoas}<b>${o.cliente.nome}</b>${o.cliente.telefone ? html`<span>${fmtTel(o.cliente.telefone)}</span>` : null}</span>
+        ${o.reclamacao ? html`<span class="osc-li osc-recl">${I.chave}<span>${o.reclamacao}</span></span>` : null}
         ${o.mecanico_nome || o.box ? html`<span class="osc-meta">${[o.mecanico_nome ? "Mecânico: " + o.mecanico_nome : "", o.box ? "Box " + o.box : ""].filter(Boolean).join(", ")}</span>` : null}
-        <span class="osc-rodape"><span class="osc-etapa">${o._pendente ? "Aguardando número" : st.t}</span>
-          <span class="osc-valor"><small class=${atrasada || parcVencida ? "c-bad" : ""}>${quando}</small>
-          ${ver && Number(o.total) > 0 ? html`<b>${aReceber ? "falta " + reais(faltaReceber(o)) : reais(o.total)}</b>` : null}</span></span>
+        <span class="osc-pe"><span class="osc-sit"><span class="osc-etapa">${o._pendente ? "Aguardando número" : st.t}</span>
+          <small class=${"osc-tempo" + (atrasada || parcVencida ? " c-bad" : "")}>${quando}</small></span>
+          ${ver && Number(o.total) > 0 && recAberto ? html`<b class="osc-valor">${reais(o.total)}</b><small class="osc-recebido">recebido ${reais(Number(o.recebido || 0))} · falta ${reais(faltaReceber(o))}</small>` : ver && Number(o.total) > 0 ? html`<b class="osc-valor">${aReceber ? "falta " + reais(faltaReceber(o)) : reais(o.total)}</b>` : null}</span>
       </button>
       ${acoesDe ? html`<div class="osc-acoes">${acoesDe(o)}</div>` : null}</article>`; };
   // 3 colunas por etapa, cada O.S. na sua (pedido do Danilo, 22/11/2026); o nome da etapa fica escrito no topo da coluna
-  const COLS = [["orcamento", "Orçamento"], ["execucao", "Em execução"], ["pagamento", "Aguardando pagamento"]];
+  const COLS = [["orcamento", "Orçamento", I.nota], ["execucao", "Em execução", I.chave], ["pagamento", "Aguardando pagamento", I.dinheiro]];
   const por = { orcamento: [], execucao: [], pagamento: [] }, resto = [];
   for (const o of lista) (por[etapaOS(o)] || resto).push(o);
+  /* Filtro que traz SÓ O.S. fora das etapas em aberto (Finalizadas, Fechadas, Recusadas, Canceladas): em vez de uma coluna
+     só com tudo empilhado, as O.S. saem numa grade de 4 colunas, 6 linhas por vez (pedido do Danilo em 25/11/2026). */
+  if (grade) return html`<div class="os-grade4">${lista.map(carta)}</div>`;
   // até 4 colunas: a quarta aparece quando o filtro traz fechadas, recusadas ou canceladas
   return html`<div class=${"os-colunas" + (resto.length ? " c4" : "")}>
-    ${COLS.map(([k, t]) => html`<section key=${k} class=${"os-col ec-" + COR_ETAPA[k]}><h3>${t}<span>${por[k].length}</span></h3>
+    ${COLS.map(([k, t, ic]) => html`<section key=${k} class=${"os-col ec-" + COR_ETAPA[k]}><div class="col-cab">${ic}<h3>${t}</h3><span>${por[k].length}</span></div>
       <div class="os-col-lista">${por[k].length ? por[k].map(carta) : html`<p class="os-col-vazia">Nenhuma O.S. nesta etapa.</p>`}</div></section>`)}
-    ${resto.length ? html`<section class="os-col ec-fec"><h3>Fechadas, recusadas e canceladas<span>${resto.length}</span></h3>
+    ${resto.length ? html`<section class="os-col ec-fec"><div class="col-cab">${I.lista}<h3>Fechadas, recusadas e canceladas</h3><span>${resto.length}</span></div>
       <div class="os-col-lista">${resto.map(carta)}</div></section>` : null}
   </div>`;
 }
@@ -484,6 +577,7 @@ export function Ordens({ params = {} }) {
   const perfil = perfilNoApp(perfilReal); // no app do celular, só o administrador avança, recebe ou cancela O.S.
   const ver = pode(perfil, "verValores");
   const [q, setQ] = useState(""), [filtro, setFiltro] = useState(params.filtro === "receber" ? "pagamento" : params.filtro || "abertas"), [lim, setLim] = useState(60);
+  const [linhas, setLinhas] = useState(6);   // grade das finalizadas: 6 linhas de 4 colunas por vez
   const [ordem, setOrdem] = useState(() => lsGet("dtcar-os-ordem") || "recentes");
   const [cancelar, setCancelar] = useState(null), [encerrar, setEncerrar] = useState(null), [ocupado, setOcupado] = useState("");
   const [visao, setVisao, largo] = useVisao("os");
@@ -538,16 +632,28 @@ export function Ordens({ params = {} }) {
       previsao: (a, b) => (a.previsao_entrega || "9999").localeCompare(b.previsao_entrega || "9999"), valor: (a, b) => Number(b.total || 0) - Number(a.total || 0), numero: (a, b) => (Number(b.numero) || 0) - (Number(a.numero) || 0) }[ordem];
     return [...l].sort(cmp);
   }, [q, filtro, ordem, dados.ordens, prox]);
-  useEffect(() => setLim(60), [q, filtro, ordem]);
+  useEffect(() => { setLim(60); setLinhas(6); }, [q, filtro, ordem]);
   const soma = lista.reduce((s, o) => s + Number(o.total || 0), 0);
+  /* Filtro que só traz O.S. fora das etapas em aberto (Finalizadas, Fechadas, Recusadas, Canceladas): as 3 colunas de etapa
+     ficariam vazias e tudo cairia numa coluna só. Nesse caso a lista vira uma GRADE de 4 colunas, 6 linhas por vez, com
+     "Ver mais 6 linhas" (pedido do Danilo em 25/11/2026). Vale no PC; no celular a grade vira uma coluna, como sempre. */
+  const grade = visao === "cards" && ["finalizadas", "fechada", "recusado", "cancelado"].includes(filtro) && lista.length > 0;
+  const limite = linhas * 4;
   const resumo = ETAPAS_RESUMO.map(([k, t]) => { const l = dados.ordens.filter(o => naEtapa(o, k) && (k !== "fechada" || doMes(o)));
-    return { k, t: k === "fechada" ? "Fechadas no mês" : t, n: l.length, v: l.reduce((s, o) => s + Number(k === "pagamento" ? faltaReceber(o) : o.total || 0), 0) }; });
+    return { k, t: k === "fechada" ? "Fechadas no mês" : t, n: l.length, v: l.reduce((s, o) => s + Number(k === "fechada" ? o.total || 0 : faltaReceber(o)), 0) }; });
   // como no sistema antigo: orçamento + execução + o que falta receber das que aguardam pagamento
   // (= soma dos três cartões de etapa; o que já foi recebido em parte não entra)
   const abertas = ver ? dados.ordens.filter(emAberto) : [];
-  const totalAberto = abertas.reduce((s, o) => s + (etapaOS(o) === "pagamento" ? faltaReceber(o) : Number(o.total || 0)), 0);
+  const totalAberto = abertas.reduce((s, o) => s + faltaReceber(o), 0);
   const atrasadas = dados.ordens.filter(o => ABERTOS.includes(o.status) && o.status !== "pronto" && o.previsao_entrega && o.previsao_entrega < hojeISO()).length;
   const nRecVenc = ver ? dados.ordens.filter(recVencida).length : 0;
+  // computador (a partir de 900 px): desenho novo, aprovado pelo Danilo em 05/12/2026 (js/telas/ordenspc.js); o celular segue com o de sempre
+  if (largo) return html`<div class=${"pagina tela-ordens larga opc-pagina"}>
+    <${OrdensPC} c=${{ ver, lista, q, setQ, filtro, setFiltro, ordem, setOrdem: v => { setOrdem(v); lsSet("dtcar-os-ordem", v); }, visao, setVisao, totalAberto, resumo, nAbertas: dados.ordens.filter(emAberto).length, atrasadas, nRecVenc, soma,
+      acoesDe, acoesTabela, grade, limite, linhas, setLinhas, lim, setLim, ORDENS: ORDENS_OS, prox, faltaReceber, temOrdens: dados.ordens.length > 0, podeNova: pode(perfil, "entrada"),
+      podeCancelar: o => pode(perfil, "aprovar") && !["entregue", "cancelado"].includes(o.status) && !o._pendente, pedirCancelar: setCancelar }} />
+    ${cancelar ? html`<${CancelarModal} o=${cancelar} onFechar=${() => setCancelar(null)} onFeito=${() => setCancelar(null)} />` : null}
+    ${encerrar ? html`<${EncerrarModal} o=${encerrar} onFechar=${() => setEncerrar(null)} onFeito=${() => setEncerrar(null)} />` : null}</div>`;
   return html`<div class=${"pagina tela-ordens" + (visao === "tabela" ? " larga" : visao === "cards" ? " larga visao-cards" : " larga-media")}>
     <div class="os-resumo">${ver ? html`<button type="button" class=${"osr osr-total" + (filtro === "abertas" ? " ativo" : "")} onClick=${() => setFiltro("abertas")} title="Orçamento + em execução + o que falta receber das O.S. aguardando pagamento">
         <span>Total em aberto</span><b>${reais(totalAberto)}</b><small>${abertas.length} O.S.</small></button>` : null}
@@ -566,11 +672,12 @@ export function Ordens({ params = {} }) {
      <div class="os-lista-col">
     <section class="card"><div class="secao-topo"><h2>${lista.length} O.S.</h2><span class="sub">${ver && soma ? reais(soma) : ""}</span>
         ${pode(perfil, "entrada") ? html`<button type="button" class="btn btn-sm btn-pri" onClick=${() => ir("/entrada")}>+ Nova O.S.</button>` : null}</div>
-      ${lista.length && visao === "tabela" ? html`<${GradeOS} lista=${lista.slice(0, lim)} ver=${ver} ir=${ir} onVer=${id => temPainelLado() ? setPrevia(id) : ir("/os/" + id)} soma=${soma} total=${lista.length} acoesDe=${acoesTabela} prox=${prox} sel=${previa} />`
-      : lista.length && visao === "cards" ? html`<${CardsOS} lista=${lista.slice(0, lim)} ver=${ver} ir=${ir} onVer=${id => temPainelLado() ? setPrevia(id) : ir("/os/" + id)} acoesDe=${acoesDe} prox=${prox} sel=${previa} />`
+      ${lista.length && visao === "tabela" ? html`<${GradeOS} lista=${lista.slice(0, grade ? limite : lim)} ver=${ver} ir=${ir} onVer=${id => temPainelLado() ? setPrevia(id) : ir("/os/" + id)} soma=${soma} total=${lista.length} acoesDe=${acoesTabela} prox=${prox} sel=${previa} />`
+      : lista.length && visao === "cards" ? html`<${CardsOS} lista=${lista.slice(0, grade ? limite : lim)} ver=${ver} ir=${ir} onVer=${id => temPainelLado() ? setPrevia(id) : ir("/os/" + id)} acoesDe=${acoesDe} prox=${prox} sel=${previa} grade=${grade} />`
       : lista.length ? html`<div class="lista">${lista.slice(0, lim).map(o => html`<${LinhaOS} key=${o.id} o=${o} verValores=${ver} parcela=${prox[o.id]} acoes=${acoesDe(o)} sel=${previa === o.id} onClick=${() => temPainelLado() ? setPrevia(o.id) : ir("/os/" + o.id)} />`)}</div>`
         : html`<${Vazio}>${dados.ordens.length ? "Nenhuma O.S. com esse filtro." : "Nenhuma O.S. ainda."}</${Vazio}>`}
-      ${lista.length > lim ? html`<button type="button" class="btn" onClick=${() => setLim(lim + 100)}>Mostrar mais (${lista.length - lim} restantes)</button>` : null}
+      ${grade ? (lista.length > limite ? html`<div class="acoes os-ver-mais"><button type="button" class="btn" id="os-ver-mais" onClick=${() => setLinhas(linhas + 6)}>Ver mais 6 linhas (${lista.length - limite} ${lista.length - limite === 1 ? "O.S. restante" : "O.S. restantes"})</button></div>` : null)
+      : lista.length > lim ? html`<button type="button" class="btn" onClick=${() => setLim(lim + 100)}>Mostrar mais (${lista.length - lim} restantes)</button>` : null}
     </section>
      </div>
      <${PreviaOS} id=${previa} onFechar=${() => setPrevia(null)} acoes=${o => html`<div class="pv-acao">${acoesDe(o)}</div>`} />
@@ -589,7 +696,9 @@ export function LinhaOS({ o, verValores, onClick, acoes, parcela, sel }) {
       verValores && aReceber ? ["Falta receber", reais(Math.max(0, Number(o.total || 0) - Number(o.recebido || 0))), true] : null,
       verValores && parcela ? ["Vencimento", fmtData(parcela.vencimento) + (parcela.parcelas > 1 ? " (" + parcela.parcela + "/" + parcela.parcelas + ")" : "") + " · " + situacaoParcela(parcela).t.toLowerCase(), parcela.vencimento <= hojeISO()] : null,
       verValores && aReceber && !parcela && o.recebido !== undefined ? ["Prazo", "não combinado", true] : null].filter(Boolean);
+    const fig = figuraDoCarro(o.veiculo);
     return html`<div class=${"linha linha-os-acoes" + (atrasada ? " atrasada" : "") + (sel ? " os-sel" : "")}><button type="button" class="botao-limpo los-corpo" onClick=${onClick}><${Placa} placa=${o.veiculo.placa} />
+      ${fig ? html`<span class="los-carro"><img src=${fig} alt="" loading="lazy" onError=${esconderFigura} /></span>` : null}
       <span class="meio"><strong><span class="los-num">${o._provisorio || numOS(o.numero)}</span> ${[o.veiculo.marca, o.veiculo.modelo].filter(Boolean).join(" ") || "Veículo"}${o.veiculo.ano ? " " + o.veiculo.ano : ""}${o.situacao ? html` <em class="tag">${o.situacao}</em>` : null}</strong>
         <span>${o.cliente.nome}${o.cliente.telefone ? " · " + fmtTel(o.cliente.telefone) : ""}${o.contato ? " · contato: " + o.contato : ""}</span>
         ${o.reclamacao ? html`<span class="los-recl">${o.reclamacao}</span>` : null}

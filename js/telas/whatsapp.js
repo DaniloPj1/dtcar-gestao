@@ -4,7 +4,7 @@
 // v32: status de entrega (✓/✓✓/lida), alertas automáticos, conversa ligada ao cadastro, sem resposta e fotos recebidas)
 import { html, useState, useEffect, useRef } from "../lib.js";
 import { api } from "../api.js";
-import { useApp } from "../ui.js";
+import { useApp, useQuadrosDobraveis } from "../ui.js";
 import { AbasMensagens } from "./email.js";
 import { fmtDataHora } from "../util.js";
 
@@ -22,14 +22,25 @@ function regrasTexto(r) {
   return `Envio: ${d.length ? d.join(", ") : "nenhum dia"}, ${r.inicio}–${r.fim}${(r.dias || []).includes(6) && r.sabado_fim ? ` (sábado até ${r.sabado_fim})` : ""} · intervalo de ${r.intervalo_min} a ${r.intervalo_max} s entre mensagens (para o mesmo contato, em seguida: 3 s) · até ${r.por_hora} por hora e ${r.por_dia} por dia.`;
 }
 
+// Grupos que o sistema usa, cada um escolhido pelo nome (v65 financeiro; v68 servicos, que o sistema também LÊ por 30 dias)
+const SLOTS_GRUPO = [
+  { chave: "financeiro", nome: "Financeiro", efeito: "Ele recebe os resumos do financeiro.", tirar: "Os resumos do financeiro param de ir para o grupo. As mensagens já na fila para ele não são enviadas.", vazio: "Os resumos vão para o número dos avisos." },
+  { chave: "servicos", nome: "Orçamentos e serviços", efeito: "O sistema passa a guardar as mensagens dele por 30 dias.", tirar: "O sistema para de guardar as mensagens do grupo. O que já foi guardado some em até 30 dias.", vazio: "O sistema ainda não lê nenhum grupo." }
+];
 const SIT = { desligado: ["Desligado", "muted"], pareando: ["Pareando…", "info"], conectado: ["Vinculado", "ok"], erro: ["Com problema", "bad"] };
 
 export function WhatsApp() {
+  useQuadrosDobraveis("whatsapp");   // clicar no título do quadro esconde/mostra o conteúdo (25/11/2026)
   const { avisar, confirmar, recarregar } = useApp();
   const [st, setSt] = useState(null), [erro, setErro] = useState(""), [fazendo, setFazendo] = useState("");
   const [pediu, setPediu] = useState(false), [teste, setTeste] = useState(null), [chave, setChave] = useState("");
   const [fila, setFila] = useState(null), [conversas, setConversas] = useState(null);
   const [resumo, setResumo] = useState(null), [fotos, setFotos] = useState(null), [telAlerta, setTelAlerta] = useState(null);
+  // "4. Mensagens": conversa de cliente não fica à vista de quem passa na recepção. Começa SEMPRE fechado (não lembra a escolha:
+  // lembrar "aberto" acabaria com a proteção) e, fechado, nada do cliente é buscado do servidor. O ref é para o intervalo de 20 s,
+  // que guarda a função de leitura de quando a tela montou e não veria o estado novo.
+  const [verMsgs, setVerMsgs] = useState(false);
+  const verRef = useRef(false);
   // texto do agente de mensagens (o que manda na forma dos rascunhos); txtAgente = null quando ninguém editou o campo
   const [agente, setAgente] = useState(null), [txtAgente, setTxtAgente] = useState(null);
   const vivo = useRef(true);
@@ -37,7 +48,7 @@ export function WhatsApp() {
     try {
       const s = await api.whatsapp.situacao();
       if (vivo.current) { setSt(s); if (limparErro) setErro(""); }
-      if (s && "regras" in s) { // v25: fila e conversas
+      if (s && "regras" in s && verRef.current) { // v25: fila e conversas — só com o quadro de mensagens aberto
         const [f, c] = await Promise.all([api.whatsapp.fila().catch(() => null), api.whatsapp.conversas().catch(() => null)]);
         if (vivo.current) { setFila(f); setConversas(c); }
         if ("alertas" in s) { // v32: sem resposta e fotos recebidas
@@ -75,6 +86,12 @@ export function WhatsApp() {
     if (r.ok === false) { setErro(r.detalhe || "Não foi possível desconectar agora. Tente de novo em 1 minuto."); return; }
     avisar(r.pedido ? r.detalhe : "WhatsApp desconectado.");
   };
+  const alternarMsgs = async () => {
+    const abrir = !verMsgs;
+    verRef.current = abrir; setVerMsgs(abrir);
+    if (abrir) { await ler(); return; }
+    setFila(null); setConversas(null); setResumo(null); setFotos(null);
+  };
   const processar = async () => { const r = await fazer("processar"); if (r) avisar(r.detalhe || "Pronto."); setTimeout(() => ler(), 15000); };
   const cancelar = async id => {
     if (!await confirmar({ titulo: "Cancelar mensagem", texto: "A mensagem sai da fila e não é enviada.", botao: "Cancelar mensagem", perigo: true })) return;
@@ -98,6 +115,53 @@ export function WhatsApp() {
       await recarregar(["config"]);
       setTxtAgente(null); await lerAgente(); avisar(msg);
     } catch (e) { setErro(e.message); } finally { setFazendo(""); }
+  };
+  // v65: grupos do WhatsApp. Regra do Danilo (25/11/2026): só grupo em que estão ele e o sócio —
+  // mais ninguém. O que fica gravado é o grupo escolhido e a lista de participantes conferida aqui;
+  // na hora de enviar, quem manda confere a lista de novo no WhatsApp e, se mudou, não envia.
+  const [cfgG, setCfgG] = useState(null), [nums, setNums] = useState(null);
+  const lerCfgG = async () => { try { const c = await api.config(); if (vivo.current) setCfgG((c && c.zapGrupos) || {}); } catch (e) { /* a tela segue sem o cartão */ } };
+  useEffect(() => { lerCfgG(); }, []);
+  const numsTexto = () => (nums === null ? (((cfgG && cfgG.numeros) || []).join(", ")) : nums);
+  const gravarGrupos = async (novoG, msg, qual) => {
+    setFazendo(qual); setErro("");
+    try {
+      const atual = await api.config();
+      const novo = { ...atual };
+      const temAlgo = novoG && (((novoG.numeros || []).length) || Object.keys(novoG).some(k => k !== "numeros"));
+      if (temAlgo) novo.zapGrupos = novoG; else delete novo.zapGrupos;
+      await api.salvarConfig(novo);
+      await recarregar(["config"]);
+      setNums(null); await lerCfgG(); avisar(msg);
+    } catch (e) { setErro(e.message); } finally { setFazendo(""); }
+  };
+  const salvarNumeros = async () => {
+    const lista = numsTexto().split(/[^0-9]+/).filter(Boolean).map(d => (d.length === 10 || d.length === 11 ? "55" + d : d));
+    const ruim = lista.find(d => !/^55\d{10,11}$/.test(d));
+    if (ruim) { setErro("Número inválido: " + ruim + ". Use DDD + número (ex.: 27 99999-0000)."); return; }
+    if (!lista.length) { setErro("Informe pelo menos um número (o seu)."); return; }
+    await gravarGrupos({ ...(cfgG || {}), numeros: lista }, "Números autorizados salvos. Busque os grupos para conferir.", "nums");
+  };
+  const buscarGrupos = async () => {
+    const r = await fazer("grupos");
+    if (!r) return;
+    avisar(r.pedido ? r.detalhe : "Grupos atualizados: " + (r.grupos || 0) + ".");
+    if (r.pedido) setTimeout(() => ler(), 20000);
+  };
+  const escolherGrupo = async (g, slot) => {
+    const sl = SLOTS_GRUPO.find(x => x.chave === slot); if (!sl) return;
+    if (!await confirmar({ titulo: "Usar como grupo " + sl.nome, texto: 'O grupo "' + g.nome + '" passa a ser o grupo ' + sl.nome + '. ' + sl.efeito + ' Se entrar ou sair alguém do grupo, o envio para sozinho até você conferir aqui de novo.', botao: "Usar este grupo" })) return;
+    const novoG = { ...(cfgG || {}) };
+    // o mesmo grupo não fica em duas funções ao mesmo tempo
+    for (const o of SLOTS_GRUPO) if (o.chave !== slot && novoG[o.chave] && novoG[o.chave].jid === g.jid) delete novoG[o.chave];
+    novoG[slot] = { jid: g.jid, nome: g.nome, ids: g.ids || [], participantes: g.participantes || (g.ids || []).length, em: new Date().toISOString() };
+    await gravarGrupos(novoG, "Grupo " + sl.nome + " escolhido.", "grupo");
+  };
+  const tirarGrupo = async slot => {
+    const sl = SLOTS_GRUPO.find(x => x.chave === slot); if (!sl) return;
+    if (!await confirmar({ titulo: "Tirar o grupo " + sl.nome, texto: sl.tirar, botao: "Tirar o grupo", perigo: true })) return;
+    const novo = { ...(cfgG || {}) }; delete novo[slot];
+    await gravarGrupos(novo, "Grupo " + sl.nome + " retirado.", "grupo");
   };
   const salvarAgente = async () => {
     const t = (txtAgente === null ? (agente && agente.texto) || "" : txtAgente).trim();
@@ -216,6 +280,8 @@ export function WhatsApp() {
         <p class="sub regras-envio">${regrasTexto(st.regras)}</p>
         ${!(st.dono === "android" && vale(st.dono_ate)) ? html`<div class="acoes"><button type="button" class="btn" disabled=${!!fazendo} onClick=${processar}>${fazendo === "processar" ? "Iniciando…" : "Buscar mensagens e enviar a fila agora"}</button></div>
           <p class="sub">Sem o motor do Android ligado, o envio e a busca de mensagens acontecem quando o Claude envia ou lê, ou por este botão (leva até 2 minutos).</p>` : null}
+        <div class="acoes"><button type="button" class="btn" id="zap-ver-msgs" aria-expanded=${verMsgs ? "true" : "false"} onClick=${alternarMsgs}>${verMsgs ? "Ocultar mensagens" : "Mostrar mensagens"}</button></div>
+        ${!verMsgs ? html`<p class="sub">As mensagens e as conversas dos clientes ficam escondidas até você clicar em <b>Mostrar mensagens</b>, para não ficarem à vista de quem passa pela recepção. Fechado, nada é buscado do servidor.</p>` : html`
         <h4>Fila</h4>
         ${fila === null ? html`<p class="sub">Carregando…</p>` : !fila.length ? html`<p class="sub">Nenhuma mensagem ainda.</p>` : html`<ul class="zap-fila">
           ${fila.map(f => { const [rot, cor] = FILA[f.status] || [f.status, "muted"]; return html`<li key=${f.id}>
@@ -237,7 +303,7 @@ export function WhatsApp() {
           ${resumo.sem_resposta.map(c => html`<li key=${c.telefone}><div><b>${c.cliente || c.nome_no_whatsapp || c.telefone}</b> <span class="sub">${c.telefone} · ${fmtDataHora(c.ultima_em)}</span></div><div class="zap-texto">${c.ultima_mensagem}</div></li>`)}</ul>` : null}
         ${fotos && fotos.length ? html`<h4>Fotos recebidas (guardadas por 30 dias)</h4><div class="zap-fotos">
           ${fotos.map(f => html`<figure key=${f.msg_id}>${f.url ? html`<a href=${f.url} target="_blank" rel="noopener"><img src=${f.url} alt=${"Foto de " + (f.nome || f.telefone)} loading="lazy" /></a>` : html`<div class="sub">sem link</div>`}
-            <figcaption class="sub">${f.nome || f.telefone} · ${fmtDataHora(f.em)}</figcaption></figure>`)}</div>` : null}`}
+            <figcaption class="sub">${f.nome || f.telefone} · ${fmtDataHora(f.em)}</figcaption></figure>`)}</div>` : null}`}`}
     </div>
 
     ${st && "alertas" in st ? html`<div class="card">
@@ -267,6 +333,35 @@ export function WhatsApp() {
           ${agente.proprio ? html`<button type="button" class="btn btn-perigo" disabled=${!!fazendo} onClick=${voltarPadrao}>${fazendo === "padrao" ? "Voltando…" : "Voltar ao padrão"}</button>` : null}
         </div>
         <p class="sub">A mudança vale para os rascunhos seguintes. Texto muito curto não é aceito (menos de 40 caracteres): sem molde, o agente não teria o que seguir.</p>`}
+    </div>
+
+    <div class="card">
+      <h3>7. Grupos (resumos internos)</h3>
+      <p class="sub">Grupo do WhatsApp serve para o trabalho interno da oficina: os resumos do financeiro e o grupo Orçamentos e serviços, que o sistema lê por 30 dias. <b>Só grupo em que estão apenas os números autorizados abaixo</b> (o seu e o do seu sócio) pode receber: se entrar um cliente, um fornecedor ou qualquer outro número, o envio para sozinho e o motivo aparece na fila.</p>
+      <p class="sub">Só muda por aqui: o conector não escolhe grupo nem mexe nos números, como já acontece com o número dos avisos.</p>
+      <div class="campo"><label for="zap-grupo-nums">Números autorizados (DDD + número, separados por vírgula)</label>
+        <input id="zap-grupo-nums" class="inp" inputmode="tel" value=${numsTexto()} onInput=${e => setNums(e.target.value)} /></div>
+      <div class="acoes">
+        <button type="button" class="btn btn-pri" disabled=${!!fazendo} onClick=${salvarNumeros}>${fazendo === "nums" ? "Salvando…" : "Salvar números"}</button>
+        <button type="button" class="btn" id="zap-buscar-grupos" disabled=${!!fazendo || !((cfgG && cfgG.numeros || []).length)} onClick=${buscarGrupos}>${fazendo === "grupos" ? "Buscando…" : "Buscar grupos"}</button>
+      </div>
+      ${SLOTS_GRUPO.map(sl => cfgG && cfgG[sl.chave]
+        ? html`<p class="sub" key=${sl.chave}>Grupo ${sl.nome}: <b>${cfgG[sl.chave].nome || cfgG[sl.chave].jid}</b> · ${cfgG[sl.chave].participantes || (cfgG[sl.chave].ids || []).length} participantes conferidos em ${fmtDataHora(cfgG[sl.chave].em)}
+          <button type="button" class="btn btn-sm btn-perigo" disabled=${!!fazendo} onClick=${() => tirarGrupo(sl.chave)}>Tirar</button></p>`
+        : html`<p class="sub" key=${sl.chave}>Grupo ${sl.nome}: nenhum escolhido. ${sl.vazio}</p>`)}
+      ${st && st.grupos && (st.grupos.lista || []).length ? html`
+        <h4>Grupos do WhatsApp da oficina</h4>
+        <p class="sub">Lista de ${fmtDataHora(st.grupos.em)}.</p>
+        <ul class="zap-grupos">
+          ${(st.grupos.lista || []).map(g => html`<li key=${g.jid}>
+            <div><span class=${"pill p-" + (g.autorizado ? "ok" : "muted")}>${g.autorizado ? "Autorizado" : "Não autorizado"}</span> <b>${g.nome || g.jid}</b> <span class="sub">· ${g.participantes} participantes</span></div>
+            ${g.autorizado ? null : html`<div class="sub">${g.motivo}</div>`}
+            ${SLOTS_GRUPO.map(sl => g.autorizado && !(cfgG && cfgG[sl.chave] && cfgG[sl.chave].jid === g.jid)
+              ? html`<button type="button" class="btn btn-sm" key=${sl.chave} disabled=${!!fazendo} onClick=${() => escolherGrupo(g, sl.chave)}>Usar como ${sl.nome}</button>` : null)}
+            ${SLOTS_GRUPO.map(sl => cfgG && cfgG[sl.chave] && cfgG[sl.chave].jid === g.jid ? html`<div class="sub" key=${sl.chave}>É o grupo ${sl.nome} de agora.</div>` : null)}
+          </li>`)}
+        </ul>` : st && st.grupos ? html`<p class="sub">O levantamento não encontrou grupo nenhum no WhatsApp da oficina.</p>` : null}
+      ${st && st.pedido === "grupos" ? html`<p class="sub">Buscando os grupos no tablet… a lista aparece aqui em até 30 segundos.</p>` : null}
     </div>
   </div>`;
 }

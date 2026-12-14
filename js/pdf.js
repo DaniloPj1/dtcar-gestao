@@ -22,12 +22,12 @@ async function imagem(caminho) {
   return { data, ...dim, fmt: /png/i.test(blob.type) || data.startsWith("data:image/png") ? "PNG" : "JPEG" };
 }
 
-function novoDoc() {
+function novoDoc(limite = H - 16) {
   const doc = new globalThis.jspdf.jsPDF({ unit: "mm", format: "a4" });
   const d = { doc, y: M };
   d.cor = c => doc.setTextColor(c[0], c[1], c[2]);
   d.fonte = (estilo, tam) => { doc.setFont("helvetica", estilo); doc.setFontSize(tam); };
-  d.espaco = alt => { if (d.y + alt > H - 16) { doc.addPage(); d.y = M; return true; } return false; };
+  d.espaco = alt => { if (d.y + alt > limite) { doc.addPage(); d.y = M; return true; } return false; };
   d.linhaH = (y, cor = LINHA, larg = 0.25) => { doc.setDrawColor(cor[0], cor[1], cor[2]); doc.setLineWidth(larg); doc.line(M, y, W - M, y); };
   return d;
 }
@@ -313,8 +313,27 @@ function tabelaOS(d, tituloTab, itens, total) {
   d.y += 6.3 + 3;
 }
 
+/* Uma folha A4 só (pedido do Danilo, 02/12/2026): orçamento/O.S. que passaria de uma folha é encolhido por inteiro (letra, tabelas
+   e margens na mesma proporção) até caber, sem cortar nada. Mede primeiro a altura que o documento ocupa; se couber como sempre,
+   sai igual a antes. Abaixo de ESCALA_MINIMA a letra ficaria pequena demais para ler: aí continua em mais de uma folha.
+   Com fotos do serviço também continua em mais de uma folha (as fotos ficam depois, em páginas próprias). ext.umaFolha = false desliga. */
+export const ESCALA_MINIMA = 0.62;
 export async function pdfOS(o, cfg, ext = {}) {
-  const d = novoDoc(), { doc } = d;
+  const comFotos = (o.fotos || []).some(f => f.etapa !== "entrada");
+  if (ext.umaFolha === false || comFotos) return desenharOS(o, cfg, ext, {});
+  const { yFim } = await desenharOS(o, cfg, ext, { medir: true });
+  if (yFim <= H - 16) return desenharOS(o, cfg, ext, {});
+  const f = (H - 2 * M) / (yFim - M);
+  if (f < ESCALA_MINIMA) return desenharOS(o, cfg, ext, {});
+  return desenharOS(o, cfg, ext, { escala: Math.min(1, f) });
+}
+
+async function desenharOS(o, cfg, ext, modo) {
+  const d = novoDoc(modo.medir || modo.escala ? 1e9 : undefined), { doc } = d;
+  if (modo.escala) { // encolhe a página inteira, presa ao topo e centralizada
+    const f = modo.escala, k = doc.internal.scaleFactor;
+    doc.internal.write("q " + f.toFixed(5) + " 0 0 " + f.toFixed(5) + " " + (((W - f * W) / 2) * k).toFixed(3) + " " + (((1 - f) * H) * k).toFixed(3) + " cm");
+  }
   const cli = ext.cli || null, vei = ext.vei || null;
   const c = o.cliente || {}, v = o.veiculo || {}, itensTodos = o.itens || [];
   // ext.orcamento: o orçamento (itens não recusados), mesmo com a O.S. já aprovada (pedido do botão/anexo "orçamento")
@@ -433,8 +452,10 @@ export async function pdfOS(o, cfg, ext = {}) {
   d.linhaH(d.y + 0.5, BORDA, 0.25);
   d.fonte("bold", 7.2); d.cor(ROT); doc.text("NÃO VALE COMO RECIBO DE PAGAMENTO", W / 2, d.y + 4, { align: "center" }); d.y += 7;
 
+  if (modo.medir) return { yFim: d.y };
   // ---- fotos do serviço (o PDF leva; a impressão não)
   await gradeFotos(d, (o.fotos || []).filter(f => f.etapa !== "entrada"), "FOTOS DO SERVIÇO");
+  if (modo.escala) doc.internal.write("Q");
   const n = doc.getNumberOfPages();
   if (n > 1) rodape(d, (ext.numeroTexto || numOS(o.numero)) + "  ·  " + (orc ? "Orçamento" : "Ordem de serviço") + "  ·  " + exPlaca(v.placa) + "  ·  " + (cfg.nome || ""));
   return doc.output("blob");

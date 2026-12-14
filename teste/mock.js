@@ -1,13 +1,14 @@
 (() => {
   const uid = () => Math.random().toString(16).slice(2) + "-0000-4000-8000-" + Math.random().toString(16).slice(2, 14);
   const now = () => new Date().toISOString();
+  const r2 = v => Math.round((Number(v) || 0) * 100) / 100;
   const db = {
     contas: [{ id: "k1", descricao: "Boleto Auto Peças", fornecedor_id: "f1", favorecido: "", categoria: "Fornecedores de peças", documento: "123", valor: 850, vencimento: "2026-10-20", status: "aberta", origem: "boleto" },
       { id: "k2", descricao: "Energia", favorecido: "EDP", categoria: "Energia", documento: "", valor: 420, vencimento: "2026-10-29", status: "aberta", origem: "recorrente" },
       { id: "k3", descricao: "Aluguel", favorecido: "Imobiliária", categoria: "Aluguel", documento: "", valor: 3000, vencimento: "2026-10-05", status: "paga", pago_em: "2026-10-05", valor_pago: 3000, forma_pagamento: "PIX", origem: "recorrente" },
       { id: "k4", descricao: "Peças NF 555", fornecedor_id: "f1", categoria: "Fornecedores de peças", documento: "555-1", valor: 1200, vencimento: "2026-11-10", status: "aberta", origem: "nfe", parcela: 1, parcelas: 2 }],
     perfis: [{ id: "p1", nome: "Danilo", email: "d@x", papel: "admin", ativo: true }, { id: "p2", nome: "Carlos Mecânico", email: "c@x", papel: "mecanico", ativo: true }],
-    produtos: [{ id: "pr1", codigo: 101, tipo: "produto", descricao: "AMORTECEDOR DIANT TOYOTA HILUX", referencia: "KYB-334", unidade: "UN", preco_vista: 890, preco_prazo: 940, controla_estoque: true, estoque_atual: 4, ativo: true, categoria: "SUSPENSAO", marca: "KAYABA" },{ id: "pr2", codigo: 102, tipo: "produto", descricao: "PASTILHA DE FREIO DIANT", referencia: "PST-11", unidade: "JG", preco_vista: 260, controla_estoque: true, estoque_atual: 0, ativo: true },{ id: "pr3", codigo: 103, tipo: "produto", descricao: "FILTRO DE OLEO", unidade: "UN", preco_vista: 45, controla_estoque: true, estoque_atual: 1, estoque_min: 3, avisar_estoque_baixo: true, ativo: true },{ id: "pr4", codigo: 104, tipo: "servico", descricao: "ALINHAMENTO", unidade: "SERV", preco_vista: 120, ativo: true }],
+    produtos: [{ id: "pr1", codigo: 101, tipo: "produto", descricao: "AMORTECEDOR DIANT TOYOTA HILUX", referencia: "KYB-334", unidade: "UN", preco_vista: 890, preco_prazo: 940, controla_estoque: true, estoque_atual: 4, ativo: true, categoria: "SUSPENSAO", marca: "KAYABA" },{ id: "pr2", codigo: 102, tipo: "produto", descricao: "PASTILHA DE FREIO DIANT", referencia: "PST-11", unidade: "JG", preco_vista: 260, controla_estoque: true, estoque_atual: 0, ativo: true },{ id: "pr3", codigo: 103, tipo: "produto", descricao: "FILTRO DE OLEO", unidade: "UN", preco_vista: 45, controla_estoque: true, estoque_atual: 1, estoque_min: 3, avisar_estoque_baixo: true, ativo: true },{ id: "pr4", codigo: 104, tipo: "servico", descricao: "ALINHAMENTO", unidade: "SERV", preco_vista: 120, ativo: true, categoria: "SUSPENSAO" }],
     clientes: [{ id: "c1", nome: "Cliente Teste", telefone: "27999990000", situacao: "liberado" }], veiculos: [{ id: "v1", placa: "ABC1D23", marca: "Fiat", modelo: "Uno", ano: "2015", cliente_id: "c1", km_atual: 1000, motor: "", ficha_oleo: null }, { id: "v2", placa: "QXN1E49", marca: "Toyota", modelo: "Hilux", ano: "2022", cliente_id: "c1", km_atual: 50000, motor: "", ficha_oleo: null }], fornecedores: [{ id: "f1", razao: "AUTO PECAS COLATINA LTDA", fantasia: "AutoPeças", cnpj: "", telefone: "27988887777", contato: "Joao", cidade: "Colatina", uf: "ES" }, { id: "f2", razao: "DPK DISTRIBUIDORA", fantasia: "", cnpj: "", telefone: "", cidade: "Vitoria", uf: "ES" }],
     produto_fornecedor: [{ id: "pf1", produto_id: "pr1", fornecedor_id: "f2", codigo: "KYB-334", fator: 1, ultimo_custo: 610, ultima_compra: "2026-10-01" }],
     ordens: [{ id: "o2", numero: 1898, recebido: 0, status: "execucao", cliente_id: "c1", veiculo_id: "v2", mecanico_nome: "Carlos", criado_em: "2026-10-29T07:15:00-03:00", atualizado_em: "2026-10-29T07:15:00-03:00", cliente: { nome: "Ministério Vale do Rio Doce", telefone: "27999990000" }, veiculo: { placa: "QXN1E49", marca: "Toyota", modelo: "Hilux", ano: "2022" }, km_entrada: 51000, total: 2650, checkin: { feito: true }, box: "3", situacao: "", tabela_preco: "vista", condicoes_pagamento: "Pagamento na retirada do veículo." },
@@ -15,12 +16,13 @@
       { id: "o4", numero: 1896, status: "aguardando", cliente_id: "c1", veiculo_id: "v1", criado_em: "2026-10-28T10:00:00-03:00", cliente: { nome: "Cliente Teste", telefone: "27999990000" }, veiculo: { placa: "ABC1D23", marca: "Fiat", modelo: "Uno", ano: "2015" }, km_entrada: 1100, total: 500, recebido: 0, checkin: { feito: true }, tabela_preco: "vista" },
       { id: "o5", numero: 1745, status: "entregue", legado: 1745, legado_receber: true, recebido: 3854.84, finalizada_em: null, entregue_em: "2026-07-29T12:00:00-03:00", criado_em: "2026-07-29T12:00:00-03:00", cliente: { nome: "Marbrasa Norte Mineradora Ltda" }, veiculo: { placa: "PWE7D33" }, total: 5354.84 },
       { id: "o6", numero: 1700, status: "entregue", legado: 1700, recebido: 0, finalizada_em: "2026-06-01T12:00:00-03:00", entregue_em: "2026-06-01T12:00:00-03:00", criado_em: "2026-06-01T10:00:00-03:00", cliente: { nome: "Cliente Antigo" }, veiculo: { placa: "AAA1B22" }, total: 400 },
-      { id: "o1", numero: 1890, status: "entregue", garantia_dias: 90, mecanico_id: "p2", mecanico_nome: "Carlos Mecânico", entregue_em: "2026-10-10T15:00:00-03:00", criado_em: "2026-10-09T10:00:00-03:00", cliente: { nome: "Cliente Teste" }, veiculo: { placa: "ABC1D23" }, total: 900 }],
+      { id: "o1", numero: 1890, status: "entregue", garantia_dias: 90, mecanico_id: "p2", mecanico_nome: "Carlos Mecânico", entregue_em: "2026-10-10T15:00:00-03:00", criado_em: "2026-10-09T10:00:00-03:00", cliente: { nome: "Cliente Teste" }, veiculo: { placa: "ABC1D23", marca: "Fiat", modelo: "Uno", ano: "2015" }, total: 900 }],
     os_itens: [{ id: "i6", ordem_id: "o3", tipo: "servico", descricao: "REVISÃO", qtd: 1, valor_unit: 300, desconto: 0, aprovado: true, executado: true, posicao: 0 },
       { id: "i7", ordem_id: "o4", tipo: "peca", descricao: "PASTILHA", qtd: 1, valor_unit: 200, desconto: 0, aprovado: null, posicao: 0 }, { id: "i8", ordem_id: "o4", tipo: "servico", descricao: "TROCA DE PASTILHAS", qtd: 1, valor_unit: 300, desconto: 0, aprovado: null, posicao: 1 },{ id: "i3", ordem_id: "o2", tipo: "peca", codigo: "KYB-334", descricao: "AMORTECEDOR DIANT TOYOTA HILUX", qtd: 2, valor_unit: 890, desconto: 0, aprovado: true, executado: false, posicao: 0 },
       { id: "i4", ordem_id: "o2", tipo: "servico", descricao: "TROCA DE AMORTECEDORES DIANTEIROS", qtd: 1, valor_unit: 350, desconto: 0, aprovado: true, executado: true, posicao: 1 },
       { id: "i5", ordem_id: "o2", tipo: "peca", codigo: "PST-11", descricao: "PASTILHA DE FREIO DIANT", qtd: 1, valor_unit: 260, desconto: 20, aprovado: null, posicao: 2 },{ id: "i1", ordem_id: "o1", tipo: "servico", qtd: 1, valor_unit: 600, desconto: 0, aprovado: true }, { id: "i2", ordem_id: "o1", tipo: "peca", qtd: 1, valor_unit: 300, desconto: 0, aprovado: true }],
-    funcionarios: [], funcionario_lanc: [], receber: [], config: { espelhoLegado: true }, // espelho ligado: os testes conferem a faixa do período de transição
+    funcionarios: [],
+    funcionario_lanc: [], comissoes: [], receber: [], config: { espelhoLegado: true }, // espelho ligado: os testes conferem a faixa do período de transição
     // pedidos de compra por fornecedor (pre_notas, v19/v31)
     pre_notas: [{ id: "pn1", data: "2026-10-20", fornecedor_id: "f1", fornecedor_nome: "AutoPeças", documento: "PV 100", total: 500, os_numero: 1898, ordem_id: "o2", placa: "QXN1E49", situacao: "aberta", obs: "" },
       { id: "pn2", data: "2026-10-22", fornecedor_id: "f1", fornecedor_nome: "AutoPeças", documento: "PV 101", total: 350, os_numero: null, ordem_id: null, placa: "", situacao: "aberta", obs: "" },
@@ -59,7 +61,7 @@
         .map(x => ({ tipo: "acesso", id: x.id, nome: x.nome, apelido: "", perfil_id: x.id, funcao: x.papel }));
       return f.concat(p).sort((a, b) => a.nome.localeCompare(b.nome)); },
     descontoOS: async (ordemId, desconto, motivo, gravar = true) => { net();
-      const r2 = v => Math.round(v * 100) / 100, o = db.ordens.find(x => x.id === ordemId), apr = ["execucao", "pronto", "entregue", "recusado"].includes(o.status);
+      const o = db.ordens.find(x => x.id === ordemId), apr = ["execucao", "pronto", "entregue", "recusado"].includes(o.status);
       if (o.status === "entregue" && o.finalizada_em) throw new Error("A O.S. está fechada (quitada). Reabra antes de mudar o desconto.");
       const bruto = r2(db.os_itens.filter(i => i.ordem_id === ordemId && (apr ? i.aprovado === true : i.aprovado !== false)).reduce((s, i) => s + i.qtd * i.valor_unit - (i.desconto || 0), 0));
       if (desconto > bruto + 0.005) throw new Error("O desconto não pode passar do valor dos itens.");
@@ -73,21 +75,98 @@
       const fechou = o.status === "entregue" && rec >= total - 0.009;
       if (gravar) { o.desconto = desconto; o.total = total; if (fechou) o.finalizada_em = now(); (window.__EV = window.__EV || []).push("desconto: " + desconto + (motivo ? " (" + motivo + ")" : "")); }
       return { os: o.numero, valor_itens: bruto, desconto, total, recebido: rec, saldo: r2(total - rec), parcelas_ajustadas: ajustes, fechou, avisos: [], gravado: !!gravar }; },
+    // Linha pessoal do WhatsApp (v72): o número do Danilo monitorado pelo robô do tablet
+    zapPessoal: {
+      situacao: async () => ({ ...(window.__ZP = window.__ZP || { situacao: "desligado", numero: "", detalhe: "", qr_svg: null,
+        pedido: null, motor_chave_em: null, motor_visto: null, motor_info: null, dono_ate: null, respostas_dia: 0,
+        respostas_data: null, alertas: {}, atualizado_em: now() }) }),
+      resumo: async () => { window.__ZP_LEU = (window.__ZP_LEU || 0) + 1; return window.__ZP_RESUMO || { conversas: [], fila: [], sem_resposta: [], guardadas: 0 }; },
+      mensagensDe: async tel => { window.__ZP_LEU = (window.__ZP_LEU || 0) + 1; return (window.__ZP_MSGS || {})[tel] || []; },
+      novaChave: async () => { window.__ZP.motor_chave_em = now(); return "dtp_" + "d".repeat(64); },
+      revogar: async () => { window.__ZP.motor_chave_em = null; },
+      temPausa: async () => window.__ZP_V73 !== false,
+      temLigacao: async () => window.__ZP_V74 !== false,
+      temContatos: async () => window.__ZP_V76 !== false,
+      contatos: async (busca = "", grupo = "", limite = 50, pular = 0) => {
+        const db = (window.__ZP_CONTATOS = window.__ZP_CONTATOS || []);
+        const q = String(busca || "").toLowerCase(), qd = String(busca || "").replace(/\D/g, "");
+        const cfg = ((window.__DB && window.__DB.config) || {}).zapPessoal || {};
+        const grupos = cfg.grupos || [];
+        const efetivo = c => grupos.find(g => g.id === c.grupo_id) || null;
+        let l = db.filter(c => !q || c.nome.toLowerCase().includes(q) || (qd && c.telefone.includes(qd)))
+          .map(c => { const g = efetivo(c); return { ...c, efetivo_id: g ? g.id : null, efetivo_nome: g ? g.nome : null }; })
+          .filter(c => !grupo || (grupo === "-" ? !c.efetivo_id : c.efetivo_id === grupo));
+        return { total: l.length, itens: l.slice(pular, pular + limite) }; },
+      contatoSalvar: async (telefone, nome, grupoId, resposta) => {
+        const db = (window.__ZP_CONTATOS = window.__ZP_CONTATOS || []);
+        (window.__ZP_SALVOS = window.__ZP_SALVOS || []).push([telefone, nome, grupoId, resposta]);
+        const i = db.findIndex(c => c.telefone === telefone);
+        if (i >= 0) db[i] = { ...db[i], grupo_id: grupoId || null, resposta: resposta || "padrao" };
+        else db.push({ chave: telefone.slice(-10), telefone, nome: nome || "", origem: "manual", grupo_id: grupoId || null, resposta: resposta || "padrao" }); },
+      limparAgenda: async () => { const db = window.__ZP_CONTATOS || []; const n = db.filter(c => c.origem === "agenda" && !c.grupo_id && c.resposta === "padrao").length;
+        window.__ZP_CONTATOS = db.filter(c => !(c.origem === "agenda" && !c.grupo_id && c.resposta === "padrao")); return n; },
+      temEnviar: async () => window.__ZP_V77 !== false,
+      enviar: async (tel, texto) => { (window.__ZP_ENVIADAS = window.__ZP_ENVIADAS || []).push([tel, texto]);
+        const f = (window.__ZP_FILA_DE = window.__ZP_FILA_DE || []); f.push({ id: f.length + 1, texto, situacao: "pendente", erro: null, em: now(), enviada_em: null }); return { id: f.length, repetida: false }; },
+      filaDe: async tel => (window.__ZP_FILA_DE || []).slice(),
+      // v78 (Central do meu número): tudo vem de window.__ZP_* para o teste montar a situação
+      temCentral: async () => window.__ZP_V78 !== false,
+      centralResumo: async () => { if (window.__ZP_V78 === false) throw new Error("function whatsapp_pessoal_central_resumo not found");
+        return window.__ZP_CENTRAL || { sem_resposta: 2, sem_resposta_h: 2, ligacoes_7d: 3 }; },
+      conversas: async () => { window.__ZP_LEU = (window.__ZP_LEU || 0) + 1; return ((window.__ZP_RESUMO || {}).conversas || []).slice(); },
+      lidas: async () => { window.__ZP_LEU = (window.__ZP_LEU || 0) + 1; return (window.__ZP_LIDAS || []).slice(); },
+      contatosResumo: async () => { const l = window.__ZP_CONTATOS || [];
+        return { total: l.length, responde: l.filter(c => !c.parar && c.resposta !== "nunca").length, nunca: l.filter(c => c.resposta === "nunca").length, parar: l.filter(c => c.parar).length }; },
+      contatoFicha: async tel => { const l = (window.__ZP_CONTATOS = window.__ZP_CONTATOS || []); const c = l.find(x => x.telefone === tel);
+        const cfg = ((window.__DB && window.__DB.config) || {}).zapPessoal || {}; const grupos = cfg.grupos || [];
+        const g = grupos.find(x => x.id === (c && c.grupo_id)) || grupos.find(x => (x.numeros || []).includes(tel)) || null;
+        const ms = ((window.__ZP_MSGS || {})[tel]) || [];
+        return { telefone: tel, nome: (c && c.nome) || (ms.find(m => m.nome) || {}).nome || "", grupo_id: c ? c.grupo_id : null, resposta: c ? c.resposta : "padrao",
+          parar: !!(c && c.parar), parar_global: false, efetivo_id: g ? g.id : null, efetivo_nome: g ? g.nome : null, ultimo: ms.length ? ms[ms.length - 1].em : null, na_tabela: !!c }; },
+      contatoParar: async (telefone, nome, parar) => { const l = (window.__ZP_CONTATOS = window.__ZP_CONTATOS || []); (window.__ZP_PARAR = window.__ZP_PARAR || []).push([telefone, nome, parar]);
+        const i = l.findIndex(c => c.telefone === telefone);
+        if (i >= 0) l[i] = { ...l[i], parar: !!parar }; else l.push({ chave: telefone.slice(-10), telefone, nome: nome || "", origem: "mensagem", grupo_id: null, resposta: "padrao", parar: !!parar }); },
+      contatoTirar: async telefone => { window.__ZP_CONTATOS = (window.__ZP_CONTATOS || []).filter(c => c.telefone !== telefone); },
+      pinEstado: async () => { const p = (window.__ZP_PIN = window.__ZP_PIN || { pin: "", erros: 0 }); return { tem: !!p.pin, bloqueado: p.erros >= 3 }; },
+      pinCriar: async pin => { const p = (window.__ZP_PIN = window.__ZP_PIN || { pin: "", erros: 0 }); if (!/^\d{4,6}$/.test(pin)) return { ok: false, erro: "Use de 4 a 6 números." }; if (p.pin) return { ok: false, erro: "Já existe um PIN." }; p.pin = pin; return { ok: true }; },
+      pinAlterar: async (a, n) => { const p = window.__ZP_PIN; if (!p || p.pin !== a) return { ok: false, erro: "PIN errado." }; p.pin = n; return { ok: true }; },
+      novaChavePin: async pin => { const p = (window.__ZP_PIN = window.__ZP_PIN || { pin: "", erros: 0 });
+        if (p.erros >= 3) return { ok: false, bloqueado: true, erro: "Bloqueado por 5 minutos (errou 3 vezes)." };
+        if (pin !== p.pin) { p.erros++; return p.erros >= 3 ? { ok: false, bloqueado: true, erro: "Bloqueado por 5 minutos (errou 3 vezes)." } : { ok: false, erro: "PIN errado. Tentativa " + p.erros + " de 3." }; }
+        p.erros = 0; window.__ZP.motor_chave_em = now(); return { ok: true, chave: "dtp_" + "e".repeat(64) }; },
+      audioUrl: async path => { (window.__ZP_AUDIOS = window.__ZP_AUDIOS || []).push(path); if (/apagado/.test(path)) throw new Error("Áudio apagado (prazo de guarda)."); return "data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA="; },
+      pedir: async pedido => { (window.__ZP_PEDIDOS = window.__ZP_PEDIDOS || []).push(pedido);
+        window.__ZP.pedido = pedido;
+        if (pedido === "parear") { window.__ZP.situacao = "pareando"; window.__ZP.qr_svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 4 4"><rect width="2" height="2"/></svg>'; }
+        if (pedido === "desconectar") { window.__ZP.situacao = "desligado"; window.__ZP.numero = ""; window.__ZP.qr_svg = null; }
+        window.__ZP.atualizado_em = now(); },
+    },
     whatsapp: { situacao: async () => ({ ...(window.__ZAP = window.__ZAP || { situacao: "desligado", numero: "", detalhe: "", atualizado_em: now(), dono_ate: null, motor_chave_em: null, motor_visto: null, motor_info: null, pedido: null }) }),
       novaChaveMotor: async () => { window.__ZAP.motor_chave_em = now(); return "dtm_" + "c".repeat(64); },
       revogarMotor: async () => { window.__ZAP.motor_chave_em = null; },
-      fila: async () => (window.__ZAP_FILA || []).slice(),
+      fila: async () => { window.__ZAP_LEU = (window.__ZAP_LEU || 0) + 1; return (window.__ZAP_FILA || []).slice(); },
       alertas: async () => ((window.__ZAP || {}).alertas) || {},
       alertaTelefone: async tel => { const d = String(tel || "").replace(/\D/g, ""); if (d && !/^(55)?\d{10,11}$/.test(d)) throw new Error("Telefone inválido: use DDD + número (ex.: 27 99999-0000)."); window.__ZAP.alerta_telefone = d ? (d.length <= 11 ? "55" + d : d) : null; return { alerta_telefone: window.__ZAP.alerta_telefone }; },
-      resumo: async () => ({ sem_resposta: (window.__ZAP_SEM_RESPOSTA || []).slice() }),
-      fotos: async () => (window.__ZAP_FOTOS || []).slice(),
-      conversas: async () => (window.__ZAP_CONVERSAS || []).slice(),
+      resumo: async () => { window.__ZAP_LEU = (window.__ZAP_LEU || 0) + 1; return { sem_resposta: (window.__ZAP_SEM_RESPOSTA || []).slice() }; },
+      fotos: async () => { window.__ZAP_LEU = (window.__ZAP_LEU || 0) + 1; return (window.__ZAP_FOTOS || []).slice(); },
+      conversas: async () => { window.__ZAP_LEU = (window.__ZAP_LEU || 0) + 1; return (window.__ZAP_CONVERSAS || []).slice(); },
       cancelar: async id => { const f = (window.__ZAP_FILA || []).find(x => x.id === id); if (!f || f.status !== "pendente") throw new Error("Só dá para cancelar mensagem que ainda não saiu (pendente)."); f.status = "cancelada"; f.erro = "Cancelada pelo administrador."; return f; },
       chamar: async b => { (window.__ZAP_CHAMADAS = window.__ZAP_CHAMADAS || []).push(b.acao); const z = window.__ZAP;
         if (b.acao === "testar") { z.detalhe = "Teste de conexão: o WhatsApp respondeu."; return { ok: true, ms: 2300, resposta: "qr", cifras: { ctr: false, gcm: true, cbc: true } }; }
         if (b.acao === "parear_qr") { z.situacao = "pareando"; z.atualizado_em = now(); z.qr_svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 4 4"><rect width="2" height="2"/></svg>'; return { qr: true, validade_s: 130 }; }
         if (b.acao === "parear") { z.situacao = "pareando"; z.numero = b.numero; return { codigo: "ABCD1234", validade_s: 120 }; }
         if (b.acao === "conferir") return { ok: true, ms: 3100 };
+        // v65: grupos do WhatsApp (só grupo com o Danilo e o sócio pode receber resumo interno)
+        if (b.acao === "grupos") {
+          const aut = ((db.config || {}).zapGrupos || {}).numeros || [];
+          if (!aut.length) throw new Error("Cadastre os números autorizados (o seu e o do sócio) antes de buscar os grupos.");
+          const lista = [
+            { jid: "120363000000000001@g.us", nome: "Financeiro", participantes: 3, ids: ["5527988881111@s.whatsapp.net", "5527997696545@s.whatsapp.net", "5527999674855@s.whatsapp.net"],
+              numeros: ["5527997696545", "5527999674855"], autorizado: true, motivo: "" },
+            { jid: "120363000000000002@g.us", nome: "Clientes Ducato", participantes: 9, ids: [], numeros: [], autorizado: false, motivo: "participante não autorizado: 5527991234567" },
+          ];
+          z.grupos = { em: now(), lista }; return { ok: true, ms: 1800, grupos: lista.length, lista };
+        }
         if (b.acao === "processar") return { ok: true, iniciado: true, detalhe: "Buscando mensagens novas e enviando a fila (leva até 2 minutos)." };
         if (b.acao === "desconectar" && window.__ZAP_OCUPADA) return { ok: false, resposta: "ocupada", detalhe: "A conexão está em uso (ou o banco não confirmou a reserva). Tente de novo em 1 minuto." };
         if (b.acao === "desconectar") { if (z.dono === "android" && z.dono_ate > now()) { z.pedido = "desconectar"; return { ok: true, pedido: true, detalhe: "Pedido enviado ao motor do Android: ele desconecta em até 30 segundos." }; } z.situacao = "desligado"; z.numero = ""; return { ok: true }; }
@@ -110,7 +189,8 @@
       atualizar: async (id, patch) => { const x = window.__RH.find(y => y.id === id); Object.assign(x, patch); return x; },
       excluir: async doc => { window.__RH = window.__RH.filter(y => y.id !== doc.id); } },
     // e-mail da oficina (v29 + função "email")
-    email: { chamar: async b => { (window.__EMAIL_CHAMADAS = window.__EMAIL_CHAMADAS || []).push(b.acao);
+    email: { robo: async () => { net(); if (window.__SEM_V64) return null; return (db.email_robo || []).slice(0, 40); },
+      chamar: async b => { (window.__EMAIL_CHAMADAS = window.__EMAIL_CHAMADAS || []).push(b.acao);
         if (b.acao === "whatsapp") { (window.__ZAP_ENVIOS = window.__ZAP_ENVIOS || []).push(JSON.parse(JSON.stringify(b)));
           return { gravado: b.confirmar === true, erros: [], avisos: ["Fora do horário comercial: a mensagem sai no próximo horário de envio."], telefone: "5527999990000", cliente: { nome: "Cliente Teste" },
             texto: b.texto || "Olá, Cliente! O orçamento do seu Fiat Uno está pronto (OS 0" + b.numero_os + ").", arquivo: b.anexo ? { nome: "Orcamento_0" + b.numero_os + "_ABC1D23.pdf", kb: 150 } : null,
@@ -119,6 +199,37 @@
           configurado: false, endereco_retorno: "https://exemplo.supabase.co/functions/v1/email",
           lista_regras: [{ id: 1, tipo: "fraude", alvo: "nome", valor: "sisbra", obs: "Cobrança fraudulenta no DDA (02/11/2026)", origem: "padrao" }, { id: 2, tipo: "importante", alvo: "dominio", valor: "sicredi.com.br", obs: "Banco", origem: "padrao" }] };
         if (b.acao === "situacao") return { ...e, regras: e.lista_regras.length, lista_regras: e.lista_regras.slice() };
+        // robô do e-mail (v64, 24/11/2026): quem roda é o motor do tablet; aqui a função faz o ciclo de mentira
+        if (b.acao === "buscar") return (window.__EMAIL_CAIXA || []).slice();
+        if (b.acao === "anexo") { const d = (window.__EMAIL_ANEXOS || {})[b.anexo_id];
+          if (!d) return { nome: "anexo", conteudo: "Este anexo não é um arquivo (é um e-mail ou link anexado): não dá para ler por aqui." };
+          return d; }
+        if (b.acao === "robo") {
+          if (window.__SEM_V64) throw new Error("Could not find the table 'public.email_robo' in the schema cache");
+          db.email_robo = db.email_robo || []; let novos = 0, avisados = 0, pend = 0;
+          for (const m of (window.__EMAIL_CAIXA || [])) {
+            if (db.email_robo.some(x => x.email_id === m.id)) continue;
+            const anexos = (m.anexos || []).map(a => { const d = (window.__EMAIL_ANEXOS || {})[a.id] || {};
+              const abre = !!(d.texto || d.nfe || d.imagem), r = { nome: a.nome, kb: a.tamanho_kb, baixa: abre };
+              if (!abre) r.aviso = d.conteudo || "não deu para abrir";
+              const chave = (d.nfe && d.nfe.chave) || (d.chaves_nfe || [])[0];
+              if (chave) r.nfe = { chave, no_sistema: (db.notas_entrada || []).some(x => x.chave === chave) };
+              const bol = (d.boletos || [])[0];
+              if (bol) r.boleto = { linha: bol.linha, no_sistema: (db.contas || []).some(c => c.status === "aberta" && c.linha_digitavel === bol.linha) };
+              return r; });
+            const p = []; for (const a of anexos) { if (!a.baixa) p.push("anexo que não abre");
+              if (a.nfe && a.nfe.no_sistema === false) p.push("NF fora do sistema");
+              if (a.boleto && a.boleto.no_sistema === false) p.push("boleto fora do sistema"); }
+            const ps = [...new Set(p)]; if (ps.length) pend++;
+            const avisar = (((db.config || {}).roboEmail) || {}).avisar !== false;
+            if (avisar) { (window.__ZAP_ALERTAS = window.__ZAP_ALERTAS || []).push('e-mail de ' + ((m.de || {}).nome || (m.de || {}).email) + ' "' + (ps.length ? ps.join(", ") : (m.anexos || []).length ? "anexos" : m.categoria) + '"'); avisados++; }
+            db.email_robo.unshift({ id: Date.now() + novos, email_id: m.id, recebido_em: m.data, de_nome: (m.de || {}).nome || "",
+              de_email: (m.de || {}).email || "", assunto: m.assunto, categoria: m.categoria, anexos, pendencias: ps,
+              avisado: avisar, avisado_em: avisar ? now() : null, conferido_em: now() });
+            novos++;
+          }
+          return { origem: b.origem || "tela", olhados: (window.__EMAIL_CAIXA || []).length, novos, avisados, pendencias: pend };
+        }
         if (b.acao === "conectar") { if (!e.configurado) throw new Error("Falta cadastrar o segredo MS_CLIENT_ID da função \"email\" no Supabase (Edge Functions › Secrets)."); window.__EMAIL_LOGIN = true; return { url: "about:blank#login-microsoft", validade_min: 10 }; }
         if (b.acao === "desconectar") { Object.assign(e, { situacao: "desligado", conta: "", nome: "" }); return { ok: true }; }
         if (b.acao === "regra") { if (b.alvo === "remetente" && !/@/.test(b.valor)) throw new Error("Remetente precisa ser um e-mail completo (nome@dominio)."); const r = { id: Date.now(), tipo: b.tipo, alvo: b.alvo, valor: String(b.valor).toLowerCase().trim(), obs: b.obs || "", origem: "danilo" }; e.lista_regras.push(r); return r; }
@@ -194,6 +305,7 @@
         return { txid: "tx" + nn, qrCode: "00020101021226930014br.gov.bcb.pix2571pix-qrcode.sicredi.com.br/qr/v2/cobv/" + nn + "5204000053039865802BR5903PIX6006Cidade62070503***6304ABCD",
           linhaDigitavel: "74891161560000001905231685453109116560000123456".slice(0, 47), codigoBarras: "74891165600001234561126200001905231685453109", cooperativa: "0523", posto: "16", nossoNumero: nn }; }
       if (body.acao === "consultar") { const st = S.situacao[body.nosso_numero] || "EM CARTEIRA"; return { nossoNumero: body.nosso_numero, situacao: st, dadosLiquidacao: /^LIQUIDADO/.test(st) ? { data: "2026-11-06T10:00:00", valor: S.valorPago || 0 } : null }; }
+      if (body.acao === "liquidados") return { itens: S.liquidados || Object.keys(S.situacao).filter(k => /^LIQUIDADO/.test(S.situacao[k])).map(k => ({ nossoNumero: k })) };
       if (body.acao === "baixar") { S.situacao[body.nosso_numero] = "BAIXADO POR SOLICITACAO"; return { statusComando: "MOVIMENTO_ENVIADO" }; }
       throw new Error("Ação desconhecida."); },
     espelhoZerar: async () => ({}),
@@ -230,13 +342,16 @@
         if (!vao.length) erros.push("Nenhum item aprovado: o orçamento precisa de pelo menos um item para virar O.S.");
         const tel = String(o.cliente.telefone || "").replace(/\D/g, "");
         if (!o.cliente_id && (tel.length < 10 || tel.length > 11)) erros.push("Cliente sem cadastro: informe o telefone com DDD no orçamento (a O.S. precisa do cadastro do cliente).");
-        if (!o.veiculo_id && !/^[A-Z]{3}[0-9][A-Z0-9][0-9]{2}$/.test(o.veiculo.placa || "")) erros.push("Informe a placa do veículo no orçamento (ABC1234 ou ABC1D23): a O.S. precisa do veículo.");
+        const semPlaca = !o.veiculo_id && !(o.veiculo.placa || "") && !!String(o.veiculo.marca || "").trim() && !!String(o.veiculo.modelo || "").trim(); // v70
+        if (semPlaca) avisos.push("Veículo sem placa: a O.S. abre sem veículo no cadastro (marca e modelo ficam só na O.S.).");
+        else if (!o.veiculo_id && !(o.veiculo.placa || "")) erros.push("Informe a placa do veículo no orçamento (ABC1234 ou ABC1D23). Se o carro não tem placa, informe a marca e o modelo.");
+        else if (!o.veiculo_id && !/^[A-Z]{3}[0-9][A-Z0-9][0-9]{2}$/.test(o.veiculo.placa || "")) erros.push("Placa inválida no orçamento (ABC1234 ou ABC1D23). Se o carro não tem placa, deixe a placa em branco e informe a marca e o modelo.");
         if ((o.desconto || 0) > sub + 0.001 && vao.length) erros.push("O desconto do orçamento ficou maior que os itens aprovados.");
         const resumo = { orcamento: ref, itens_aprovados: vao.length, itens_nao_aprovados: ficam.length, nao_aprovados: ficam.map(i => i.descricao).join("; "), subtotal: sub, desconto: o.desconto || 0, total: Math.max(0, sub - (o.desconto || 0)), cliente_novo: !o.cliente_id, veiculo_novo: !o.veiculo_id, avisos };
         if (erros.length) return { ...resumo, pode_aprovar: false, gravado: false, erros };
         if (!gravar) return { ...resumo, pode_aprovar: true, gravado: false };
         let cli = o.cliente_id && db.clientes.find(c => c.id === o.cliente_id); if (!cli) { cli = { id: uid(), nome: o.cliente.nome, telefone: tel, codigo: 900 + db.clientes.length }; db.clientes.push(cli); }
-        let vei = o.veiculo_id && db.veiculos.find(v => v.id === o.veiculo_id); if (!vei) { vei = { id: uid(), ...o.veiculo, cliente_id: cli.id }; db.veiculos.push(vei); }
+        let vei = o.veiculo_id && db.veiculos.find(v => v.id === o.veiculo_id); if (!vei && semPlaca) vei = { id: null, ...o.veiculo }; else if (!vei) { vei = { id: uid(), ...o.veiculo, cliente_id: cli.id }; db.veiculos.push(vei); }
         window.__SEQ = Math.max(window.__SEQ || 0, ...db.ordens.map(x => Number(x.numero) || 0)) + 1;
         const os = { id: uid(), numero: window.__SEQ, status: "execucao", cliente_id: cli.id, veiculo_id: vei.id, cliente: { nome: cli.nome, telefone: cli.telefone }, veiculo: { placa: vei.placa, marca: vei.marca || "", modelo: vei.modelo || "", ano: vei.ano || "" },
           km_entrada: null, reclamacao: o.reclamacao, checkin: { feito: false, aguardando_veiculo: true, orcamento: ref }, total: resumo.total, desconto: o.desconto || 0, recebido: 0, tabela_preco: o.tabela_preco, condicoes_pagamento: o.condicoes_pagamento,
@@ -251,8 +366,18 @@
         return { ...resumo, pode_aprovar: true, gravado: true, ordem_id: os.id, os_numero: os.numero }; } },
     // agenda da oficina (v54): mesmas regras do gatilho agendamentos_regras (remarcação, motivo só no cancelado)
     // apontamentos de serviço pelo app (v60) de mentira: só leitura para o relatório
-    apontamentos: { listar: async ({ perfil_id } = {}) => { net(); return (db.apontamentos = db.apontamentos || [{ id: "ap1", ordem_id: (db.ordens[0] || {}).id, os_numero: (db.ordens[0] || {}).numero, perfil_id: "p2", perfil_nome: "Carlos Mecânico", situacao: "finalizado", inicio: new Date(Date.now() - 3 * 3600000).toISOString(), fim: new Date(Date.now() - 3600000).toISOString(), motivo_pausa: "", pausas: [{ em: new Date(Date.now() - 2 * 3600000).toISOString(), motivo: "Aguardando peças", retomado_em: new Date(Date.now() - 1.5 * 3600000).toISOString() }], itens_executados: ["i1"], indicacoes: [{ item_id: "i2", descricao: "ALINHAMENTO", para_id: "p1", para_nome: "Danilo", em: new Date().toISOString(), visto_em: null }] }]).filter(a => !perfil_id || a.perfil_id === perfil_id); },
-      abrir: async () => { throw new Error("só no app"); }, atualizar: async () => { throw new Error("só no app"); }, visto: async () => {}, indicadasPara: async () => [] },
+    apontamentos: { listar: async ({ perfil_id, ordem_id } = {}) => { net(); return (db.apontamentos = db.apontamentos || [{ id: "ap1", ordem_id: (db.ordens[0] || {}).id, os_numero: (db.ordens[0] || {}).numero, perfil_id: "p2", perfil_nome: "Carlos Mecânico", situacao: "finalizado", inicio: new Date(Date.now() - 3 * 3600000).toISOString(), fim: new Date(Date.now() - 3600000).toISOString(), motivo_pausa: "", pausas: [{ em: new Date(Date.now() - 2 * 3600000).toISOString(), motivo: "Aguardando peças", retomado_em: new Date(Date.now() - 1.5 * 3600000).toISOString() }], itens_executados: ["i1"], indicacoes: [{ item_id: "i2", descricao: "ALINHAMENTO", para_id: "p1", para_nome: "Danilo", em: new Date().toISOString(), visto_em: null }] }]).filter(a => (!perfil_id || a.perfil_id === perfil_id) && (!ordem_id || a.ordem_id === ordem_id)); },
+      // o sistema grava apontamento desde o "Quem executou este serviço?" (v61) e o "Puxar O.S." (24/11/2026)
+      abrir: async d => { net(); db.apontamentos = db.apontamentos || [];
+        if (db.apontamentos.some(x => x.ordem_id === d.ordem_id && x.perfil_id === d.perfil_id && x.situacao !== "finalizado"))
+          throw new Error("Este mecânico já tem um apontamento aberto nesta O.S.");
+        const a = { id: uid(), ordem_id: d.ordem_id, os_numero: d.os_numero || null, perfil_id: d.perfil_id, perfil_nome: d.perfil_nome || "", situacao: "andamento", inicio: now(), fim: null, motivo_pausa: "", pausas: [], itens_executados: [], indicacoes: [], obs: "", criado_em: now(), atualizado_em: now() };
+        db.apontamentos.push(a); window.__APONT = (window.__APONT || []).concat([{ acao: "abrir", ...d }]); return { ...a }; },
+      atualizar: async (id, patch) => { net(); const a = (db.apontamentos || []).find(x => x.id === id); if (!a) throw new Error("apontamento não existe");
+        Object.assign(a, patch, { atualizado_em: now() }); window.__APONT = (window.__APONT || []).concat([{ acao: "atualizar", id, patch }]); return { ...a }; },
+      excluir: async id => { net(); db.apontamentos = (db.apontamentos || []).filter(a => a.id !== id);
+        window.__APONT = (window.__APONT || []).concat([{ acao: "excluir", id }]); },
+      visto: async () => {}, indicadasPara: async () => [] },
     semV60: () => false,
     agenda: { listar: async ({ de, ate } = {}) => { net(); if (window.__SEM_V54) throw new Error("Could not find the table 'public.agendamentos' in the schema cache");
         return (db.agendamentos = db.agendamentos || []).filter(a => (!de || a.data >= de) && (!ate || a.data <= ate)).map(a => ({ ...a })); },
@@ -304,6 +429,18 @@
               if (!x) { x = { id: uid(), fornecedor_id: c.fornecedor_id, codigo: o.codigo, codigo_norm: k, criado_em: now(), criado_por_nome: "robô", obs: "", prazo: "" }; db.compras_precos.push(x); }
               Object.assign(x, { marca: o.marca, descricao: o.descricao, preco: o.preco, estoque: o.estoque, origem: "ao_vivo", consultado_em: now(), atualizado_em: now() }); }
             return { conexao: c.id, fornecedor_id: c.fornecedor_id, robo: r, ok: true, ofertas, gravadas: ofertas.length, em: now() }; };
+          // carrinho do portal do fornecedor (pôr e tirar): só a DPK tem; sem isso a chamada cairia na consulta e gravaria preço do nada
+          if (body.acao === "carrinho_portal" || body.acao === "carrinho_portal_tirar") {
+            const c = db.compras_fornecedores.find(x => x.id === body.conexao);
+            if (!c) return { ok: false, erro: "Fornecedor conectado não encontrado." };
+            const r = robo(c);
+            if (r !== "dpk") return { ok: false, robo: r, erro: (r ? "Portal" : "Este portal") + ": o carrinho do portal ainda não está pronto." };
+            const cod = (body.item && body.item.codigo) || "";
+            window.__CARRINHO_PORTAL = window.__CARRINHO_PORTAL || [];
+            if (body.acao === "carrinho_portal_tirar") { window.__CARRINHO_PORTAL = window.__CARRINHO_PORTAL.filter(x => x !== cod); return { ok: true, robo: r, detalhe: "Tirada também do carrinho da DPK." }; }
+            window.__CARRINHO_PORTAL.push(cod);
+            return { ok: true, robo: r, detalhe: "No carrinho da DPK: " + ((body.item && body.item.qtd) || 1) + " x " + cod + "." };
+          }
           if (body.acao === "testar") { const c = cxs[0]; if (!c) return { ok: false, erro: "Fornecedor conectado não encontrado." }; const x = consultar(c); return x.no_pc ? { ok: true, robo: "toli", no_pc: true } : x.ok ? { ok: true, robo: x.robo, ofertas: x.ofertas } : { ok: false, robo: x.robo, erro: x.erro }; }
           return { ok: true, termos: body.termos, em: now(), resultados: cxs.map(consultar) }; },
         precos: { listar: async () => { v59(); return db.compras_precos.slice(); },
@@ -331,7 +468,9 @@
             Object.assign(p, patch, { atualizado_em: now() }); return p; } },
       };
     })(),
-    notas: { listar: async () => [] },
+    notas: { listar: async () => [],
+      // o robô do e-mail (24/11/2026) pergunta se a NF do anexo já entrou no sistema
+      existe: async chave => { net(); return (db.notas_entrada || []).find(x => x.chave === chave) || null; } },
     estoque: { movimentos: async () => [], movimentar: async (id, tipo, q) => { const p = db.produtos.find(x => x.id === id); p.estoque_atual = tipo === "entrada" ? +p.estoque_atual + q : tipo === "saida" ? +p.estoque_atual - q : q; return p.estoque_atual; } },
     contas: { abertas: async () => db.contas.filter(c => c.status === "aberta"),
       // despesa fixa (v43): mesma regra do tornar_despesa_fixa / gerar_despesas_fixas
@@ -375,8 +514,91 @@
       const novas = contas.map(c => ({ nome: c.nome, saldo: c.saldo == null ? ((at.find(x => x.nome === (c.antigo || c.nome)) || {}).atual || 0) : c.saldo, em, por }));
       db.config = { ...db.config, contasFinanceiras: novas, contaPagamento: pagar, contaRecebimento: receber, caixaSaldo: { valor: novas.reduce((t, c) => t + c.saldo, 0), em, por } }; return novas; },
     estornos: { desde: async (de, ate) => (db.estornos || []).filter(e => e.registrado_em >= de && (!ate || e.registrado_em <= ate)) },
-    sefaz: { novas: async () => 0, config: async () => null },
+    sefaz: { novas: async () => 0, config: async () => null, notas: async () => (db.nfe_recebidas || []).slice() },
     painel: async () => ({}), contasAbertas: async () => [],
+    // comissão por quinzena (v61) de mentira, seguindo o v61.sql: desconto na mão de obra, fração limitada ao que sobrou,
+    // custo que o item já tinha antes da comissão, e só serviço aprovado de O.S. que não foi cancelada.
+    comissao: {
+      _chave: g => String(g || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/\s+/g, " ").trim(),
+      _pct: (f, grupo) => { const g = (f.comissao_grupos || {})[window.__API_MOCK.comissao._chave(grupo)];
+        return r2(Number(g ?? f.comissao_pct ?? 0)); },
+      _valido: item => { const o = db.ordens.find(x => x.id === item.ordem_id);
+        if (!o || o.status === "cancelado" || item.tipo !== "servico" || !(Number(item.qtd) > 0)) return null;
+        const conta = ["execucao", "pronto", "entregue", "recusado"].includes(o.status) ? item.aprovado === true : item.aprovado !== false;
+        if (!conta) return null;
+        return { o, mao: r2(Number(item.qtd) * Number(item.valor_unit) - (Number(item.desconto) || 0)) }; },
+      _livre: (itemId, fora) => Math.max(0, r2(1 - db.comissoes.filter(c => c.situacao === "lancado" && c.id !== fora)
+        .flatMap(c => c.itens).filter(i => i.item_id === itemId).reduce((t, i) => t + Number(i.fracao), 0))),
+      quinzena: async (inicio, fim, fid, puxados = []) => { net();
+        const aps = (await window.__API_MOCK.apontamentos.listar({})).filter(a => a.situacao === "finalizado");
+        const blocos = new Map();
+        for (const a of aps) {
+          const f = db.funcionarios.find(x => x.perfil_id === a.perfil_id); if (!f || (fid && f.id !== fid)) continue;
+          const dia = String(a.fim || "").slice(0, 10);
+          for (const itemId of a.itens_executados || []) {
+            const i = (db.os_itens || []).find(x => x.id === itemId); if (!i) continue;
+            const v = window.__API_MOCK.comissao._valido(i); if (!v) continue;
+            if (!(dia >= inicio && dia <= fim) && !puxados.includes(itemId)) continue;
+            const donos = [...new Set(aps.filter(b => (b.itens_executados || []).includes(itemId))
+              .map(b => (db.funcionarios.find(x => x.perfil_id === b.perfil_id) || {}).id).filter(Boolean))];
+            const fracao = Math.min(r2(1 / Math.max(donos.length, 1)), window.__API_MOCK.comissao._livre(itemId));
+            const base = r2(v.mao * fracao);
+            const pr = db.produtos.find(x => x.id === i.produto_id) || {};
+            const pct = window.__API_MOCK.comissao._pct(f, pr.categoria);
+            if (!blocos.has(f.id)) blocos.set(f.id, { funcionario_id: f.id, nome: f.apelido || f.nome, servicos: 0, mao_de_obra: 0, total: 0, itens: [] });
+            const b = blocos.get(f.id);
+            const ja = db.comissoes.some(c => c.situacao === "lancado" && c.funcionario_id === f.id && (c.itens || []).some(x => x.item_id === itemId));
+            const valor = r2(base * pct / 100);
+            b.itens.push({ item_id: itemId, ordem_id: i.ordem_id, os_numero: v.o.numero, placa: (v.o.veiculo || {}).placa || "", descricao: i.descricao,
+              grupo: pr.categoria || "", mao_de_obra: v.mao, fracao, base, pct, valor, ja_lancado: ja, sem_saldo: fracao <= 0, fim: a.fim,
+              dividido_com: donos.filter(d => d !== f.id).map(d => { const o = db.funcionarios.find(x => x.id === d) || {}; return o.apelido || o.nome; }).join(", ") });
+            if (!ja && fracao > 0) { b.servicos++; b.mao_de_obra = r2(b.mao_de_obra + base); b.total = r2(b.total + valor); }
+          }
+        }
+        return [...blocos.values()];
+      },
+      lancamentos: async ({ inicio, fim, competencia, funcionarioId, comId } = {}) => db.comissoes.filter(c =>
+        (!inicio || c.inicio === inicio) && (!fim || c.fim === fim) && (!competencia || c.competencia === competencia)
+        && (!funcionarioId || c.funcionario_id === funcionarioId) && (!comId || c.id === comId)),
+      itens: async comId => ((db.comissoes.find(c => c.id === comId) || {}).itens || []),
+      lancar: async p => { net();
+        const f = db.funcionarios.find(x => x.id === p.funcionario_id) || {};
+        if (p.itens.some(i => i.pct != null && (i.pct < 0 || i.pct > 100))) throw new Error("Percentual de comissão fora de 0 a 100.");
+        const bloco = (await window.__API_MOCK.comissao.quinzena(p.inicio, p.fim, p.funcionario_id, p.itens.map(i => i.item_id)))[0] || { itens: [] };
+        const semSaldo = p.itens.filter(ped => window.__API_MOCK.comissao._livre(ped.item_id) <= 0);
+        if (semSaldo.length) throw new Error("A mão de obra destes serviços já foi toda comissionada em outro lançamento.");
+        const itens = p.itens.map(ped => { const l = bloco.itens.find(x => x.item_id === ped.item_id);
+          if (!l) throw new Error("Algum serviço da lista não serve para comissão.");
+          const it = (db.os_itens || []).find(x => x.id === ped.item_id) || {};
+          const vivo = db.comissoes.filter(c => c.situacao === "lancado").flatMap(c => c.itens).find(x => x.item_id === ped.item_id);
+          const pct = ped.pct == null ? l.pct : r2(ped.pct);
+          return { ...l, id: uid(), pct, valor: r2(l.base * pct / 100), custo_base: vivo ? vivo.custo_base : r2(it.custo_unit || 0) }; });
+        const total = r2(itens.reduce((s, i) => s + i.valor, 0));
+        if (total <= 0) throw new Error("A comissão desta quinzena ficou em zero: confira os percentuais.");
+        const lanc = await window.__API_MOCK.funcionarios.lancar({ funcionario_id: f.id, competencia: p.competencia, data: p.inicio, tipo: "comissao", qtd: itens.length, valor: total, descricao: "Comissão de " + p.inicio + " a " + p.fim });
+        const c = { id: uid(), funcionario_id: f.id, funcionario_nome: f.apelido || f.nome, inicio: p.inicio, fim: p.fim, competencia: p.competencia,
+          servicos: itens.length, mao_de_obra: r2(itens.reduce((s, i) => s + i.base, 0)), total,
+          situacao: "lancado", lanc_id: lanc.id, criado_em: now(), itens };
+        db.comissoes.push(c);
+        window.__API_MOCK.comissao._custos();
+        return { ok: true, id: c.id, servicos: itens.length, total };
+      },
+      cancelar: async (id) => { const c = db.comissoes.find(x => x.id === id); if (!c) throw new Error("Lançamento não encontrado.");
+        if (c.situacao !== "lancado") throw new Error("Este lançamento já está cancelado.");
+        c.situacao = "cancelado";
+        db.funcionario_lanc = db.funcionario_lanc.filter(x => x.id !== c.lanc_id);
+        window.__API_MOCK.comissao._custos();
+        return { ok: true, id }; },
+      /** custo_unit do item = o que ele tinha antes da comissão + a soma das comissões vivas */
+      _custos: () => { const vivos = db.comissoes.filter(c => c.situacao === "lancado").flatMap(c => c.itens);
+        const tocados = new Set(db.comissoes.flatMap(c => c.itens).map(i => i.item_id));
+        for (const itemId of tocados) {
+          const it = (db.os_itens || []).find(x => x.id === itemId); if (!it || !(Number(it.qtd) > 0)) continue;
+          const meus = vivos.filter(i => i.item_id === itemId);
+          const base = (meus[0] || db.comissoes.flatMap(c => c.itens).find(i => i.item_id === itemId) || {}).custo_base || 0;
+          it.custo_unit = r2(base + r2(meus.reduce((s, i) => s + i.valor, 0) / Number(it.qtd)));
+        } },
+    },
     funcionarios: { ...tab("funcionarios"),
       lancamentos: async (comp, fid) => db.funcionario_lanc.filter(l => l.competencia === comp && (!fid || l.funcionario_id === fid)),
       lancar: async l => { const x = { id: uid(), criado_em: now(), ...l }; db.funcionario_lanc.push(x); return x; },

@@ -1,5 +1,5 @@
 // Camada de dados. Usa o Supabase; nos testes automáticos, window.__API_MOCK substitui tudo.
-import { local, erroDeRede } from "./local.js";
+import { local, erroDeRede, semTabelaComissao, semTabelaApontamentos, semV66 } from "./local.js";
 import { replicaDisponivel, replicaPronta, replicaProntaJa, leitorLocal as L, tabelaLocal, removerLocal, gravarLocal, trocarOrdemLocal } from "./replica.js";
 import { versaoOS, tocarOS } from "./fila.js";
 import { alterarOrdemOffline, salvarItensOffline, eventoOffline, iguais, temPendente, comTrava, podeAlterarSemInternet } from "./alteracoes.js";
@@ -396,6 +396,7 @@ function criarApiSupabase() {
         return ok(r); },
     },
 
+    /** banco ainda sem o v60: a TABELA não existe. Erro de duplicidade ou de permissão não entra aqui — tem de aparecer como é. */
     /** Serviço pelo mecânico no app (v60, pedido do Danilo em 16/11/2026 à noite): apontamentos de início, pausa, fim, itens executados e
      *  indicações de responsável. Só online. Sem o v60 no banco, "listar" devolve [] (a tela avisa) e as gravações explicam. */
     apontamentos: {
@@ -404,18 +405,52 @@ function criarApiSupabase() {
         if (perfil_id) q = q.eq("perfil_id", perfil_id); if (ordem_id) q = q.eq("ordem_id", ordem_id); if (abertos) q = q.neq("situacao", "finalizado");
         if (desde) q = q.gte("inicio", desde); if (ate) q = q.lte("inicio", ate);
         const r = await q.order("inicio", { ascending: false }).limit(2000);
-        if (r.error && /servico_apontamentos|schema cache|PGRST205/i.test(r.error.message || "")) return [];
+        if (r.error && semTabelaApontamentos(r.error)) return [];
         return ok(r);
       },
-      abrir: async d => { const r = await sb.from("servico_apontamentos").insert({ ordem_id: d.ordem_id, os_numero: d.os_numero || null, perfil_id: d.perfil_id, perfil_nome: d.perfil_nome || "", situacao: "andamento" }).select().single();
-        if (r.error && /servico_apontamentos|schema cache|PGRST205/i.test(r.error.message || "")) throw new Error("Iniciar serviço pelo app ainda não foi ligado: falta rodar o supabase/v60.sql no banco.");
-        if (r.error && /duplicate|unique|servico_apontamentos_aberto/i.test(r.error.message || "")) throw new Error("Você já tem este serviço aberto.");
+      /** com ordem_id: serviço dentro da O.S. Sem ordem_id e com placa (v66, 28/11/2026): o mecânico começa pela placa, antes de
+       *  existir O.S.; quando a O.S. dessa placa for aberta, o banco liga o apontamento nela sozinho. */
+      abrir: async d => { const avulso = !d.ordem_id;
+        const linha = { ordem_id: d.ordem_id || null, os_numero: d.os_numero || null, perfil_id: d.perfil_id, perfil_nome: d.perfil_nome || "", situacao: "andamento" };
+        if (avulso) Object.assign(linha, { placa: String(d.placa || "").toUpperCase().replace(/[^A-Z0-9]/g, ""), veiculo_id: d.veiculo_id || null, avulso: true });
+        const r = await sb.from("servico_apontamentos").insert(linha).select().single();
+        if (r.error && avulso && semV66(r.error)) throw new Error("Iniciar serviço sem O.S. ainda não foi ligado: falta rodar o supabase/v66.sql no banco. Por enquanto, peça a abertura da O.S.");
+        if (r.error && /servico_apontamentos_aberto_placa/i.test(r.error.message || "")) throw new Error("Você já tem um serviço aberto neste carro.");
+        if (r.error && /duplicate|unique|servico_apontamentos_aberto/i.test(r.error.message || "")) throw new Error("Este mecânico já tem um apontamento aberto nesta O.S.");
+        if (r.error && semTabelaApontamentos(r.error)) throw new Error("Iniciar serviço pelo app ainda não foi ligado: falta rodar o supabase/v60.sql no banco.");
         return ok(r); },
       atualizar: async (id, patch) => ok(await sb.from("servico_apontamentos").update(patch).eq("id", id).select().single()),
+      /** tira o apontamento (só administrador, pela política do v60): usado quando a O.S. foi puxada para o mecânico errado */
+      excluir: async id => { const r = await sb.from("servico_apontamentos").delete().eq("id", id); if (r.error) throw new Error(r.error.message); },
       visto: async id => { ok(await sb.rpc("apontamento_visto", { p_id: id })); },
       /** indicações feitas PARA esta pessoa ainda não vistas (aviso no app) */
       indicadasPara: async perfil_id => { const l = await metodos.apontamentos.listar({ desde: new Date(Date.now() - 60 * 86400000).toISOString() });
         return l.flatMap(s => (Array.isArray(s.indicacoes) ? s.indicacoes : []).filter(i => i.para_id === perfil_id && !i.visto_em).map(i => ({ ...i, apontamento_id: s.id, ordem_id: s.ordem_id, os_numero: s.os_numero, de_nome: s.perfil_nome }))); },
+    },
+    /** Comissão por quinzena (v61, pedido do Danilo em 18/11/2026). A comissão vira custo do item de serviço na O.S. e
+     *  lançamento na folha. Só administrador. Sem o v61 no banco, "quinzena" devolve null e a tela avisa. */
+    comissao: {
+      quinzena: async (inicio, fim, funcionarioId = null, itens = []) => {
+        const r = await sb.rpc("comissao_quinzena", { p_inicio: inicio, p_fim: fim, p_funcionario: funcionarioId, p_itens: itens });
+        if (r.error && /comissao_quinzena|schema cache|PGRST202|404/i.test(r.error.message || "")) return null;
+        return ok(r) || [];
+      },
+      /** lançamentos de uma quinzena (ou de uma competência da folha) */
+      lancamentos: async ({ inicio, fim, competencia, funcionarioId, comId } = {}) => {
+        let q = sb.from("comissoes").select("*");
+        if (inicio) q = q.eq("inicio", inicio); if (fim) q = q.eq("fim", fim);
+        if (competencia) q = q.eq("competencia", competencia);
+        if (funcionarioId) q = q.eq("funcionario_id", funcionarioId); if (comId) q = q.eq("id", comId);
+        const r = await q.order("criado_em", { ascending: false });
+        if (semTabelaComissao(r.error)) return [];   // banco ainda sem o v61: não existe comissão lançada
+        return ok(r);
+      },
+      itens: async comId => { const r = await sb.from("comissao_itens").select("*").eq("comissao_id", comId).order("os_numero");
+        if (semTabelaComissao(r.error)) return []; return ok(r); },
+      lancar: async p => { const r = await sb.rpc("comissao_lancar", { p });
+        if (r.error && /comissao_lancar|schema cache|PGRST202|404/i.test(r.error.message || "")) throw new Error("A comissão ainda não foi ligada: falta rodar o supabase/v61.sql no banco.");
+        return ok(r); },
+      cancelar: async (id, motivo = "") => ok(await sb.rpc("comissao_cancelar", { p_id: id, p_motivo: motivo })),
     },
     agenda: {
       listar: async ({ de, ate } = {}) => todos(() => { let q = sb.from("agendamentos").select("*"); if (de) q = q.gte("data", de); if (ate) q = q.lte("data", ate);
@@ -518,9 +553,10 @@ function criarApiSupabase() {
     whatsapp: {
       // com o v24 a tela lê só as colunas liberadas (com o v25, também as regras de envio) (o resumo da chave do motor fica de fora); sem ele, lê tudo
       situacao: async () => {
-        let r = await sb.from("whatsapp_conexao").select(COLS_ZAP + ",regras,proximo_envio,alertas,alerta_telefone,vigiado_em").eq("id", 1).maybeSingle();
-        if (r.error && /column|alertas|alerta_telefone|vigiado_em/i.test(r.error.message) && !/whatsapp_conexao" does not exist|relation/i.test(r.error.message)) r = await sb.from("whatsapp_conexao").select(COLS_ZAP + ",regras,proximo_envio").eq("id", 1).maybeSingle(); // sem o v32
-        if (r.error && /column|regras|proximo_envio/i.test(r.error.message) && !/whatsapp_conexao" does not exist|relation/i.test(r.error.message)) r = await sb.from("whatsapp_conexao").select(COLS_ZAP).eq("id", 1).maybeSingle(); // sem o v25
+        let r = await sb.from("whatsapp_conexao").select(COLS_ZAP + ",regras,proximo_envio,alertas,alerta_telefone,vigiado_em,grupos").eq("id", 1).maybeSingle();
+        if (r.error && /column|grupos|permission denied/i.test(r.error.message) && !/whatsapp_conexao" does not exist|relation/i.test(r.error.message)) r = await sb.from("whatsapp_conexao").select(COLS_ZAP + ",regras,proximo_envio,alertas,alerta_telefone,vigiado_em").eq("id", 1).maybeSingle(); // sem o v65 (grupos)
+        if (r.error && /column|alertas|alerta_telefone|vigiado_em|permission denied/i.test(r.error.message) && !/whatsapp_conexao" does not exist|relation/i.test(r.error.message)) r = await sb.from("whatsapp_conexao").select(COLS_ZAP + ",regras,proximo_envio").eq("id", 1).maybeSingle(); // sem o v32
+        if (r.error && /column|regras|proximo_envio|permission denied/i.test(r.error.message) && !/whatsapp_conexao" does not exist|relation/i.test(r.error.message)) r = await sb.from("whatsapp_conexao").select(COLS_ZAP).eq("id", 1).maybeSingle(); // sem o v25
         if (r.error && /column|dono_ate|motor_|pedido/i.test(r.error.message) && !/whatsapp_conexao" does not exist|relation/i.test(r.error.message)) r = await sb.from("whatsapp_conexao").select("*").eq("id", 1).maybeSingle();
         if (r.error && /whatsapp_conexao|schema cache|does not exist/i.test(r.error.message)) throw new Error("Falta rodar o supabase/v22.sql no Supabase.");
         return ok(r) || { situacao: "desligado" }; },
@@ -532,7 +568,8 @@ function criarApiSupabase() {
       // fila e mensagens (v25)
       fila: async () => {
         const cols = "id,telefone,cliente_nome,texto,status,erro,criado_em,enviada_em,origem,ordem_numero,fora_horario";
-        let r = await sb.from("whatsapp_fila").select(cols + ",entrega,entregue_em,lida_em,arquivo,modelo").order("id", { ascending: false }).limit(20);
+        let r = await sb.from("whatsapp_fila").select(cols + ",entrega,entregue_em,lida_em,arquivo,modelo,grupo_jid").order("id", { ascending: false }).limit(20);
+        if (r.error && /column|grupo_jid/i.test(r.error.message)) r = await sb.from("whatsapp_fila").select(cols + ",entrega,entregue_em,lida_em,arquivo,modelo").order("id", { ascending: false }).limit(20); // sem o v65
         if (r.error && /column|arquivo|modelo/i.test(r.error.message)) r = await sb.from("whatsapp_fila").select(cols + ",entrega,entregue_em,lida_em").order("id", { ascending: false }).limit(20); // sem o v34
         if (r.error && /column|entrega|lida_em/i.test(r.error.message)) r = await sb.from("whatsapp_fila").select(cols).order("id", { ascending: false }).limit(20); // sem o v32
         return ok(r); },
@@ -557,6 +594,68 @@ function criarApiSupabase() {
         if (data && data.erro) throw new Error(data.erro);
         return data;
       },
+    },
+    // Linha pessoal do WhatsApp (supabase/v72.sql): o número do Danilo monitorado pelo robô do tablet, com o filtro
+    // trabalho × pessoal em cfg.zapPessoal. Só administrador. A sessão e o resumo da chave do robô nunca saem do banco.
+    zapPessoal: {
+      situacao: async () => {
+        const cols = "id,situacao,numero,detalhe,qr_svg,pedido,motor_chave_em,motor_visto,motor_info,dono_ate,respostas_dia,respostas_data,vigiado_em,alertas,atualizado_em";
+        const r = await sb.from("whatsapp_pessoal_conexao").select(cols).eq("id", 1).maybeSingle();
+        if (r.error && /whatsapp_pessoal_conexao|schema cache|does not exist/i.test(r.error.message))
+          throw new Error("Falta rodar o supabase/v72.sql no Supabase.");
+        return ok(r) || { situacao: "desligado" }; },
+      resumo: async () => { const r = await sb.rpc("whatsapp_pessoal_resumo");
+        if (r.error && /whatsapp_pessoal_resumo|schema cache|404/i.test(r.error.message)) throw new Error("Falta rodar o supabase/v72.sql no Supabase.");
+        return ok(r); },
+      mensagensDe: async tel => ok(await sb.rpc("whatsapp_pessoal_mensagens_de", { p_tel: tel })),
+      /** chave do robô da linha pessoal: gera uma nova (a anterior deixa de valer) e devolve UMA vez */
+      novaChave: async () => { const r = await sb.rpc("whatsapp_pessoal_nova_chave");
+        if (r.error && /whatsapp_pessoal_nova_chave|schema cache|404/i.test(r.error.message)) throw new Error("Falta rodar o supabase/v72.sql no Supabase.");
+        return ok(r); },
+      revogar: async () => ok(await sb.rpc("whatsapp_pessoal_revogar")),
+      /** v73: a pausa do almoço só vale no robô depois do SQL rodado (como api.temV12()).
+       *  Só a função inexistente conta como "falta o v73"; erro de rede ou de sessão não vira aviso falso. */
+      temPausa: async () => { const r = await sb.rpc("whatsapp_pessoal_tem_pausa");
+        return !(r.error && /whatsapp_pessoal_tem_pausa|schema cache|404/i.test(r.error.message)); },
+      /** v74: a resposta à ligação não atendida só vale depois do SQL rodado */
+      temLigacao: async () => { const r = await sb.rpc("whatsapp_pessoal_tem_ligacao");
+        return !(r.error && /whatsapp_pessoal_tem_ligacao|schema cache|404/i.test(r.error.message)); },
+      /** v76: contatos do "Meu número" (agenda do WhatsApp + clientes + quem já escreveu). Só funciona depois do SQL. */
+      temContatos: async () => { const r = await sb.rpc("whatsapp_pessoal_tem_contatos");
+        return !(r.error && /whatsapp_pessoal_tem_contatos|schema cache|404/i.test(r.error.message)); },
+      contatos: async (busca = "", grupo = "", limite = 50, pular = 0) =>
+        ok(await sb.rpc("whatsapp_pessoal_contatos_lista", { p_busca: busca, p_grupo: grupo, p_limite: limite, p_pular: pular })),
+      contatoSalvar: async (telefone, nome, grupoId, resposta) =>
+        ok(await sb.rpc("whatsapp_pessoal_contato_salvar", { p_telefone: telefone, p_nome: nome || "", p_grupo_id: grupoId || null, p_resposta: resposta || "padrao" })),
+      limparAgenda: async () => ok(await sb.rpc("whatsapp_pessoal_contatos_limpar_agenda")),
+      pedir: async pedido => ok(await sb.rpc("whatsapp_pessoal_pedir", { p_pedido: pedido })),
+      // v77 (Central do número): responder pelo número pessoal, pela fila que o robô do tablet já esvazia
+      temEnviar: async () => { const r = await sb.rpc("whatsapp_pessoal_tem_enviar");
+        return !(r.error && /whatsapp_pessoal_tem_enviar|schema cache|404/i.test(r.error.message)); },
+      enviar: async (telefone, texto) => ok(await sb.rpc("whatsapp_pessoal_enviar", { p_telefone: telefone, p_texto: texto })),
+      filaDe: async tel => ok(await sb.rpc("whatsapp_pessoal_fila_de", { p_tel: tel })),
+      // v78 (Central do meu número). Sem o SQL rodado a tela avisa e deixa os recursos novos desligados (como api.temV12()).
+      temCentral: async () => { const r = await sb.rpc("whatsapp_pessoal_tem_central");
+        return !(r.error && /whatsapp_pessoal_tem_central|schema cache|404/i.test(r.error.message)); },
+      centralResumo: async () => ok(await sb.rpc("whatsapp_pessoal_central_resumo")),
+      conversas: async (limite = 60) => ok(await sb.rpc("whatsapp_pessoal_conversas", { p_limite: limite })),
+      lidas: async (limite = 100) => ok(await sb.rpc("whatsapp_pessoal_lidas", { p_limite: limite })),
+      contatosResumo: async () => ok(await sb.rpc("whatsapp_pessoal_contatos_resumo")),
+      /** ficha do contato: marcas gravadas (grupo, Padrão/Sempre/Nunca, PARAR) e o grupo que vale hoje */
+      contatoFicha: async tel => ok(await sb.rpc("whatsapp_pessoal_contato_ficha", { p_tel: tel })),
+      /** PARAR só da linha pessoal (não mexe no PARAR da oficina) */
+      contatoParar: async (telefone, nome, parar) => ok(await sb.rpc("whatsapp_pessoal_contato_parar", { p_telefone: telefone, p_nome: nome || "", p_parar: !!parar })),
+      contatoTirar: async telefone => ok(await sb.rpc("whatsapp_pessoal_contato_tirar", { p_telefone: telefone })),
+      pinEstado: async () => ok(await sb.rpc("whatsapp_pessoal_pin_estado")),
+      pinCriar: async pin => ok(await sb.rpc("whatsapp_pessoal_pin_criar", { p_pin: pin })),
+      pinAlterar: async (atual, novo) => ok(await sb.rpc("whatsapp_pessoal_pin_alterar", { p_atual: atual, p_novo: novo })),
+      /** nova chave do robô, SÓ com o PIN certo (a contagem de erros e o bloqueio de 5 min ficam no servidor) */
+      novaChavePin: async pin => ok(await sb.rpc("whatsapp_pessoal_nova_chave_pin", { p_pin: pin })),
+      /** link temporário (10 min) para tocar o áudio guardado no servidor; lança "Áudio apagado (prazo de guarda)." se já saiu */
+      audioUrl: async path => { const { data, error } = await sb.functions.invoke("zap", { body: { acao: "audio_pessoal", path } });
+        if (error) { let m = error.message; try { const j = await error.context.json(); if (j && j.erro) m = j.erro; } catch (e) {} throw new Error(m); }
+        if (data && data.erro) throw new Error(data.erro);
+        return data.url; },
     },
     // Documentos do RH (supabase/v30.sql): PDFs da contabilidade na pasta privada "rh" (só administrador)
     rh: {
@@ -604,6 +703,12 @@ function criarApiSupabase() {
         if (r.error && /anexos/.test(r.error.message)) r = await q("id,em,tipo,para,assunto,resumo,resposta_a,por"); // antes do v33
         return ok(r) || []; },
       ligar: async v => { const r = await sb.rpc("email_ligar", { p_ligado: !!v }); if (r.error && /email_ligar|schema cache|404/i.test(r.error.message)) throw new Error("Falta rodar o supabase/v29.sql no Supabase."); return ok(r); },
+      /** o que o robô do e-mail já conferiu (v64). Sem o v64 devolve null: a tela avisa para rodar o SQL. */
+      robo: async (limite = 40) => {
+        const r = await sb.from("email_robo").select("*").order("conferido_em", { ascending: false }).limit(limite);
+        if (r.error && /email_robo|schema cache|does not exist|PGRST205/i.test(r.error.message || "")) return null;
+        return ok(r) || [];
+      },
     },
     sefaz: {
       config: async () => ok(await sb.from("sefaz_config").select("*").eq("id", 1).maybeSingle()),
@@ -838,6 +943,13 @@ function comBancoDoPC(a) {
     obd: { ...a.obd, registrar: soOnline(a.obd.registrar, "Sem conexão com a internet: o apagamento precisa ficar registrado, então só com internet.") },
     apontamentos: { ...a.apontamentos, abrir: soOnline(a.apontamentos.abrir, "Sem conexão com a internet: o serviço só pode ser iniciado com internet."),
       atualizar: soOnline(a.apontamentos.atualizar, "Sem conexão com a internet: tente de novo quando a internet voltar."), visto: soOnline(a.apontamentos.visto, "Sem conexão com a internet.") },
+    // comissão: lançar e cancelar mexem em O.S. e na folha no servidor; sem internet, nem consulta (não vai para o banco do PC)
+    comissao: { ...a.comissao,
+      // consultar os lançamentos funciona sem internet (pelo banco do PC): a folha PRECISA saber que a quinzena já foi
+      // lançada, senão volta a calcular a comissão automática por cima do que já foi lançado
+      lancamentos: ler(a.comissao.lancamentos, L.comissoes), itens: ler(a.comissao.itens, L.comissaoItens),
+      lancar: soOnline(a.comissao.lancar, "Sem conexão com a internet: a comissão só pode ser lançada com internet."),
+      cancelar: soOnline(a.comissao.cancelar, "Sem conexão com a internet: o lançamento só pode ser cancelado com internet.") },
     agenda: { ...a.agenda, listar: ler(a.agenda.listar, L.agenda), um: ler(a.agenda.um, L.agendaUm),
       salvar: soOnline(a.agenda.salvar, "Sem conexão com a internet: a agenda só pode ser alterada com internet."),
       excluir: soOnline(a.agenda.excluir, "Sem conexão com a internet: a agenda só pode ser alterada com internet."),

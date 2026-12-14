@@ -15,14 +15,14 @@ import { McpServer } from "npm:@modelcontextprotocol/server@2.4.0";
 import { z } from "npm:zod@4.3.6";
 // v50: cálculo da folha do mês (o mesmo js/folha.js da tela Funcionários), do GitHub NUMA VERSÃO TRAVADA (commit).
 // Mudou js/folha.js (ou o util.js que ele usa)? Troque o commit abaixo pelo da main com a mudança e publique a função "agente" de novo.
-import { calcularMes, eMecanicoDa, periodo, quintoDiaUtil, nomeMes } from "https://raw.githubusercontent.com/DaniloPj1/dtcar-gestao/3b2696b0b1cfa3293d28bc5f82c2242765d923c2/js/folha.js";
+import { calcularMes, eMecanicoDa, periodo, quintoDiaUtil, nomeMes } from "https://raw.githubusercontent.com/DaniloPj1/dtcar-gestao/4217d9d488069febad1de351d0474feb7bb36e21/js/folha.js";
 
 // v58 (14/11/2026): oleo_filtros — litros/viscosidade do óleo e filtros do carro (catálogo + estoque), as mesmas regras da tela "Óleo e filtros".
 // Os módulos do site vêm do GitHub NUMA VERSÃO TRAVADA (commit). Mudou js/catalogo.js, js/fichaos.js, js/util.js ou catalogo/*.csv (catalogodados.js)?
 // Troque o commit abaixo (e em CATALOGO_URL) pelo da main com a mudança e publique a função "agente" de novo.
-import { prepararCatalogo, pesquisarVeiculo, resumoOleo, avisoOleo, indiceEstoque, filtroParaMostrar, periodoTexto, TIPOS_FILTRO } from "https://raw.githubusercontent.com/DaniloPj1/dtcar-gestao/62a6de7a05ce8ea8c726781ba5b45432facfae5d/js/catalogo.js";
-import { filtrosDaFicha, candidatosOleo, litrosDaFicha } from "https://raw.githubusercontent.com/DaniloPj1/dtcar-gestao/62a6de7a05ce8ea8c726781ba5b45432facfae5d/js/fichaos.js";
-const CATALOGO_URL = "https://raw.githubusercontent.com/DaniloPj1/dtcar-gestao/62a6de7a05ce8ea8c726781ba5b45432facfae5d/js/catalogodados.js";
+import { prepararCatalogo, pesquisarVeiculo, resumoOleo, avisoOleo, indiceEstoque, filtroParaMostrar, periodoTexto, TIPOS_FILTRO } from "https://raw.githubusercontent.com/DaniloPj1/dtcar-gestao/4217d9d488069febad1de351d0474feb7bb36e21/js/catalogo.js";
+import { filtrosDaFicha, candidatosOleo, litrosDaFicha } from "https://raw.githubusercontent.com/DaniloPj1/dtcar-gestao/4217d9d488069febad1de351d0474feb7bb36e21/js/fichaos.js";
+const CATALOGO_URL = "https://raw.githubusercontent.com/DaniloPj1/dtcar-gestao/4217d9d488069febad1de351d0474feb7bb36e21/js/catalogodados.js";
 
 export const SITE = "https://gestao.dtcarcentroautomotivo.com.br";
 
@@ -669,7 +669,9 @@ export function criarServidor(db: Banco): McpServer {
       "(boletos em aberto da O.S. num PDF só), {fonte:\"nf\"} (PDF da NF anexada na O.S.) ou {fonte:\"resumo\", de: cliente|veiculo, orcamentos?, itens?} " +
       "(resumo das O.S. em aberto do cliente ou do veículo da O.S. da mensagem: itens, total, recebido e falta receber de cada uma e o total geral). " +
       "Par usual: orcamento + PDF do orçamento; entrega + PDF da O.S.; cobranca + boleto. " +
-      "Destinatário: telefone com DDD (qualquer número), cliente_id (veja buscar_cliente) ou numero_os (usa o cliente da O.S.). Nunca em massa.",
+      "Destinatário: telefone com DDD (qualquer número), cliente_id (veja buscar_cliente) ou numero_os (usa o cliente da O.S.). Nunca em massa. " +
+      "Grupo (v65, resumo interno da oficina — nunca para cliente): grupo=\"financeiro\" ou grupo=\"servicos\" (Orçamentos e serviços, v68) manda para o grupo que o Danilo escolheu em Sistema › WhatsApp para aquele nome, " +
+      "que só vale se os participantes forem ele e o sócio. Só texto (sem modelo e sem PDF); quem envia confere os participantes na hora e não manda se entrou alguém.",
     inputSchema: z.object({
       texto: z.string().max(2000).optional().describe("Mensagem exatamente como vai (ditada ou aprovada pelo Danilo). Vale por cima do modelo"),
       modelo: z.enum(["entrada", "orcamento", "adicionais", "pronto", "entrega", "cobranca", "boas_vindas"]).optional().describe("Texto pronto do sistema com os dados da O.S."),
@@ -686,12 +688,25 @@ export function criarServidor(db: Banco): McpServer {
         id: z.string().optional().describe("fonte nf: id da nota, se a O.S. tiver mais de uma"),
       }).optional().describe("Um PDF gerado pelo sistema (nunca caminho de arquivo); usa a O.S. de numero_os"),
       cliente_id: z.string().uuid().optional(), numero_os: z.number().int().positive().optional(), telefone: z.string().optional(),
+      grupo: z.string().max(40).optional().describe("Apelido do grupo escolhido na tela (financeiro ou servicos) para resumo interno; não vai para cliente e não aceita modelo nem PDF"),
       fora_do_horario: z.boolean().default(false).describe("true só se o Danilo pediu para mandar agora, fora do horário comercial"),
       pedido: z.string().optional().describe("O pedido do Danilo, resumido, para o histórico"),
       confirmar: z.boolean().default(false),
     }),
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
-  }, async ({ texto: t, modelo, anexo, cliente_id, numero_os, telefone, fora_do_horario, pedido, confirmar }) => {
+  }, async ({ texto: t, modelo, anexo, cliente_id, numero_os, telefone, grupo, fora_do_horario, pedido, confirmar }) => {
+    if (grupo) {
+      // v65: grupo é resumo interno (Danilo e sócio). Sem modelo e sem PDF, e nunca junto de um destinatário de cliente.
+      if (cliente_id || numero_os || telefone) return falha("Grupo é só para resumo interno: mande para o grupo OU para um cliente, não para os dois.");
+      if (modelo || anexo) return falha("Para grupo, mande só o texto: modelo e PDF são para cliente.");
+      if (!t) return falha("Informe o texto da mensagem para o grupo.");
+      const pg = { texto: t, grupo, fora_horario: fora_do_horario, pedido, origem: "claude" };
+      const { data: dg, error: eg } = await db.rpc("whatsapp_enfileirar", { p: JSON.parse(JSON.stringify(pg)), p_gravar: confirmar === true });
+      if (eg) return falha(/whatsapp_enfileirar|schema cache|PGRST202/i.test(eg.message) ? "O envio pelo WhatsApp ainda não foi ligado (falta rodar o supabase/v25.sql e o v26.sql)." : eg.message);
+      const rg = dg as Record<string, unknown>;
+      if (rg.gravado) await acordarZap();
+      return texto(rg);
+    }
     if (!cliente_id && !numero_os && !telefone) return falha("Informe o telefone com DDD, o cliente (cliente_id) ou a O.S. (numero_os).");
     if (!t && !modelo && !anexo) return falha("Informe o texto, um modelo ou o PDF (anexo).");
     if (anexo && anexo.fonte === "orcamento") {
@@ -915,12 +930,15 @@ export function criarServidor(db: Banco): McpServer {
   const tabela = (t: string) => { if (!db.from) throw new Error("Conector sem acesso de leitura às tabelas."); return db.from(t); };
 
   // ---------- leitura de qualquer tabela ----------
-  const BLOQUEADAS = ["segredos", "email_token", "whatsapp_sessao"];
-  // colunas que não saem pelo conector: QR do pareamento e hash da chave do motor do WhatsApp (parear é só pela tela)
-  const ESCONDIDAS: Record<string, string[]> = { whatsapp_conexao: ["qr_svg", "motor_hash"] };
+  const BLOQUEADAS = ["segredos", "email_token", "whatsapp_sessao", "whatsapp_pessoal_sessao", "whatsapp_pessoal_contatos", "whatsapp_pessoal_pin", "whatsapp_pessoal_coletas"];
+  // colunas que não saem pelo conector: QR do pareamento e hash da chave do motor do WhatsApp (parear é só pela tela).
+  // v72: vale igual para a linha pessoal — quem lê o QR dela entra como aparelho conectado no WhatsApp PESSOAL do Danilo.
+  const ESCONDIDAS: Record<string, string[]> = { whatsapp_conexao: ["qr_svg", "motor_hash"],
+    whatsapp_pessoal_conexao: ["qr_svg", "motor_hash"] };
   const PADRAO: Record<string, string> = {
     nfe_recebidas: "id,chave,nsu,cnpj_emitente,nome_emitente,numero,serie,emissao,valor,tipo_nf,situacao,tem_xml,manifestacao,manifestada_em,manifestacao_pedida,sem_ciencia,status,nota_id,contas_lancadas,obs,criado_em",
     whatsapp_conexao: "id,situacao,numero,dono,detalhe,ultimo_teste,atualizado_em,dono_ate,motor_chave_em,motor_visto,motor_info,pedido,regras,proximo_envio,alertas,alerta_telefone,vigiado_em,avisos,resumo_em",
+    whatsapp_pessoal_conexao: "id,situacao,numero,detalhe,pedido,motor_chave_em,motor_visto,motor_info,dono_ate,respostas_dia,respostas_data,vigiado_em,alertas,atualizado_em",
     // v55: a resposta inteira da API fica fora do "todas" (os dados já vêm em "dados"; peça a coluna resposta se precisar)
     placa_consultas: "id,placa,tipo,dados,valor_centavos,saldo_centavos,por,em",
   };
@@ -931,7 +949,7 @@ export function criarServidor(db: Banco): McpServer {
       "Tabelas: ordens, os_itens, eventos, fotos, os_notas, clientes, veiculos, produtos, estoque_mov, estoque_reserva, fornecedores, produto_fornecedor, " +
       "vendas, venda_itens, recibos, receber (parcelas), contas (a pagar), transferencias, estornos_saldo, boletos, notas_entrada, nfe_recebidas, nfe_os_vinculos, " +
       "pre_notas, funcionarios, funcionario_lanc, rh_documentos, perfis (equipe), config (ajustes, campo dados), sefaz_config, whatsapp_fila, whatsapp_mensagens, " +
-      "whatsapp_conexao, email_regras, email_envios, backup_execucoes, agente_acoes (histórico do que você fez), site_rascunho, site_publicacoes, " +
+      "whatsapp_conexao, whatsapp_pessoal_conexao, whatsapp_pessoal_mensagens (linha pessoal, v72), email_regras, email_envios, backup_execucoes, agente_acoes (histórico do que você fez), site_rascunho, site_publicacoes, " +
       "placa_consultas (consultas de placa pagas: placa, tipo, valor_centavos, saldo_centavos, em). " +
       "filtros [{campo, op, valor}] — op: eq, neq, gt, gte, lt, lte, like, ilike, in (valor lista), is (null/true/false), contem (parte do texto, sem diferença de maiúscula). " +
       "campo pode ser JSON: cliente->>nome. colunas: \"numero,status,total,cliente->>nome\" (padrão todas). ordem [{campo, desc}]. limite (padrão 50, máx. 500), pular, contar=true (total). " +
@@ -1341,6 +1359,16 @@ export function criarServidor(db: Banco): McpServer {
     const { data: cfgL } = await tabela("config").select("dados").eq("id", 1);
     const encargos = ((cfgL as Array<Record<string, Record<string, unknown>>>)?.[0]?.dados || {}).encargos;
     const lancs = await todasLinhas(() => tabela("funcionario_lanc").select("*").eq("competencia", per.comp).order("data"));
+    // v61: onde a comissão já foi lançada por quinzena, o cálculo automático (mão de obra x comissao_pct) não vale mais
+    let comLancada: Set<string> | null = new Set<string>();
+    try {
+      const coms = await todasLinhas(() => tabela("comissoes").select("funcionario_id,situacao").eq("competencia", per.comp));
+      comLancada = new Set(coms.filter((c) => c.situacao === "lancado").map((c) => String(c.funcionario_id)));
+    } catch (e) {
+      // sem a tabela (banco ainda no v60) a comissão por quinzena não existe: a automática vale.
+      // Com a tabela, mas a consulta falhando, NÃO se calcula a automática: ela pode já ter sido lançada.
+      comLancada = /comiss|does not exist|schema cache|PGRST205/i.test(String((e as Error)?.message || "")) ? new Set<string>() : null;
+    }
     let ordens: Array<Record<string, unknown>>;
     try { ordens = await todasLinhas(() => tabela("ordens").select("id,numero,mecanico_id,mecanico_nome,tecnico_id,entregue_em").eq("status", "entregue").gte("entregue_em", per.ini + "T00:00:00-03:00").lt("entregue_em", per.fim + "T00:00:00-03:00").order("numero")); }
     catch (_) { ordens = await todasLinhas(() => tabela("ordens").select("id,numero,mecanico_id,mecanico_nome,entregue_em").eq("status", "entregue").gte("entregue_em", per.ini + "T00:00:00-03:00").lt("entregue_em", per.fim + "T00:00:00-03:00").order("numero")); }
@@ -1352,10 +1380,11 @@ export function criarServidor(db: Banco): McpServer {
     }
     return { mes: ym, nome_do_mes: nomeMes(ym), funcionarios: fs.map((f) => {
       const os = relev.filter((o) => eMecanicoDa(f, o)).map((o) => ({ numero: o.numero, mao_de_obra: mo.get(String(o.id)) || 0 }));
-      const { valorDe: _v, ...calc } = calcularMes(f, ym, lancs.filter((l) => l.funcionario_id === f.id), os.reduce((t, o) => t + o.mao_de_obra, 0), encargos) as Record<string, unknown>;
+      const { valorDe: _v, ...calc } = calcularMes(f, ym, lancs.filter((l) => l.funcionario_id === f.id), os.reduce((t, o) => t + o.mao_de_obra, 0), encargos, comLancada === null || comLancada.has(String(f.id))) as Record<string, unknown>;
       return { id: f.id, nome: f.nome, funcao: f.funcao, vinculo: f.vinculo, comissao_pct: f.comissao_pct, calculo: calc, os_da_comissao: os,
         lancamentos: lancs.filter((l) => l.funcionario_id === f.id).map((l) => ({ id: l.id, data: l.data, tipo: l.tipo, qtd: l.qtd, valor: l.valor, descricao: l.descricao })) };
-    }), aviso: "Valores de referência para a gestão; folha oficial, INSS/IRRF e DSR ficam com o contador." };
+    }), aviso: "Valores de referência para a gestão; folha oficial, INSS/IRRF e DSR ficam com o contador."
+      + (comLancada === null ? " ATENÇÃO: não deu para conferir a comissão lançada por quinzena, então a comissão automática não entrou nestes números — confira na tela de Comissão." : "") };
   }
 
   // ---------- Notas da SEFAZ ----------

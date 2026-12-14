@@ -83,3 +83,14 @@ export function gastosDoMes(pagas, fornecedores, mes, nomeFavorecido) {
     totalPecas: [...pecas.values()].reduce((s, v) => s + v, 0),
   };
 }
+
+/** Composição do faturamento de um mês: serviços, peças e terceiros das O.S. entregues + balcão (peças).
+ *  É a MESMA conta do card "Resultado do mês" (competência). Devolve o total e as três fatias (as zeradas ficam de fora). */
+export function composicaoDoMes(d, mes) {
+  const oss = (d && d.oss || []).filter(o => mesDe(o.entregue_em) === mes), vendas = (d && d.vendas || []).filter(v => mesDe(v.criado_em) === mes);
+  const serv = oss.reduce((s, o) => s + n(o.servicos), 0);
+  const pec = oss.reduce((s, o) => s + n(o.pecas), 0) + vendas.reduce((s, v) => s + n(v.total), 0);
+  const ter = oss.reduce((s, o) => s + n(o.terceiros), 0);
+  const fatias = [{ nome: "Serviços", v: serv }, { nome: "Peças", v: pec }, { nome: "Terceiros", v: ter }].filter(x => x.v > 0);
+  return { total: serv + pec + ter, fatias };
+}

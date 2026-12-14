@@ -1,9 +1,9 @@
 import { html, useState, useEffect } from "../lib.js";
 import { api } from "../api.js";
 import { acessoApp, TELAS_APP, PERMISSOES_OBD, telasDoPapel, usuarioValido, emailDoLogin, usuarioDoEmail, loginParaMostrar, DIAS_SEMANA, HORARIO_PADRAO, horarioValido } from "../appacesso.js";
-import { useApp, Campo, Texto, Area, Dinheiro, Seg, Modal, Vazio, Foto, I, Abas } from "../ui.js";
+import { useApp, Campo, Texto, Area, Dinheiro, Seg, Modal, Vazio, Foto, I, Abas, useQuadrosDobraveis } from "../ui.js";
 import { norm, reais, uuid, reduzirImagem, parseValor } from "../util.js";
-import { BotaoTema, BotaoInstalar } from "./topo.js";
+import { EscolhaTema, BotaoInstalar } from "./topo.js";
 import { pode, PAPEIS, CONFIG_PADRAO, TERMO_ENTRADA, TERMO_ORCAMENTO, TERMO_GARANTIA } from "../regras.js";
 import { CartaoPlaca } from "../placa.js";
 import { CartaoCPF } from "../cpf.js";
@@ -14,7 +14,7 @@ export function Mais() {
   const { perfil, ir, sair } = useApp();
   const it = (rota, t, d, ic) => html`<button type="button" class="linha" onClick=${() => ir(rota)}><span class="ic">${ic}</span><span class="meio"><strong>${t}</strong><span>${d}</span></span></button>`;
   return html`<div class="pagina tela-mais">
-    <section class="card"><div class="perfil-linha"><b>${perfil.nome}</b><span class="sub">${perfil.email} · ${PAPEIS[perfil.papel]}</span></div><div class="acoes"><${BotaoTema} classe="btn btn-sm" comTexto /><${BotaoInstalar} texto="Instalar no aparelho" /></div></section>
+    <section class="card"><div class="perfil-linha"><b>${perfil.nome}</b><span class="sub">${perfil.email} · ${PAPEIS[perfil.papel]}</span></div><div class="acoes"><${EscolhaTema} compacto /><${BotaoInstalar} texto="Instalar no aparelho" /></div></section>
     <section class="card"><div class="lista">
       <h3 class="lst-sec">Operação</h3>
       ${it("/agenda", "Agenda", "Serviços agendados da semana", I.calendario)}
@@ -53,7 +53,7 @@ export function Mais() {
 
 /* ---------------- Equipe ---------------- */
 /** App do celular por pessoa (cfg.appAcessos): entra ou não e quais telas vê. Grava na hora na tabela config. */
-function AcessoApp({ p, cfg, salvar }) {
+export function AcessoApp({ p, cfg, salvar }) {
   const { avisar } = useApp();
   const a = acessoApp(cfg, p), ligado = a.entra;
   const atual = ((cfg.appAcessos || {})[p.id]) || {};
@@ -99,11 +99,21 @@ function CampoSenha({ id, valor, onMuda }) {
     <div class="linha-add"><input id=${id} class="inp" type=${ver ? "text" : "password"} autocomplete="new-password" value=${valor} onInput=${e => onMuda(e.target.value)} />
       <button type="button" class="btn" onClick=${() => setVer(!ver)}>${ver ? "Ocultar" : "Mostrar"}</button><button type="button" class="btn" id=${id + "-gerar"} onClick=${() => { onMuda(gerarSenha()); setVer(true); }}>Gerar</button></div></${Campo}>`;
 }
-/** Criar o login e a senha do colaborador pelo sistema (pedido do Danilo, 16/11/2026) — função "equipe" */
+/** Criar o login e a senha do colaborador pelo sistema (pedido do Danilo, 16/11/2026) — função "equipe".
+ *  24/11/2026 (pedido do Danilo): o acesso já nasce ligado à FICHA do colaborador (funcionarios.perfil_id).
+ *  Sem esse vínculo, o apontamento do app e a comissão não caem no nome do funcionário — foi o que aconteceu
+ *  com o Diego: o acesso existia, a ficha existia, e os dois não se falavam. */
 function NovoAcessoModal({ onFechar, onFeito }) {
   const { avisar } = useApp();
-  const [f, setF] = useState({ nome: "", email: "", senha: "", papel: "consultor" }), [erro, setErro] = useState(""), [salvando, setSalvando] = useState(false);
+  const [f, setF] = useState({ nome: "", email: "", senha: "", papel: "consultor", funcionario: "" }), [erro, setErro] = useState(""), [salvando, setSalvando] = useState(false);
+  const [fichas, setFichas] = useState(null);
   const set = p => setF(o => ({ ...o, ...p }));
+  // fichas ativas ainda sem acesso ligado: são as que faz sentido oferecer
+  useEffect(() => { api.funcionarios.listar("nome").then(l => setFichas((l || []).filter(x => x.ativo !== false && !x.perfil_id))).catch(() => setFichas([])); }, []);
+  const escolherFicha = id => {
+    const x = (fichas || []).find(y => y.id === id);
+    set({ funcionario: id, nome: x && !f.nome.trim() ? x.nome : f.nome });
+  };
   const salvar = async () => {
     const nome = f.nome.trim(), login = f.email.trim().toLowerCase(), email = emailDoLogin(login);
     if (nome.length < 2) return setErro("Informe o nome do colaborador.");
@@ -112,12 +122,27 @@ function NovoAcessoModal({ onFechar, onFeito }) {
     if (login.includes("@") && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) return setErro("Informe um e-mail válido: é o login da pessoa.");
     if (!senhaOk(f.senha)) return setErro("A senha precisa ter 8 ou mais caracteres, com letras e números.");
     setErro(""); setSalvando(true);
-    try { const r = await api.equipe.criar({ nome, login, senha: f.senha, papel: f.papel }); onFeito(r, { nome, email, login, senha: f.senha }); }
+    try {
+      const r = await api.equipe.criar({ nome, login, senha: f.senha, papel: f.papel });
+      // liga o acesso à ficha do colaborador; se isto falhar, o acesso já existe e a tela avisa o que fazer à mão
+      if (f.funcionario && r && r.id) {
+        const ficha = (fichas || []).find(x => x.id === f.funcionario);
+        try { await api.funcionarios.salvar({ ...ficha, perfil_id: r.id }); }
+        catch (e) { avisar("O acesso foi criado, mas não deu para ligar à ficha de " + ((ficha || {}).nome || "") + ": " + e.message + " Ligue à mão em Funcionários.", true); }
+      }
+      onFeito(r, { nome, email, login, senha: f.senha });
+    }
     catch (e) { setErro(e.message); } finally { setSalvando(false); }
   };
   return html`<${Modal} titulo="Criar acesso para um colaborador" onFechar=${onFechar}>
     <p class="sub">A pessoa entra no sistema e no app do celular com este usuário e esta senha. Não precisa de e-mail nem de confirmação.</p>
     ${erro ? html`<div class="erros" role="alert">${erro}</div>` : null}
+    <${Campo} id="na-ficha" rotulo="Colaborador" dica="Liga o acesso à ficha dele. Sem isso, o que ele apontar no app não cai no nome dele na comissão nem na folha.">
+      <select id="na-ficha" class="inp" value=${f.funcionario} onChange=${e => escolherFicha(e.target.value)}>
+        <option value="">— sem ficha (ligar depois em Funcionários) —</option>
+        ${(fichas || []).map(x => html`<option value=${x.id}>${x.nome}${x.funcao ? " · " + x.funcao.trim() : ""}</option>`)}
+      </select></${Campo}>
+    ${fichas && !fichas.length ? html`<p class="sub">Todas as fichas ativas já têm acesso ligado.</p>` : null}
     <${Campo} id="na-nome" rotulo="Nome" obrig><${Texto} id="na-nome" valor=${f.nome} onMuda=${v => set({ nome: v })} /></${Campo}>
     <${Campo} id="na-email" rotulo="Usuário (login)" obrig dica="Ex.: joao.silva. Só letras minúsculas, números, ponto, traço ou sublinhado. Se preferir, pode ser um e-mail de verdade."><input id="na-email" class="inp" type="text" inputmode="email" autocomplete="off" autocapitalize="none" spellcheck="false" value=${f.email} onInput=${e => set({ email: e.target.value.toLowerCase().replace(/\s/g, "") })} /></${Campo}>
     <${CampoSenha} id="na-senha" valor=${f.senha} onMuda=${v => set({ senha: v })} />
@@ -145,16 +170,15 @@ function TrocarSenhaModal({ p, onFechar }) {
 }
 
 export function Equipe() {
-  const { dados, perfil, cfg, avisar, recarregar } = useApp();
+  const { dados, perfil, avisar, recarregar } = useApp();
   const [novo, setNovo] = useState(false), [senhaDe, setSenhaDe] = useState(null), [criado, setCriado] = useState(null);
-  const salvarAcesso = async c => { try { await api.salvarConfig(c); await recarregar(["config"]); avisar("Acesso ao app atualizado. Vale na próxima vez que a pessoa abrir o app."); } catch (e) { avisar(e.message, true); } };
   const pendentes = dados.perfis.filter(p => p.papel === "pendente");
   const mudar = async (p, patch) => { try { await api.salvarPerfil(p.id, patch); avisar("Acesso atualizado."); recarregar(["perfis"]); } catch (e) { avisar(e.message, true); } };
   const linha = p => html`<div class="linha" key=${p.id}><span class="meio"><strong>${p.nome}${p.id === perfil.id ? " (você)" : ""}</strong><span>${loginParaMostrar(p.email)}${p.ativo === false ? " · desativado" : ""}</span></span>
     <select class="inp inp-curto" aria-label=${"Papel de " + p.nome} value=${p.papel} disabled=${p.id === perfil.id} onChange=${e => mudar(p, { papel: e.target.value })}>
       ${Object.entries(PAPEIS).map(([k, t]) => html`<option value=${k}>${t}</option>`)}</select>
     ${p.id !== perfil.id ? html`<button type="button" class="btn btn-sm" onClick=${() => setSenhaDe(p)}>Trocar senha</button><button type="button" class="btn btn-sm" onClick=${() => mudar(p, { ativo: p.ativo === false })}>${p.ativo === false ? "Reativar" : "Desativar"}</button>` : null}
-    ${p.papel !== "pendente" && p.ativo !== false ? html`<${AcessoApp} p=${p} cfg=${cfg} salvar=${salvarAcesso} />` : null}</div>`;
+  </div>`;
   return html`<div class="pagina">
     <section class="card"><h3>Novo colaborador</h3>
       <p class="sub">Crie o login e a senha aqui mesmo e passe para a pessoa. Ela também pode criar o próprio acesso pelo site (“Criar acesso”): aí aparece como “Aguardando liberação” e você escolhe o papel.</p>
@@ -164,7 +188,7 @@ export function Equipe() {
     ${criado ? html`<${Modal} titulo="Acesso criado" onFechar=${() => setCriado(null)}>
       <p>Passe estes dados para <b>${criado.nome}</b>. A pessoa já pode entrar no sistema e no app do celular.</p>
       <div class="lista"><div class="linha"><span class="meio"><strong>${usuarioDoEmail(criado.email) ? "Usuário (login)" : "E-mail (login)"}</strong><span id="cr-email">${usuarioDoEmail(criado.email) || criado.email}</span></span></div><div class="linha"><span class="meio"><strong>Senha</strong><span id="cr-senha">${criado.senha}</span></span></div></div>
-      <p class="dica">Esta senha não fica guardada em lugar nenhum: se perder, use “Trocar senha” na pessoa. No bloco “App do celular” você escolhe o que ela vê no app.</p>
+      <p class="dica">Esta senha não fica guardada em lugar nenhum: se perder, use “Trocar senha” na pessoa. Na tela “App do celular (APK)” você escolhe o que ela vê no app.</p>
       <div class="acoes"><span class="espaco"></span><button type="button" class="btn btn-pri" onClick=${() => setCriado(null)}>Entendi</button></div></${Modal}>` : null}
     ${pendentes.length ? html`<section class="card alerta"><h3>Aguardando liberação (${pendentes.length})</h3><div class="lista">${pendentes.map(linha)}</div></section>` : null}
     <section class="card"><h3>Equipe</h3><div class="lista">${dados.perfis.filter(p => p.papel !== "pendente").map(linha)}</div></section>
@@ -172,12 +196,13 @@ export function Equipe() {
       <li><b>Administrador</b>: tudo, inclusive ajustes, catálogo, equipe e exclusões.</li>
       <li><b>Consultor</b>: entrada, orçamento, aprovação, entrega, cadastros e valores.</li>
       <li><b>Mecânico</b>: entrada e execução (marca serviços feitos, fotos e observações). Não vê valores na tela.</li></ul>
-      <p class="dica"><b>App do celular:</b> em cada pessoa, ligue “App do celular” e marque as telas que ela vê. Sem mexer, administrador e consultor entram com todas as telas e o mecânico não entra. Mecânico liberado consulta sem ver valores e não faz orçamento. No app, O.S. que já existe só é alterada no login do administrador. Apagar falha no OBD é do administrador: para liberar alguém, marque a tela do OBD e ligue “Pode apagar falha no OBD”.</p></section>
+      <p class="dica"><b>App do celular:</b> quem entra no app, as telas, o horário e as permissões do OBD de cada pessoa ficam na tela “App do celular (APK)”, no bloco “Quem usa o app”.</p></section>
   </div>`;
 }
 
 /* ---------------- Ajustes ---------------- */
 export function Ajustes({ params }) {
+  useQuadrosDobraveis("ajustes");   // clicar no título do quadro esconde/mostra o conteúdo (25/11/2026)
   // Abas (pedido do Danilo em 22/11/2026: "organizar o conteúdo dentro de algumas telas"): o conteúdo é o mesmo
   // de sempre, só agrupado — nada foi removido. ?aba= abre direto numa aba (os testes e atalhos usam).
   const ABAS = [["oficina", "Oficina"], ["precos", "Preços e prazos"], ["os", "O.S. e cadastros"], ["consultas", "Consultas e integrações"], ["termos", "Termos"], ["sistema", "Mais do sistema"]];

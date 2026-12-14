@@ -138,7 +138,7 @@ ipcMain.handle("programa:info", () => ({ versaoPrograma: app.getVersion(), versa
 function criarJanela() {
   const w = new BrowserWindow({
     width: 1400, height: 900, minWidth: 1000, minHeight: 650, show: false, backgroundColor: "#0f172a", title: "DTCar Gestão",
-    icon: path.join(__dirname, "icone.png"), autoHideMenuBar: true,
+    icon: path.join(__dirname, "build", "icon.ico"), autoHideMenuBar: true,
     webPreferences: { preload: path.join(__dirname, "preload.js"), contextIsolation: true, nodeIntegration: false, sandbox: true, spellcheck: false },
   });
   w.once("ready-to-show", () => { w.maximize(); w.show(); });
@@ -171,6 +171,8 @@ function criarJanela() {
   return w;
 }
 
+// mesmo identificador do instalador (appId): o Windows liga a janela ao atalho e mostra o ícone da DTCar na barra de tarefas
+app.setAppUserModelId("br.com.dtcarcentroautomotivo.gestao");
 if (!app.requestSingleInstanceLock()) app.quit();
 else {
   app.on("second-instance", () => { const w = BrowserWindow.getAllWindows()[0]; if (w) { if (w.isMinimized()) w.restore(); w.focus(); } });

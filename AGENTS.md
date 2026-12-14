@@ -627,14 +627,14 @@ Tudo o que aparece na tela, nos textos e nos comentários do código fica em **p
   função; na função, 1º o cadastro de veículos (`temBasico`: marca, modelo, ano, cor e combustível; `temCompleta`: chassi e Renavam), 2º a cópia
   `placa_consultas` (a básica vale 180 dias, a completa 365; a completa serve de básica), 3º a API. A chave fica só no segredo
   `API_PLACAS_TOKEN` da função (nunca no site, no repositório nem no chat); `PLACA_LIMITE_DIA` (padrão 100 consultas pagas por dia) protege o saldo.
-  Ações: `basico` (qualquer pessoa da equipe), `completa` (administrador e consultor; `forcar` = consultar de novo) e `saldo` (administrador).
+  Ações: `basico` (qualquer pessoa da equipe), `completa` (**só o administrador**; `forcar` = consultar de novo) e `saldo` (administrador).
   Resposta: `origem` (cadastro | copia | api), `valor_centavos`, `saldo_centavos` (depois de cada consulta paga a função lê a rota `/saldo`, sem
-  custo, e grava o valor cobrado de verdade e o saldo que sobrou), `no_cadastro`/`veiculo_id` quando o veículo existe com dado faltando;
+  custo, e grava o valor cobrado e o saldo que sobrou), `no_cadastro`/`veiculo_id` quando o veículo existe com dado faltando;
   `desligada` (sem a chave, chave recusada, sem o v55 ou função não publicada: a busca sozinha fica quieta e só tenta de novo depois de 5 min) e
   `sem_saldo`. Os dados saem no jeito do cadastro da oficina (`normalizar`: marca por extenso — VW → Volkswagen —, modelo em maiúsculas, cor com
   inicial maiúscula, combustível da lista `COMBUSTIVEIS`, motor pela cilindrada); a cópia guarda a resposta inteira da API (`resposta`) e os dados
   são montados de novo a cada leitura (melhorar a conversão vale para as consultas antigas). Tabela `placa_consultas`: só a função grava (chave
-  de servidor), administrador e consultor leem; **fora do backup, do banco do PC e da restauração** (log operacional) e **preservada pelo
+  de servidor), só o administrador lê (v56); **fora do backup, do banco do PC e da restauração** (log operacional) e **preservada pelo
   espelho** (não existe no OS Oficina; apagar faria pagar de novo pelas mesmas placas).
   Telas (`js/placa.js`: `consultarPlaca`, `usePlaca`, `PlacaBusca`, `CartaoPlaca`): busca sozinha (básica, meio segundo depois da placa completa)
   na Nova O.S., na ficha de veículo novo, no orçamento e na agenda quando a placa não está no cadastro e marca/modelo estão em branco.
@@ -650,6 +650,18 @@ Tudo o que aparece na tela, nos textos e nos comentários do código fica em **p
   (`cilindradas`, `combustivel` e `marca` são os campos que a documentação não mostra com valor de verdade).
   Testes: `deno run -A teste/teste_placa.ts` (API falsa), `bash teste/teste_v55.sh` (banco inteiro), `python3 teste/teste_placa_tela.py` (telas) e
   `deno run -A teste/teste_agente_mcp.ts`.
+  **v85 (regra do Danilo em 14/11/2026, depois da 1ª consulta de verdade — MST2E41): a consulta completa é só do administrador.**
+  (1) A função recusa a `completa` para quem não é administrador; o pedido `basico` continua aproveitando a cópia da completa, mas chassi,
+  Renavam e nº do motor dessa cópia só saem para o administrador (para o resto da equipe a resposta vem com `tipo: "basico"`, sem esses
+  campos — `soDoTipo`); o v85 deixa só o administrador ler `placa_consultas`; na ficha do veículo o botão "Consulta completa pela placa" só
+  aparece para o administrador. O que já está no cadastro do veículo (chassi e Renavam gravados na ficha) continua visível como sempre.
+  (2) **Valor da completa:** custa R$ 0,20, mas o API Placas desconta em duas vezes (R$ 0,03 na hora, R$ 0,17 logo depois) e a rota `/saldo`
+  informava R$ 0,03 como preço dela — a consulta de 14/11 foi gravada com R$ 0,03 e saldo R$ 49,94 (o certo: R$ 0,20 e R$ 49,77). Agora a
+  completa nunca vale menos que a tabela (`PRECO_PADRAO`; **mudou o preço no API Placas? mude lá e em `PRECO_PLACA` do `js/placa.js`**) e a
+  função lê o saldo ANTES de pagar (só na completa) e grava, no máximo, saldo de antes − valor. O v85 acerta as completas já gravadas abaixo
+  de R$ 0,20 (idempotente). Publicar: rodar o `v85.sql` (o merge publica a função "placa" sozinho pelo workflow); a função "agente" não muda.
+  Testes: `deno run -A teste/teste_placa.ts` (API falsa), `bash teste/teste_v55.sh` e `bash teste/teste_v85.sh` (banco inteiro),
+  `python3 teste/teste_placa_tela.py` (telas) e `deno run -A teste/teste_agente_mcp.ts`.
 - **Consulta do cliente pelo CPF (`supabase/functions/cpf`, pedido do Danilo em 15/11/2026; sem SQL):** API CPF (apicpf.com; `GET /api/consulta?cpf=`
   com a chave no cabeçalho `X-API-KEY`; devolve nome, gênero e data de nascimento). Plano grátis em 15/11/2026: 100 consultas por dia, 6 por minuto,
   licença que vence a cada mês (renovação sem custo no painel; vencida = 403) e 5 créditos para CPF fora da base deles (402 quando acabam, só para esses CPFs).

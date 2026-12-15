@@ -704,6 +704,16 @@ c = await chama("orcamento", { numero: 5, acao: "aprovar", confirmar: true });
 confere("orcamento aprovar que não virou O.S. volta como erro, não como sucesso", c.r?.isError === true && /Nenhum item aprovado/.test(c.r?.content?.[0]?.text || ""));
 respostas.orcamento_aprovar = { pode_aprovar: true, gravado: true, ordem_id: "os9", os_numero: 1940, erros: [], avisos: [] };
 
+// v88: arquivo de orçamentos (arquivar / desarquivar pelas funções do banco; arquivado só consulta)
+respostas.orcamento_arquivar = { arquivados: 1, ids: ["orc1"] };
+c = await chama("orcamento", { numero: 5, acao: "arquivar" });
+jo = JSON.parse(c.r?.content?.[0]?.text || "{}");
+confere("orcamento arquivar sem confirmar: só a prévia, sem chamar o banco", !c.fn && jo.gravado === false);
+c = await chama("orcamento", { numero: 5, acao: "arquivar", confirmar: true });
+confere("orcamento arquivar confirmado → orcamento_arquivar com o id do orçamento", c.fn === "orcamento_arquivar" && JSON.stringify(c.args?.p_ids) === JSON.stringify(["orc1"]));
+c = await chama("orcamento", { numero: 5, acao: "desarquivar", confirmar: true });
+confere("orcamento desarquivar o que não está arquivado é recusado antes do banco", c.r?.isError === true && !c.fn);
+
 tabelasF.orcamentos.push({ id: "orc2", numero: 6, situacao: "aprovado", os_numero: 1930, cliente: { nome: "X" }, veiculo: {}, desconto: 0, total: 10, custo: 0, reclamacao: "", obs: "", obs_internas: "", tabela_preco: "vista", condicoes_pagamento: "", motivo: "", validade: null, cliente_id: null, veiculo_id: null });
 c = await chama("orcamento", { numero: 6, itens_incluir: [{ tipo: "servico", descricao: "XX", qtd: 1, valor_unit: 1 }], confirmar: true });
 confere("orcamento já aprovado não muda mais", c.r?.isError === true && !c.fn);

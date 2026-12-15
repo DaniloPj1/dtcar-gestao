@@ -1730,13 +1730,13 @@ export function criarServidor(db: Banco): McpServer {
   s.registerTool("buscar_orcamento", {
     title: "Buscar orçamento (ORC)",
     description: "Lê os orçamentos separados da O.S. (numeração ORC): pelo número (com todos os itens), pela placa do veículo (os 5 últimos) " +
-      "ou a lista de uma situação (elaboracao, enviado, aprovado, recusado, vencido — vencido é o que passou da validade e ainda não foi respondido). " +
-      "Sem nada: os que estão em aberto (em elaboração e enviados; os que passaram da validade vêm junto, marcados como vencido). " +
+      "ou a lista de uma situação (elaboracao, enviado, aprovado, recusado, vencido, arquivado — vencido é o que passou da validade e ainda não foi respondido; arquivado é o que o Danilo guardou sem resposta, só consulta). " +
+      "Sem nada: os que estão em aberto (em elaboração e enviados; os que passaram da validade vêm junto, marcados como vencido; os arquivados NÃO entram, peça situacao=arquivado). " +
       "Orçamento não mexe em estoque nem no financeiro; ele só vira O.S. quando o cliente aprova (orcamento acao=aprovar).",
     inputSchema: z.object({
       numero: z.number().int().positive().optional().describe("Número do ORC (só os números, sem o ORC-)"),
       placa: z.string().optional(),
-      situacao: z.enum(["elaboracao", "enviado", "aprovado", "recusado", "vencido"]).optional(),
+      situacao: z.enum(["elaboracao", "enviado", "aprovado", "recusado", "vencido", "arquivado"]).optional(),
       limite: z.number().int().min(1).max(50).default(20),
     }),
     annotations: LEITURA,
@@ -1749,7 +1749,7 @@ export function criarServidor(db: Banco): McpServer {
       return texto({ ...o, situacao: sitOrc(o), gravado_como: o.situacao, numero_formatado: orcNum(o.numero), itens: r.itens,
         ...somaOrc(r.itens, Number(o.desconto || 0)), abrir_no_sistema: SITE + "/#/orcamento/" + o.id });
     }
-    let q = db.from("orcamentos").select("id,numero,situacao,cliente,veiculo,reclamacao,desconto,total,custo,validade,motivo,os_numero,consultor_nome,criado_em,atualizado_em");
+    let q = db.from("orcamentos").select("id,numero,situacao,cliente,veiculo,reclamacao,desconto,total,custo,validade,motivo,os_numero,consultor_nome,arquivado_em,situacao_antes,criado_em,atualizado_em");
     if (placa) q = q.eq("veiculo->>placa", String(placa).toUpperCase().replace(/[^A-Z0-9]/g, ""));
     // "vencido" e os filtros de situação: o banco guarda só elaboracao/enviado/aprovado/recusado
     if (situacao === "vencido") q = q.in("situacao", ["elaboracao", "enviado"]).lt("validade", hojeBR());
@@ -1764,7 +1764,7 @@ export function criarServidor(db: Banco): McpServer {
   s.registerTool("orcamento", {
     title: "Criar, alterar ou aprovar orçamento (ORC)",
     description: "Mexe no orçamento separado da O.S. — o mesmo que a tela Orçamentos. acao: salvar (padrão: cria sem numero, altera com numero), " +
-      "enviar (só marca como enviado ao cliente; quem manda a mensagem é whatsapp_enviar), recusar (motivo obrigatório), aprovar (vira O.S. já em execução, com vínculo nos dois sentidos) e excluir. " +
+      "enviar (só marca como enviado ao cliente; quem manda a mensagem é whatsapp_enviar), recusar (motivo obrigatório), arquivar (guarda no Arquivo de orçamentos o que ficou sem resposta: só em elaboração, enviado ou vencido; o orçamento sai do em aberto e vira só consulta) e desarquivar (volta para em elaboração com a nova validade, padrão hoje + 10 dias), aprovar (vira O.S. já em execução, com vínculo nos dois sentidos) e excluir. " +
       "Itens: itens_incluir, itens_alterar [{id, qtd, valor_unit, custo_unit, desconto, descricao}] e itens_remover [id] — os ids vêm de buscar_orcamento. " +
       "Peça com código do estoque entra ligada ao produto (é ela que dá baixa quando o orçamento virar O.S.); sem código é item genérico e não mexe no estoque. " +
       "REGRA DO DANILO (18/11/2026): orçamento nenhum leva marca de peça na descrição. " +
@@ -1775,7 +1775,7 @@ export function criarServidor(db: Banco): McpServer {
       "(eles ficam no orçamento, marcados como não aprovados); aprovado_por e forma_aprovacao dizem QUEM aprovou e COMO (não é forma de pagamento) e saem impressos na O.S.",
     inputSchema: z.object({
       numero: z.number().int().positive().optional().describe("Número do ORC a alterar (sem numero = orçamento novo)"),
-      acao: z.enum(["salvar", "enviar", "recusar", "aprovar", "excluir"]).default("salvar"),
+      acao: z.enum(["salvar", "enviar", "recusar", "aprovar", "excluir", "arquivar", "desarquivar"]).default("salvar"),
       cliente_id: z.string().uuid().optional(),
       cliente: z.object({ nome: z.string().optional(), telefone: z.string().optional() }).optional(),
       veiculo_id: z.string().uuid().optional(),
@@ -1817,6 +1817,21 @@ export function criarServidor(db: Banco): McpServer {
     const o = (atual?.orc || {}) as Record<string, unknown>;
     if (numero && o.situacao === "aprovado" && acao !== "aprovar")
       return falha("O orçamento " + orcNum(numero) + " já virou a O.S. " + (o.os_numero || "?") + ": não pode mais ser alterado nem excluído. Mexa na O.S. (alterar_os).");
+
+    if (numero && o.situacao === "arquivado" && !["desarquivar", "excluir"].includes(acao))
+      return falha("O orçamento " + orcNum(numero) + " está arquivado (só consulta). Use acao=desarquivar para voltar a elaboração com nova validade.");
+    if (acao === "arquivar" || acao === "desarquivar") {
+      if (!numero) return falha("Informe o número do orçamento (ORC) para " + acao + ".");
+      if (acao === "arquivar" && !["elaboracao", "enviado"].includes(String(o.situacao)))
+        return falha("Só orçamento em elaboração, enviado ou vencido pode ser arquivado. " + orcNum(numero) + " está " + sitOrc(o) + ".");
+      if (acao === "desarquivar" && o.situacao !== "arquivado") return falha("O orçamento " + orcNum(numero) + " não está arquivado.");
+      const nova = (p.validade as string | undefined) || new Date(Date.now() - 3 * 3600_000 + 10 * 86400_000).toISOString().slice(0, 10);
+      if (grava !== true) return texto({ gravado: false, aviso: acao === "arquivar" ? "Vou arquivar o orçamento " + orcNum(numero) + ": sai do em aberto e vira só consulta. Confirma?" : "Vou desarquivar o orçamento " + orcNum(numero) + ": volta para em elaboração com validade até " + nova + ". Confirma?", orcamento: { numero: o.numero, situacao: sitOrc(o), cliente: o.cliente, veiculo: o.veiculo, total: o.total } });
+      const { data: d, error } = acao === "arquivar" ? await db.rpc("orcamento_arquivar", { p_ids: [o.id] }) : await db.rpc("orcamento_desarquivar", { p_id: o.id, p_validade: nova });
+      if (error) return falha(error.message);
+      const aviso = await anotar("orcamento", { pedido: ped, registro: String(o.id), antes: o, depois: d });
+      return texto({ gravado: true, numero_formatado: orcNum(numero), acao, ...(acao === "desarquivar" ? { validade: nova } : {}), ...(aviso ? { historico_nao_gravado: aviso } : {}), abrir_no_sistema: SITE + "/#/orcamento/" + o.id });
+    }
 
     if (acao === "aprovar" || acao === "excluir") {
       if (!numero) return falha("Informe o número do orçamento (ORC) para " + acao + ".");

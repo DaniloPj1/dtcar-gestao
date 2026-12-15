@@ -334,6 +334,16 @@ export function Comissao() {
   const [salvoEm, setSalvoEm] = useState("{}");        // o que está guardado, para saber se há alteração sem salvar
   useEffect(() => { const r = lerRascunho(q.inicio); setPcts(r.pcts); setVals({}); setFora(r.fora); setSalvoEm(JSON.stringify(limpo(r.pcts, r.fora))); }, [q.inicio, q.fim]);
   const naoSalvo = JSON.stringify(limpo(pcts, fora)) !== salvoEm;
+  /** quem tem alteração sem salvar: o botão Salvar aparece no quadro do mecânico que está sendo editado (15/12/2026) */
+  const mudouNo = fid => {
+    const agora = limpo(pcts, fora), antes = (() => { try { return JSON.parse(salvoEm); } catch (e) { return { pcts: {}, fora: {} }; } })();
+    const chaves = new Set([...Object.keys(agora.pcts), ...Object.keys(antes.pcts || {}), ...Object.keys(agora.fora), ...Object.keys(antes.fora || {})].filter(k => k.startsWith(fid + "|")));
+    for (const k of chaves) {
+      if (String(agora.pcts[k] ?? "") !== String((antes.pcts || {})[k] ?? "")) return true;
+      if (!!agora.fora[k] !== !!(antes.fora || {})[k]) return true;
+    }
+    return false;
+  };
   const salvarAlteracoes = () => {
     const r = limpo(pcts, fora);
     if (!gravarRascunho(q.inicio, r.pcts, r.fora)) { avisar("Não consegui guardar neste aparelho (armazenamento bloqueado).", true); return; }
@@ -416,7 +426,7 @@ export function Comissao() {
     <div class="painel-topo">
       <div><h1>Comissão</h1><span class="sub">${q.rotulo} · a comissão vira custo do serviço na O.S. e lançamento na folha</span></div>
       <div class="acoes">
-        <button type="button" class=${"btn" + (naoSalvo ? " btn-pri" : "")} disabled=${!naoSalvo} onClick=${salvarAlteracoes}>${naoSalvo ? "Salvar alterações" : "Alterações salvas"}</button>
+        ${naoSalvo ? html`<button type="button" class="btn btn-pri" onClick=${salvarAlteracoes}>Salvar alterações</button>` : null}
         <button type="button" class="btn" onClick=${() => setVerPuxar(true)}>Puxar O.S.</button>
         <button type="button" class="btn" onClick=${() => setVerMatriz(true)}>Percentuais</button>
       </div>
@@ -461,6 +471,7 @@ export function Comissao() {
         <div class="secao-topo"><h2><button type="button" class="cm-dobrar" aria-expanded=${!fechadoM}
             onClick=${() => alternar("m:" + b.funcionario_id)}><span class="cm-seta" aria-hidden="true">${fechadoM ? "▸" : "▾"}</span>${b.nome}
             ${fechadoM ? html`<span class="sub">${dentro.length} serviço${dentro.length === 1 ? "" : "s"}</span>` : null}</button></h2>
+          ${mudouNo(b.funcionario_id) ? html`<button type="button" class="btn btn-salvar" onClick=${salvarAlteracoes}>Salvar alterações</button>` : null}
           <button type="button" class="btn btn-pri" disabled=${!dentro.length || temErro || lancando === b.funcionario_id}
             onClick=${() => lancar(b)}>${lancando === b.funcionario_id ? "Lançando…" : "Lançar " + reais(total)}</button></div>
         ${fechadoM ? null : html`<div class="cm-cartoes">

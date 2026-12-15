@@ -80,10 +80,11 @@ try:
     chk("voltar a digitar o percentual manda no valor", "Lançar R$ 300,00" in txt(pg), txt(pg)[:300])
     chk("o botão de lançar mostra o total", pg.locator(".cm-bloco button:has-text('Lançar R$ 300,00')").count() == 1)
     # Salvar alterações (15/12/2026): o que foi digitado tem de voltar depois de sair da tela
-    bs = pg.locator("button:has-text('Salvar alterações')")
-    chk("com alteração digitada aparece o botão Salvar alterações", bs.count() == 1 and bs.is_enabled())
-    bs.click(); pg.wait_for_timeout(300)
-    chk("depois de salvar o botão mostra Alterações salvas", pg.locator("button:has-text('Alterações salvas')").count() == 1)
+    bq = pg.locator(".cm-bloco .secao-topo button:has-text('Salvar alterações')")
+    chk("o Salvar aparece no quadro do mecânico que está sendo editado", bq.count() == 1, pg.locator(".cm-bloco .secao-topo").first.inner_text())
+    chk("e também no topo da tela", pg.locator(".painel-topo button:has-text('Salvar alterações')").count() == 1)
+    bq.click(); pg.wait_for_timeout(400)
+    chk("depois de salvar o botão some dos dois lugares", pg.locator("button:has-text('Salvar alterações')").count() == 0)
     pg.goto(U + "#/painel"); pg.wait_for_timeout(1200); pg.goto(U + "#/comissao"); pg.wait_for_timeout(2200)
     chk("ao voltar, o percentual salvo (50%) continua e o total é R$ 300,00",
         pg.locator(".cm-linhas li .cm-pct-campo .inp").first.input_value() == "50" and "Lançar R$ 300,00" in txt(pg), txt(pg)[:300])

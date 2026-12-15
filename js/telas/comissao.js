@@ -17,6 +17,15 @@ import { quinzenas, mesAtual, periodo, nomeMes, quintoDiaUtil } from "../folha.j
 import { AbasRH } from "./rh.js";
 
 const FALTA_V61 = "A comissão por quinzena precisa do arquivo supabase/v61.sql, que o administrador roda uma vez no Supabase.";
+// Rascunho da quinzena (15/12/2026, pedido do Danilo): percentuais, valores e serviços desmarcados ficam guardados NESTE aparelho
+// ao clicar em "Salvar alterações", por quinzena, e voltam quando ele reabre a tela. Não grava no banco: só o "Lançar" grava.
+const LS_RASCUNHO = "dtcar-comissao-rascunho";
+const lerRascunho = ini => { try { const r = (JSON.parse(localStorage.getItem(LS_RASCUNHO) || "{}") || {})[ini]; return { pcts: (r && r.pcts) || {}, fora: (r && r.fora) || {} }; } catch (e) { return { pcts: {}, fora: {} }; } };
+const gravarRascunho = (ini, pcts, fora) => { try {
+  const t = JSON.parse(localStorage.getItem(LS_RASCUNHO) || "{}") || {};
+  if (Object.keys(pcts).length || Object.keys(fora).length) t[ini] = { pcts, fora }; else delete t[ini];
+  localStorage.setItem(LS_RASCUNHO, JSON.stringify(t)); return true; } catch (e) { return false; } };
+const limpo = (pcts, fora) => ({ pcts: Object.fromEntries(Object.entries(pcts).filter(([, v]) => v !== undefined && v !== "")), fora: Object.fromEntries(Object.entries(fora).filter(([, v]) => v)) });
 const n2 = v => Math.round((Number(v) || 0) * 100) / 100;
 const pctFmt = p => (Math.round((Number(p) || 0) * 100) / 100).toString().replace(".", ",") + "%";
 
@@ -322,7 +331,18 @@ export function Comissao() {
     } catch (e) { setErro(e.message); }
   };
   useEffect(() => { if (funcs) carregar(); }, [funcs, ym, q.inicio, q.fim, puxados]);
-  useEffect(() => { setPcts({}); setVals({}); setFora({}); }, [q.inicio, q.fim]);
+  const [salvoEm, setSalvoEm] = useState("{}");        // o que está guardado, para saber se há alteração sem salvar
+  useEffect(() => { const r = lerRascunho(q.inicio); setPcts(r.pcts); setVals({}); setFora(r.fora); setSalvoEm(JSON.stringify(limpo(r.pcts, r.fora))); }, [q.inicio, q.fim]);
+  const naoSalvo = JSON.stringify(limpo(pcts, fora)) !== salvoEm;
+  const salvarAlteracoes = () => {
+    const r = limpo(pcts, fora);
+    if (!gravarRascunho(q.inicio, r.pcts, r.fora)) { avisar("Não consegui guardar neste aparelho (armazenamento bloqueado).", true); return; }
+    setSalvoEm(JSON.stringify(r)); avisar("Alterações da quinzena salvas.");
+  };
+  useEffect(() => { // avisa ao fechar a aba com alteração sem salvar
+    if (!naoSalvo) return; const f = e => { e.preventDefault(); e.returnValue = ""; };
+    window.addEventListener("beforeunload", f); return () => window.removeEventListener("beforeunload", f);
+  }, [naoSalvo]);
 
   const grupos = useMemo(() => {
     const comServico = new Set((dados.produtos || []).filter(p => p.tipo === "servico" && p.categoria).map(p => chaveGrupo(p.categoria)));
@@ -396,6 +416,7 @@ export function Comissao() {
     <div class="painel-topo">
       <div><h1>Comissão</h1><span class="sub">${q.rotulo} · a comissão vira custo do serviço na O.S. e lançamento na folha</span></div>
       <div class="acoes">
+        <button type="button" class=${"btn" + (naoSalvo ? " btn-pri" : "")} disabled=${!naoSalvo} onClick=${salvarAlteracoes}>${naoSalvo ? "Salvar alterações" : "Alterações salvas"}</button>
         <button type="button" class="btn" onClick=${() => setVerPuxar(true)}>Puxar O.S.</button>
         <button type="button" class="btn" onClick=${() => setVerMatriz(true)}>Percentuais</button>
       </div>

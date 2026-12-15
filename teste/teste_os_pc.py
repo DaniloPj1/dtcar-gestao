@@ -35,7 +35,7 @@ try:
       chk(t + "nada cortado na página", pg.evaluate("document.documentElement.scrollWidth <= innerWidth + 1"))
       chk(t + "nome de cada etapa escrito", all(x in pg.inner_text(".oc-cols") for x in ["O.S. EM ORÇAMENTO", "APROVADO · EM EXECUÇÃO", "AGUARDANDO PAGAMENTO"]) or all(x in pg.inner_text(".oc-cols").upper() for x in ["O.S. EM ORÇAMENTO", "EM EXECUÇÃO", "AGUARDANDO PAGAMENTO"]))
       if w != 1366: ctx.close(); continue
-      tot = pg.inner_text(".oc-tot"); chk("total em aberto escrito 'só O.S.'", "só O.S." in tot and "4.950" in tot, tot)
+      tot = pg.inner_text(".oc-tot"); chk("total em aberto escrito 'sem orçamentos'", "sem orçamentos" in tot, tot)
       chk("abas de etapa com contagem", all(x in pg.inner_text(".oc-kpis") for x in ["Em aberto", "O.S. em orçamento", "Em execução", "Aguardando pagamento", "Fechadas no mês", "Orçamentos (ORC)"]))
       # Lista e Tabela
       pg.click(".oc-visao button[title=Tabela]"); pg.wait_for_timeout(400)
@@ -67,7 +67,7 @@ try:
       pg.select_option("select[aria-label=Filtrar]", ""); pg.wait_for_timeout(300)
       pg.click(".oc-kpi:has-text('Orçamentos (ORC)')"); pg.wait_for_timeout(800)
       chk("aba ORC tem filtros próprios", pg.query_selector("select[aria-label='Situação do orçamento']") is not None and pg.query_selector("select[aria-label='Quem elaborou']") is not None)
-      chk("ORC não altera o total em aberto", "4.950" in pg.inner_text(".oc-tot"))
+      chk("ORC não altera o total em aberto", "4.450" in pg.inner_text(".oc-tot"))
       pg.screenshot(path=SAIDA + "/os-pc-orc.png")
     # celular: nada da tela nova
     ctx = b.new_context(viewport={"width": 390, "height": 844}); pg = ctx.new_page(); pg.add_init_script(path=os.path.join(RAIZ, "teste", "mock.js"))

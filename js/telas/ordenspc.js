@@ -220,7 +220,7 @@ export function OrdensPC({ c }) {
   // abas
   const aba = orcAba ? "orc" : ETAPAS_UNICAS.includes(filtro) || filtro === "fechada" ? filtro : "abertas";
   const conta = k => (resumo.find(r => r.k === k) || { n: 0 }).n;
-  const TABS = [["abertas", "Em aberto", "t-all", nAbertas, reais(totalAberto)], ["orcamento", "O.S. em orçamento", "t-orc", conta("orcamento"), reais(n((resumo.find(r => r.k === "orcamento") || {}).v))], ["execucao", "Em execução", "t-exe", conta("execucao"), reais(n((resumo.find(r => r.k === "execucao") || {}).v))], ["pagamento", "Aguardando pagamento", "t-pag", conta("pagamento"), "a receber " + reais(n((resumo.find(r => r.k === "pagamento") || {}).v))], ["fechada", "Fechadas no mês", "t-all", conta("fechada"), reais(n((resumo.find(r => r.k === "fechada") || {}).v))]];
+  const TABS = [["abertas", "Em aberto", "t-all", nAbertas, reais(totalAberto)], ["orcamento", "O.S. em orçamento", "t-orc", conta("orcamento"), reais(n((resumo.find(r => r.k === "orcamento") || {}).v)) + " · fora do total"], ["execucao", "Em execução", "t-exe", conta("execucao"), reais(n((resumo.find(r => r.k === "execucao") || {}).v))], ["pagamento", "Aguardando pagamento", "t-pag", conta("pagamento"), "a receber " + reais(n((resumo.find(r => r.k === "pagamento") || {}).v))], ["fechada", "Fechadas no mês", "t-all", conta("fechada"), reais(n((resumo.find(r => r.k === "fechada") || {}).v))]];
   const total = (resumo.find(r => r.k === aba) || {}).v;
   const especial = ESPECIAIS.includes(filtro) ? filtro : "";
   const nAtraso = atrasadas + nRecVenc;
@@ -255,7 +255,7 @@ export function OrdensPC({ c }) {
 
   return html`<div class="oc">
     <div class="oc-topo">
-      <div class="oc-th"><div class="oc-tt"><h1>Ordens de serviço</h1>${ver ? html`<span class="oc-tot"><b>${reais(totalAberto)}</b> em aberto <small>(só O.S.)</small></span>` : null}</div>
+      <div class="oc-th"><div class="oc-tt"><h1>Ordens de serviço</h1>${ver ? html`<span class="oc-tot"><b>${reais(totalAberto)}</b> em aberto <small>(sem orçamentos)</small></span>` : null}</div>
         <div class="oc-tb">${gestor ? html`<button type="button" class="btn" onClick=${novoOrc}>+ Novo orçamento</button>` : null}${c.podeNova ? html`<button type="button" class="btn btn-pri" onClick=${() => ir("/entrada")}>+ Nova O.S.</button>` : null}</div></div>
       <div class="oc-kpis" role="tablist">${TABS.map(([k, t, cls, num, sub]) => html`<button type="button" role="tab" aria-selected=${aba === k ? "true" : "false"} key=${k} class=${"oc-kpi " + cls + (aba === k ? " on" : "")} onClick=${() => { setOrcAba(false); setFiltro(k); }}><span class="kn">${t}</span><b>${num}</b>${ver && sub !== null ? html`<small>${sub}</small>` : null}</button>`)}
         ${gestor ? html`<span class="oc-kpi-sep"></span><button type="button" role="tab" aria-selected=${orcAba ? "true" : "false"} class=${"oc-kpi t-orc" + (orcAba ? " on" : "")} title="Orçamentos separados da O.S.: não entram no total em aberto" onClick=${() => setOrcAba(true)}><span class="kn">Orçamentos (ORC)</span><b>${orcs === null ? "…" : orcAtivos.length}</b>${ver && orcs ? html`<small>${reais(orcAtivos.reduce((t, o) => t + n(o.total), 0))}</small>` : null}</button>` : null}</div>

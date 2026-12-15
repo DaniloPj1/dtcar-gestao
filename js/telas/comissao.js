@@ -504,7 +504,7 @@ export function Comissao() {
     })}
 
     ${verMatriz ? html`<${Matriz} funcs=${mecanicos} grupos=${grupos} avisar=${avisar}
-      onFechar=${() => setVerMatriz(false)} onSalvou=${async () => { setPcts({}); setFuncs(await api.funcionarios.listar("nome")); }} />` : null}
+      onFechar=${() => setVerMatriz(false)} onSalvou=${async () => { setPcts({}); gravarRascunho(q.inicio, {}, limpo({}, fora).fora); setSalvoEm(JSON.stringify(limpo({}, fora))); setFuncs(await api.funcionarios.listar("nome")); }} />` : null}
     ${verPuxar ? html`<${PuxarOS} avisar=${avisar} onFechar=${() => setVerPuxar(false)} funcs=${mecanicos} quinzena=${q}
       onAtribuido=${carregar} onPuxar=${id => setPuxados(p => p.includes(id) ? p : [...p, id])} />` : null}
     ${verQuem ? html`<${QuemFez} linha=${verQuem} quinzena=${q} funcs=${mecanicos} perfilDe=${perfilDe} avisar=${avisar}

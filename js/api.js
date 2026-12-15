@@ -375,6 +375,12 @@ function criarApiSupabase() {
       /** v53: aprova e vira O.S. (itensFora = ids que o cliente NÃO aprovou). gravar = false só confere e devolve o resumo */
       aprovar: async (id, { itensFora = [], por = "", forma = "", gravar = false } = {}) => ok(await sb.rpc("orcamento_aprovar", { p_orcamento: id, p_itens_fora: itensFora, p_por: por, p_forma: forma, p_gravar: gravar })),
       excluir: async id => { ok(await sb.from("orcamentos").delete().eq("id", id)); },
+      /** v88: arquivo de orçamentos. Arquiva vários de uma vez (tudo ou nada) e desarquiva um (volta a elaboração com a nova validade, AAAA-MM-DD). */
+      arquivar: async ids => ok(await sb.rpc("orcamento_arquivar", { p_ids: ids })),
+      desarquivar: async (id, validade) => ok(await sb.rpc("orcamento_desarquivar", { p_id: id, p_validade: validade || null })),
+      /** v88: sem o SQL rodado a tela esconde o arquivo (como api.temV12()). Só a função inexistente conta como "falta o v88". */
+      temArquivo: async () => { const r = await sb.rpc("orcamento_tem_arquivo");
+        return !(r.error && /orcamento_tem_arquivo|schema cache|could not find|404/i.test(r.error.message || "")); },
     },
     // agenda da oficina (v54). A tela grava direto na tabela (regras de acesso e gatilho do v54 decidem remarcação e quem criou)
     /** Diagnóstico OBD pelo app (v62, pedido do Danilo em 19/11/2026): registro de quem apagou a falha de qual carro.
@@ -938,7 +944,9 @@ function comBancoDoPC(a) {
     orcamentos: { ...a.orcamentos, listar: ler(a.orcamentos.listar, L.orcamentos), um: ler(a.orcamentos.um, L.orcamento),
       salvar: soOnline(a.orcamentos.salvar, "Sem conexão com a internet: o orçamento só pode ser gravado com internet."),
       aprovar: soOnline(a.orcamentos.aprovar, "Sem conexão com a internet: aprovar o orçamento cria a O.S. no servidor e precisa de internet."),
-      excluir: soOnline(a.orcamentos.excluir, "Sem conexão com a internet: o orçamento só pode ser excluído com internet.") },
+      excluir: soOnline(a.orcamentos.excluir, "Sem conexão com a internet: o orçamento só pode ser excluído com internet."),
+      arquivar: soOnline(a.orcamentos.arquivar, "Sem conexão com a internet: arquivar o orçamento só com internet."),
+      desarquivar: soOnline(a.orcamentos.desarquivar, "Sem conexão com a internet: desarquivar o orçamento só com internet.") },
     // agenda: sem internet, só consulta (do banco do PC); gravar precisa de internet
     obd: { ...a.obd, registrar: soOnline(a.obd.registrar, "Sem conexão com a internet: o apagamento precisa ficar registrado, então só com internet.") },
     apontamentos: { ...a.apontamentos, abrir: soOnline(a.apontamentos.abrir, "Sem conexão com a internet: o serviço só pode ser iniciado com internet."),

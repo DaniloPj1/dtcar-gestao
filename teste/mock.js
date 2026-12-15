@@ -335,6 +335,15 @@
           enviado_em: p.situacao === "enviado" ? o.enviado_em || now() : o.enviado_em, respondido_em: p.situacao === "recusado" ? o.respondido_em || now() : null, motivo: p.situacao === "recusado" ? p.motivo : "" });
         return JSON.parse(JSON.stringify(o)); },
       excluir: async id => { db.orcamentos = (db.orcamentos || []).filter(x => x.id !== id); },
+      // v88: arquivo de orçamentos (mesmas recusas da orcamento_arquivar / orcamento_desarquivar; window.__SEM_V88 = SQL ainda não rodado)
+      temArquivo: async () => !window.__SEM_V88,
+      arquivar: async ids => { net(); window.__ARQ = (window.__ARQ || []).concat([{ acao: "arquivar", ids }]);
+        const alvo = ids.map(i => db.orcamentos.find(x => x.id === i)); if (alvo.some(o => !o)) throw new Error("Algum orçamento escolhido não foi encontrado.");
+        const ruins = alvo.filter(o => !["elaboracao", "enviado"].includes(o.situacao)); if (ruins.length) throw new Error("Só orçamento em elaboração, enviado ou vencido pode ser arquivado. Não pode: " + ruins.map(o => "ORC-" + String(o.numero).padStart(5, "0")).join(", ") + ".");
+        alvo.forEach(o => { o.situacao_antes = o.situacao; o.situacao = "arquivado"; o.arquivado_em = now(); o.atualizado_em = now(); }); return { arquivados: alvo.length, ids }; },
+      desarquivar: async (id, validade) => { net(); window.__ARQ = (window.__ARQ || []).concat([{ acao: "desarquivar", id, validade }]);
+        const o = db.orcamentos.find(x => x.id === id); if (!o || o.situacao !== "arquivado") throw new Error("O orçamento não está arquivado.");
+        o.situacao = "elaboracao"; o.validade = validade; o.atualizado_em = now(); return JSON.parse(JSON.stringify(o)); },
       // v53: mesma conferência e mesmo efeito da orcamento_aprovar (O.S. em execução, vínculo, baixa do estoque dos itens aprovados)
       aprovar: async (id, { itensFora = [], por = "", forma = "", gravar = false } = {}) => { net(); if (window.__SEM_V53) throw new Error("Could not find the function public.orcamento_aprovar in the schema cache");
         const o = db.orcamentos.find(x => x.id === id), ref = "ORC-" + String(o.numero).padStart(5, "0");

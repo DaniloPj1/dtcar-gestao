@@ -13,16 +13,21 @@
 create or replace function public.comissao_igual_pago(p_item uuid, p_funcionario uuid)
 returns boolean language sql stable security invoker set search_path = public as $$
   with alvo as (select i.ordem_id, upper(btrim(i.descricao)) d from public.os_itens i where i.id = p_item and i.tipo = 'servico'),
-  fila as (   -- itens da mesma O.S. e descrição ainda sem comissão viva para este mecânico, do mais novo para o mais antigo (o item lançado de novo é o mais novo)
+  orfas as (   -- comissões vivas deste mecânico cujo item foi apagado da O.S.: o serviço foi pago e a linha sumiu
+    select c.criado_em from public.comissao_itens c, alvo
+     where c.ordem_id = alvo.ordem_id and c.funcionario_id = p_funcionario and c.item_id is null
+       and not c.cancelado and upper(btrim(c.descricao)) = alvo.d
+  ),
+  fila as (   -- candidatos a "serviço lançado de novo": mesma O.S. e descrição, feitos por este mecânico, criados DEPOIS do pagamento e ainda sem comissão viva; o mais novo primeiro
     select i.id, row_number() over (order by i.criado_em desc, i.id desc) rn
       from public.os_itens i, alvo
      where i.ordem_id = alvo.ordem_id and i.tipo = 'servico' and upper(btrim(i.descricao)) = alvo.d
+       and i.criado_em > (select min(criado_em) from orfas)
+       and exists (select 1 from public.servico_apontamentos a join public.funcionarios f on f.perfil_id = a.perfil_id
+                    where f.id = p_funcionario and a.situacao = 'finalizado' and i.id = any (a.itens_executados))
        and not exists (select 1 from public.comissao_itens c where c.item_id = i.id and c.funcionario_id = p_funcionario and not c.cancelado)
   )
-  select coalesce((select f.rn <= (select count(*) from public.comissao_itens c, alvo
-                                    where c.ordem_id = alvo.ordem_id and c.funcionario_id = p_funcionario and c.item_id is null
-                                      and not c.cancelado and upper(btrim(c.descricao)) = alvo.d)
-                     from fila f where f.id = p_item), false)
+  select coalesce((select f.rn <= (select count(*) from orfas) from fila f where f.id = p_item), false)
 $$;
 revoke all on function public.comissao_igual_pago(uuid, uuid) from public, anon;
 grant execute on function public.comissao_igual_pago(uuid, uuid) to authenticated;

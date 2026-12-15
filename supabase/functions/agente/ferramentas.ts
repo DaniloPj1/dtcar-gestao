@@ -116,6 +116,24 @@ async function chamar(db: Banco, fn: string, args: Record<string, unknown> = {})
   return texto(data);
 }
 
+/** Regra do Danilo (15/12/2026): orçamento (em elaboração ou aguardando aprovação) aparece na lista, com o valor, mas NÃO entra na soma
+ *  do "em aberto" até virar O.S. aprovada, em execução. Marca cada O.S. e devolve os totais já separados. */
+export function totaisEmAberto(lista: unknown) {
+  if (!Array.isArray(lista)) return lista;
+  const ehOrc = (o: any) => String(o?.etapa ?? "").startsWith("Orçamento");
+  const num = (v: unknown) => Number(v) || 0;
+  const marcadas = lista.map((o: any) => ({ ...o, entra_no_total: !ehOrc(o) }));
+  const soma = marcadas.filter((o) => o.entra_no_total);
+  const orc = marcadas.filter((o) => !o.entra_no_total);
+  const arred = (n: number) => Math.round(n * 100) / 100;
+  return {
+    total_em_aberto: arred(soma.reduce((t, o) => t + num(o.falta_receber), 0)),
+    os_no_total: soma.length,
+    orcamentos_fora_do_total: { quantidade: orc.length, valor: arred(orc.reduce((t, o) => t + num(o.total), 0)) },
+    os: marcadas,
+  };
+}
+
 /** Link do WhatsApp com o texto pronto (número brasileiro com DDD). */
 export function linkWhatsApp(telefone: string, msg: string): string | null {
   const d = String(telefone || "").replace(/\D/g, "");
@@ -138,10 +156,13 @@ export function criarServidor(db: Banco): McpServer {
 
   s.registerTool("listar_os", {
     title: "O.S. em aberto",
-    description: "Lista as O.S. em aberto por etapa: orcamento, execucao, pagamento (aguardando pagamento, no pátio ou entregue) ou todas.",
+    description: "Lista as O.S. em aberto por etapa: orcamento, execucao, pagamento (aguardando pagamento, no pátio ou entregue) ou todas. Orçamento aparece na lista (entra_no_total=false) mas NÃO entra no total_em_aberto: a soma começa em Aprovado · em execução.",
     inputSchema: z.object({ etapa: z.enum(["orcamento", "execucao", "pagamento", "todas"]).default("todas") }),
     annotations: LEITURA,
-  }, async ({ etapa }) => chamar(db, "agente_listar_os", { p_etapa: etapa }));
+  }, async ({ etapa }) => {
+    const { data, error } = await db.rpc("agente_listar_os", { p_etapa: etapa });
+    return error ? falha(error.message) : texto(totaisEmAberto(data));
+  });
 
   s.registerTool("buscar_cliente", {
     title: "Buscar cliente",

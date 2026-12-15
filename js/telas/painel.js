@@ -357,19 +357,19 @@ export function Painel() {
     busca: () => html`<${BuscaRapida} />`,
     acoes: () => html`<${AcoesDia} />`,
     atalhos: () => html`<${AtalhosJanela} />`,
-    clima: () => { const totPatio = ativas.reduce((x, o) => x + Number(o.total || 0), 0), vSai = saidasHoje.reduce((x, o) => x + Number(o.total || 0), 0);
+    clima: () => { const ativasSoma = ativas.filter(entraNaSoma), totPatio = ativasSoma.reduce((x, o) => x + Number(o.total || 0), 0), vSai = saidasHoje.reduce((x, o) => x + Number(o.total || 0), 0);
       const Cartao = ({ cls = "", rot, val, mini, onClick, titulo, p }) => html`<button type="button" class=${"cmx-tl " + cls} title=${titulo} aria-pressed=${p} onClick=${onClick}><span>${rot}</span><b>${val}</b><small>${mini}</small></button>`;
       const cor = { orcamento: "#ffc14d", execucao: "#7fb8ff", pagamento: "#5be39b" };
       return html`<${ClimaJanela} extra=${html`<div class="clima-mais">
         <div class="cmx-faixa"><div class="cmx-rot">Oficina hoje</div><div class="cmx-tiles">
           <${Cartao} rot="Entradas hoje" val=${entradasHoje} mini="O.S. abertas hoje" titulo="Abrir as ordens de serviço" onClick=${() => ir("/ordens")} />
           <${Cartao} rot="Entregas hoje" val=${ver ? reaisCurto(vSai) : saidasHoje.length} mini=${saidasHoje.length + " veículo(s) entregue(s)"} titulo="Abrir as O.S. finalizadas" onClick=${() => ir("/ordens?filtro=finalizadas")} />
-          <${Cartao} rot="No pátio" val=${ver ? reaisCurto(totPatio) : ativas.length} mini=${ativas.length + " O.S. em aberto"} titulo="Abrir as O.S. em aberto" onClick=${() => ir("/ordens")} />
+          <${Cartao} rot="No pátio" val=${ver ? reaisCurto(totPatio) : ativas.length} mini=${ativasSoma.length + " O.S. em aberto · sem orçamentos"} titulo="Abrir as O.S. em aberto" onClick=${() => ir("/ordens")} />
           <${Cartao} rot="Precisa de atenção" val=${nAlerta} mini=${nAlerta ? "previsão e recebimento" : "tudo em dia"} titulo="Ver o que precisa de atenção"
             onClick=${() => { const j = document.querySelector(".j-alertas"); j ? j.scrollIntoView({ behavior: "smooth", block: "start" }) : ir("/ordens?filtro=atrasadas"); }} />
           ${["orcamento", "execucao", "pagamento"].map(k => { const l = naEtapaP(k), v = valorDe(k);
             return html`<${Cartao} key=${k} cls=${"cmx-et" + (foco === k ? " cmx-ativo" : "")} p=${foco === k} rot=${ET[k].t} val=${ver ? reaisCurto(v) : l.length}
-              mini=${l.length + " · " + (k === "orcamento" ? "aguardando o cliente" : k === "execucao" ? "no box" : "a receber")} titulo="Filtrar o quadro por esta etapa" onClick=${() => setFoco(foco === k ? "" : k)} />`; }).map((el, i) => html`<span key=${i} class="cmx-cor" style=${{ "--c": cor[["orcamento", "execucao", "pagamento"][i]], display: "contents" }}>${el}</span>`)}
+              mini=${l.length + " · " + (k === "orcamento" ? "fora do total" : k === "execucao" ? "no box" : "a receber")} titulo="Filtrar o quadro por esta etapa" onClick=${() => setFoco(foco === k ? "" : k)} />`; }).map((el, i) => html`<span key=${i} class="cmx-cor" style=${{ "--c": cor[["orcamento", "execucao", "pagamento"][i]], display: "contents" }}>${el}</span>`)}
         </div></div>
         <${AtalhosFaixa} /></div>`} />`; },
     noticias: () => html`<${NoticiasJanela} />`,
@@ -384,26 +384,26 @@ export function Painel() {
         <circle cx="20" cy="20" r="16" fill="none" stroke="#fff" stroke-width="5" pathLength="100"
           stroke-dasharray=${Math.max(0, Math.min(100, p)) + " " + (100 - Math.max(0, Math.min(100, p)))} transform="rotate(-90 20 20)"></circle>
         <text x="20" y="24" text-anchor="middle">${txt}</text></svg>`;
-      const totPatio = ativas.reduce((s, o) => s + Number(o.total || 0), 0);
+      const ativasSoma = ativas.filter(entraNaSoma), totPatio = ativasSoma.reduce((s, o) => s + Number(o.total || 0), 0);
       return html`<div class="hoje">
       <button type="button" class="pn-kpi pn-az6" title="Abrir as ordens de serviço" onClick=${() => ir("/ordens")}>
         ${A(Math.min(100, entradasHoje * 25), entradasHoje)}<div class="pn-tx"><span>Entradas hoje</span><b>${entradasHoje}</b><small>O.S. abertas hoje</small></div></button>
       <button type="button" class="pn-kpi pn-az7" title="Abrir as O.S. finalizadas" onClick=${() => ir("/ordens?filtro=finalizadas")}>
         ${A(Math.min(100, saidasHoje.length * 25), saidasHoje.length)}<div class="pn-tx"><span>Entregas hoje</span><b>${ver ? reaisCurto(saidasHoje.reduce((s, o) => s + Number(o.total || 0), 0)) : saidasHoje.length}</b><small>${saidasHoje.length} veículo(s) entregue(s)</small></div></button>
       <button type="button" class="pn-kpi pn-az8" title="Abrir as O.S. em aberto" onClick=${() => ir("/ordens")}>
-        ${A(Math.min(100, ativas.length * 12), ativas.length)}<div class="pn-tx"><span>No pátio</span><b>${ver ? reaisCurto(totPatio) : ativas.length}</b><small>${ativas.length} O.S. em aberto</small></div></button>
+        ${A(Math.min(100, ativas.length * 12), ativas.length)}<div class="pn-tx"><span>No pátio</span><b>${ver ? reaisCurto(totPatio) : ativasSoma.length}</b><small>${ativasSoma.length} O.S. em aberto · sem orçamentos</small></div></button>
       <button type="button" class=${"pn-kpi " + (nAlerta ? "pn-am" : "pn-az9")} title="Ver o que precisa de atenção"
         onClick=${() => { const j = document.querySelector(".j-alertas"); j ? j.scrollIntoView({ behavior: "smooth", block: "start" }) : ir("/ordens?filtro=atrasadas"); }}>
         ${A(Math.min(100, nAlerta * 30), nAlerta)}<div class="pn-tx"><span>Precisa de atenção</span><b>${nAlerta}</b><small>${nAlerta ? "previsão e recebimento" : "tudo em dia"}</small></div></button>
       ${conteudo.patio()}</div>`; },
-    patio: () => { const tot = ["orcamento", "execucao", "pagamento"].reduce((t, s) => t + valorDe(s), 0) || 1;
+    patio: () => { const tot = ["execucao", "pagamento"].reduce((t, s) => t + valorDe(s), 0) || 1;
       return html`<div class="patio" role="group" aria-label="Situação do pátio">
       ${["orcamento", "execucao", "pagamento"].map(s => { const l = naEtapaP(s), v = valorDe(s);
         return html`<button type="button" key=${s} class=${"patio-item t-" + ET[s].cor + (foco === s ? " ativo" : "")} aria-pressed=${foco === s} onClick=${() => setFoco(foco === s ? "" : s)}>
         <span class="pi-t"><i aria-hidden="true"></i>${ET[s].t}<em>${l.length}</em></span>
         <b>${ver ? reaisCurto(v) : l.length}</b>
         <span class="pi-bar"><i style=${{ width: Math.max(2, Math.round((v / tot) * 100)) + "%" }}></i></span>
-        <small>${s === "orcamento" ? "aguardando o cliente" : s === "execucao" ? "no box" : "a receber"}</small></button>`; })}</div>`; },
+        <small>${s === "orcamento" ? "aguardando o cliente · fora do total" : s === "execucao" ? "no box" : "a receber"}</small></button>`; })}</div>`; },
     alertas: () => nAlerta ? html`<div class="lista">${extras.map((x, n) => html`<button type="button" key=${"x" + n} class="linha" onClick=${() => ir(x.r)}><span class=${"dot s-" + x.cor}></span><span class="meio"><strong>${x.t}</strong><span>${x.s}</span></span></button>`)}${(verTodos ? alertas : alertas.slice(0, 6)).map(([o, t, c], n) => html`<button type="button" key=${n} class="linha" onClick=${() => ir("/os/" + o.id)}><span class=${"dot s-" + c}></span><span class="meio"><strong>${t}</strong><span>${numOS(o.numero)} · ${exPlacaCurta(o)} · ${o.cliente.nome}</span></span></button>`)}
         ${antigas.length ? html`<button type="button" class="linha" onClick=${() => ir("/ordens?filtro=herdadas")}><span class="dot s-info"></span><span class="meio"><strong>${antigas.length} O.S. antigas do sistema anterior ainda abertas</strong><span>Revise e encerre: entregue, recuse ou cancele cada uma.</span></span></button>` : null}</div>
         ${alertas.length > 6 ? html`<button type="button" class="btn-link" onClick=${() => setVerTodos(!verTodos)}>${verTodos ? "Mostrar menos" : "Ver todos (" + alertas.length + ")"}</button>` : null}` : html`<span class="dica">Tudo em dia.</span>`,
@@ -569,6 +569,8 @@ const ETAPAS_RESUMO = ETAPAS;
 const ORDENS_OS = [["recentes", "Mais recentes"], ["antigas", "Mais antigas no pátio"], ["previsao", "Previsão de entrega"], ["valor", "Maior valor"], ["numero", "Número da O.S."]];
 const naEtapa = (o, k) => etapaOS(o) === (k === "receber" ? "pagamento" : k);
 const faltaReceber = o => Math.max(0, Number(o.total || 0) - Number(o.recebido || 0));
+// Orçamento (etapa "Orçamento") aparece na lista, mas NÃO entra na soma do "em aberto" até virar O.S. aprovada, em execução (regra do Danilo, 15/12/2026)
+const entraNaSoma = o => etapaOS(o) !== "orcamento";
 const doMes = o => { const d = o.finalizada_em || o.entregue_em; return d && d.slice(0, 7) === hojeISO().slice(0, 7); };
 const dataHoraCurta = iso => { const d = new Date(iso); return d.toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" }) + " " + d.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" }); };
 
@@ -644,21 +646,22 @@ export function Ordens({ params = {} }) {
   // como no sistema antigo: orçamento + execução + o que falta receber das que aguardam pagamento
   // (= soma dos três cartões de etapa; o que já foi recebido em parte não entra)
   const abertas = ver ? dados.ordens.filter(emAberto) : [];
-  const totalAberto = abertas.reduce((s, o) => s + faltaReceber(o), 0);
+  const abertasNaSoma = abertas.filter(entraNaSoma);
+  const totalAberto = abertasNaSoma.reduce((s, o) => s + faltaReceber(o), 0);
   const atrasadas = dados.ordens.filter(o => ABERTOS.includes(o.status) && o.status !== "pronto" && o.previsao_entrega && o.previsao_entrega < hojeISO()).length;
   const nRecVenc = ver ? dados.ordens.filter(recVencida).length : 0;
   // computador (a partir de 900 px): desenho novo, aprovado pelo Danilo em 05/12/2026 (js/telas/ordenspc.js); o celular segue com o de sempre
   if (largo) return html`<div class=${"pagina tela-ordens larga opc-pagina"}>
-    <${OrdensPC} c=${{ ver, lista, q, setQ, filtro, setFiltro, ordem, setOrdem: v => { setOrdem(v); lsSet("dtcar-os-ordem", v); }, visao, setVisao, totalAberto, resumo, nAbertas: dados.ordens.filter(emAberto).length, atrasadas, nRecVenc, soma,
+    <${OrdensPC} c=${{ ver, lista, q, setQ, filtro, setFiltro, ordem, setOrdem: v => { setOrdem(v); lsSet("dtcar-os-ordem", v); }, visao, setVisao, totalAberto, resumo, nAbertas: abertasNaSoma.length, atrasadas, nRecVenc, soma,
       acoesDe, acoesTabela, grade, limite, linhas, setLinhas, lim, setLim, ORDENS: ORDENS_OS, prox, faltaReceber, temOrdens: dados.ordens.length > 0, podeNova: pode(perfil, "entrada"),
       podeCancelar: o => pode(perfil, "aprovar") && !["entregue", "cancelado"].includes(o.status) && !o._pendente, pedirCancelar: setCancelar }} />
     ${cancelar ? html`<${CancelarModal} o=${cancelar} onFechar=${() => setCancelar(null)} onFeito=${() => setCancelar(null)} />` : null}
     ${encerrar ? html`<${EncerrarModal} o=${encerrar} onFechar=${() => setEncerrar(null)} onFeito=${() => setEncerrar(null)} />` : null}</div>`;
   return html`<div class=${"pagina tela-ordens" + (visao === "tabela" ? " larga" : visao === "cards" ? " larga visao-cards" : " larga-media")}>
-    <div class="os-resumo">${ver ? html`<button type="button" class=${"osr osr-total" + (filtro === "abertas" ? " ativo" : "")} onClick=${() => setFiltro("abertas")} title="Orçamento + em execução + o que falta receber das O.S. aguardando pagamento">
-        <span>Total em aberto</span><b>${reais(totalAberto)}</b><small>${abertas.length} O.S.</small></button>` : null}
+    <div class="os-resumo">${ver ? html`<button type="button" class=${"osr osr-total" + (filtro === "abertas" ? " ativo" : "")} onClick=${() => setFiltro("abertas")} title="O.S. em execução + o que falta receber das O.S. aguardando pagamento. Orçamento não entra na soma.">
+        <span>Total em aberto</span><b>${reais(totalAberto)}</b><small>${abertasNaSoma.length} O.S. · sem orçamentos</small></button>` : null}
       ${resumo.map(r => html`<button type="button" key=${r.k} class=${"osr osr-" + r.k + (filtro === r.k ? " ativo" : "")} onClick=${() => setFiltro(filtro === r.k ? "abertas" : r.k)}>
-      <span>${r.t}</span><b>${r.n}</b>${ver ? html`<small>${r.k === "pagamento" ? "a receber " : ""}${reais(r.v)}</small>` : null}</button>`)}
+      <span>${r.t}</span><b>${r.n}</b>${ver ? html`<small>${r.k === "pagamento" ? "a receber " : ""}${reais(r.v)}${r.k === "orcamento" ? " · fora do total" : ""}</small>` : null}</button>`)}
       ${atrasadas ? html`<button type="button" class=${"osr osr-atraso" + (filtro === "atrasadas" ? " ativo" : "")} onClick=${() => setFiltro(filtro === "atrasadas" ? "abertas" : "atrasadas")}><span>Previsão vencida</span><b>${atrasadas}</b><small>ver quais</small></button>` : null}
       ${nRecVenc ? html`<button type="button" class=${"osr osr-atraso" + (filtro === "rec-vencido" ? " ativo" : "")} onClick=${() => setFiltro(filtro === "rec-vencido" ? "abertas" : "rec-vencido")}><span>Recebimento vencido</span><b>${nRecVenc}</b><small>cobrar</small></button>` : null}</div>
     <div class="os-filtros">

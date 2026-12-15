@@ -66,6 +66,7 @@ Tudo o que aparece na tela, nos textos e nos comentários do código fica em **p
   a tela avisa para conferir recibos e parcelas (não mudam sozinhos).
 - O.S. do sistema antigo (`checkin.legado`) entregue conta como paga, **exceto** se `checkin.legado.a_receber = true` (v17, virada de 02/11/2026):
   essas seguem a regra normal (fecham quando os recibos quitam o total) e aparecem em "Todas em aberto".
+- **Orçamento fora da soma do "em aberto" (pedido de 15/12/2026):** o total em aberto do Painel, da lista de O.S. (PC e celular) e do `listar_os` do conector soma só "Aprovado · em execução" e "Aguardando pagamento". Orçamento (em elaboração ou enviado) continua na lista, com o valor e escrito "fora do total", mas não entra na soma até a O.S. ser aprovada. `contas_a_receber` e `buscar_cliente` já não contavam orçamento.
 - **Saldo por conta (v18):** as contas da empresa (Sicredi, PicPay PJ, Espécie…) e o saldo informado de cada uma ficam em `cfg.contasFinanceiras`
   (`nomesContas`/`contaSugerida` em `js/regras.js`). Pagamento grava `contas.conta_origem` (obrigatório na baixa), recibo grava `recibos.conta_destino`
   (componente `ContaEntrada` em `js/telas/recibos.js`, sugerido pela forma) e transferências ficam na tabela `transferencias`.

@@ -5,7 +5,7 @@
 // 3) abrir_os sem confirmar=true só pede a prévia; 4) erro do banco volta como erro da ferramenta;
 // 5) sem login: 401 com o endereço da descoberta do OAuth; descoberta responde com o servidor de login.
 import { createMcpHandler } from "npm:@modelcontextprotocol/server@2.4.0";
-import { criarServidor, linkWhatsApp, type Banco } from "../supabase/functions/agente/ferramentas.ts";
+import { criarServidor, linkWhatsApp, totaisEmAberto, type Banco } from "../supabase/functions/agente/ferramentas.ts";
 
 const chamadas: Array<[string, Record<string, unknown> | undefined]> = [];
 const respostas: Record<string, unknown> = {
@@ -146,6 +146,16 @@ c = await chama("buscar_os", {});
 confere("buscar_os sem número nem placa: erro sem ir ao banco", c.r?.isError === true && !c.fn);
 c = await chama("listar_os", {});
 confere("listar_os padrão = todas", c.fn === "agente_listar_os" && c.args?.p_etapa === "todas");
+{
+  const t: any = totaisEmAberto([
+    { numero: 1, etapa: "Orçamento em elaboração", total: 600, falta_receber: 600 },
+    { numero: 2, etapa: "Orçamento enviado, aguardando aprovação", total: 3500, falta_receber: 3500 },
+    { numero: 3, etapa: "Aprovado · em execução", total: 1000, falta_receber: 1000 },
+    { numero: 4, etapa: "Aguardando pagamento · veículo entregue", total: 2000, falta_receber: 750.5 }]);
+  confere("listar_os: orçamento fora do total em aberto", t.total_em_aberto === 1750.5 && t.os_no_total === 2);
+  confere("listar_os: orçamentos aparecem marcados, com valor, fora do total", t.orcamentos_fora_do_total.quantidade === 2 && t.orcamentos_fora_do_total.valor === 4100
+    && t.os.length === 4 && t.os[0].entra_no_total === false && t.os[2].entra_no_total === true);
+}
 c = await chama("saldos_das_contas", {});
 confere("saldos → saldos_contas", c.fn === "saldos_contas");
 c = await chama("contas_a_pagar", { ate: "2026-11-30" });

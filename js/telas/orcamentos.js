@@ -118,7 +118,7 @@ export function Orcamento({ id }) {
   const lancarFicha = lista => { setItens(l => l.concat(lista.map(x => ({ codigo: "", fornecedor: "", desconto: 0, horas: null, servico_id: null, fornecida_cliente: false, aprovado: null, ...x })))); setSujo(true); setFichaAberta(false); };
   const incluir = tipo => setModal({ _novo: true, id: uuid(), tipo, descricao: "", codigo: "", fornecedor: "", qtd: 1, valor_unit: 0, custo_unit: 0, desconto: 0, horas: null, fornecida_cliente: false, qualidade: tipo === "peca" ? "original" : "", aprovado: null });
 
-  const validar = () => !String(o.cliente.nome || "").trim() ? "Informe o cliente: escolha no cadastro ou digite o nome." : (!o.cliente_id && erroClienteDig(o.cliente)) ? erroClienteDig(o.cliente) : Number(o.desconto) > t.subtotal + 0.001 ? "O desconto não pode ser maior que o valor dos itens." : "";
+  const validar = () => !String(o.cliente.nome || "").trim() ? "Informe o cliente: escolha no cadastro ou digite o nome." : Number(o.desconto) > t.subtotal + 0.001 ? "O desconto não pode ser maior que o valor dos itens." : "";
   /** grava cabeçalho e itens numa transação (orcamento_salvar); mudanças = troca de situação junto */
   const gravar = async (mudancas = {}, aviso = "Orçamento salvo.") => {
     const e = validar(); if (e) { setErro(e); return null; }
@@ -143,7 +143,8 @@ export function Orcamento({ id }) {
         cliente: o.cliente_id ? { nome: String(o.cliente.nome).trim(), telefone: o.cliente.telefone || "" } : copiaClienteDig(o.cliente), veiculo: { ...o.veiculo, placa: normPlaca(o.veiculo.placa) },
         reclamacao: o.reclamacao, obs: o.obs, obs_internas: o.obs_internas, tabela_preco: o.tabela_preco, condicoes_pagamento: o.condicoes_pagamento, desconto: Number(o.desconto) || 0,
         validade: o.validade || "", situacao: o.situacao, motivo: o.motivo || "", ...mudancas, itens: itens.map((i, n) => ({ ...i, posicao: n + 1 })) });
-      avisar(aviso); setO(r); setItens(r.itens || []); setBaseRecl(r.reclamacao || ""); setSujo(false); setErro("");
+      // CPF/CNPJ digitado pela metade não trava o orçamento (v87): é ressalva — o número só não vai para o cadastro do cliente
+      avisar(aviso + (!o.cliente_id && erroClienteDig(o.cliente) ? " Atenção: CPF/CNPJ incompleto ou inválido, não vai para o cadastro do cliente." : "")); setO(r); setItens(r.itens || []); setBaseRecl(r.reclamacao || ""); setSujo(false); setErro("");
       if (novo && daAgenda) await api.agenda.salvar({ id: daAgenda.agendaId, orcamento_id: r.id, orc_numero: r.numero }).catch(() => avisar("O orçamento foi salvo, mas não ficou ligado ao agendamento.", true));
       if (novo) ir("/orcamento/" + r.id);
       return r;

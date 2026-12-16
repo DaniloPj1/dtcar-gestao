@@ -7,6 +7,7 @@
 //   os_abrir           — a ferramenta abrir_os do conector (O.S. nova; KM 0 quando o Danilo não informa).
 //   os_lancar          — a ferramenta lancar_itens_os do conector (só INCLUI itens em O.S. aberta; nunca altera nem apaga; descrição em CAIXA ALTA,
 //                        produto em quantidade inteira). O Jarvis informa o número da O.S. que ele mesmo abriu (assunto corrente do lado dele).
+//   salvar_cadastro    — a ferramenta salvar_cadastro do conector, SÓ para CRIAR cliente ou veículo (v89). Editar e excluir: 403.
 //   minhas_gravacoes   — lista o que o Jarvis gravou (histórico agente_acoes, linhas "jarvis:…").
 // Tudo que não é isso (aprovar, recusar, excluir, enviar, O.S., estoque, dinheiro, boleto, WhatsApp, e-mail…) devolve 403.
 // A ferramenta do conector roda aqui dentro com um "banco restrito": só as tabelas e funções que ela precisa, nada de apagar,
@@ -36,13 +37,14 @@ const CAMPOS_OS_ABRIR = new Set(["acao", "placa", "km", "reclamacao", "cliente_i
 const CAMPOS_OS_LANCAR = new Set(["acao", "numero", "itens", "lancar_mesmo_repetido", "pedido", "confirmar"]);
 const CAMPOS_OS_TECNICO = new Set(["acao", "numero", "tecnico", "pedido", "confirmar"]);
 const CAMPOS_ITEM = new Set(["tipo", "descricao", "qtd", "valor_unit", "custo_unit", "codigo", "peca_do_cliente"]);
+const CAMPOS_CADASTRO = new Set(["acao", "tipo", "campos", "pedido", "confirmar"]);
 const CAMPOS_MINHAS = new Set(["acao", "limite"]);
 
 const txt = (s: unknown) => (typeof s === "string" || typeof s === "number" ? String(s) : "").replace(/\s+/g, " ").trim();
 const normPlaca = (p: unknown) => String(p ?? "").toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 7);
 const soCampos = (c: Json, ok: Set<string>) => { const x = Object.keys(c).find((k) => !ok.has(k)); if (x) throw new PedidoRuim("Campo não aceito: " + x + "."); };
 
-export type Tipo = "placa" | "cpf" | "agendar" | "orcamento_buscar" | "orcamento_salvar" | "os_abrir" | "os_lancar" | "os_tecnico" | "minhas_gravacoes" | "preparar_envio" | "aprovar_envio" | "enviar";
+export type Tipo = "placa" | "cpf" | "agendar" | "orcamento_buscar" | "orcamento_salvar" | "os_abrir" | "os_lancar" | "os_tecnico" | "cadastro" | "minhas_gravacoes" | "preparar_envio" | "aprovar_envio" | "enviar";
 /** O pedido é de uma ação permitida? Ação desconhecida ou proibida: Proibido (403). Campo fora da lista: PedidoRuim (400). */
 export function classificar(corpo: unknown): Tipo {
   if (!corpo || typeof corpo !== "object" || Array.isArray(corpo)) throw new PedidoRuim("Pedido inválido.");
@@ -59,6 +61,10 @@ export function classificar(corpo: unknown): Tipo {
     case "abrir_os": case "os_abrir": soCampos(c, CAMPOS_OS_ABRIR); return "os_abrir";
     case "lancar_itens_os": case "os_lancar": soCampos(c, CAMPOS_OS_LANCAR); return "os_lancar";
     case "os_tecnico": soCampos(c, CAMPOS_OS_TECNICO); return "os_tecnico";
+    case "salvar_cadastro": {
+      if (["id", "codigo", "placa"].some((k) => k in c)) throw new Proibido("Editar e excluir cadastro não são permitidos ao Jarvis.");
+      soCampos(c, CAMPOS_CADASTRO); return "cadastro";
+    }
     case "minhas_gravacoes": soCampos(c, CAMPOS_MINHAS); return "minhas_gravacoes";
     case "preparar_envio": return "preparar_envio";   // os campos são conferidos em envios.ts (conferirEnvio)
     case "aprovar_envio": soCampos(c, new Set(["acao", "preview_id", "codigo"])); return "aprovar_envio";
@@ -76,6 +82,7 @@ export function bancoRestrito(adm: Db): Db {
       if (fn === "orcamento_salvar") return adm.rpc("jarvis_orcamento_salvar", args);
       if (fn === "agente_abrir_os") return adm.rpc("jarvis_abrir_os", args);
       if (fn === "agente_lancar_itens_os") return adm.rpc("jarvis_lancar_itens_os", args);
+      if (fn === "agente_fazer" && args.p_acao === "salvar_cadastro") return adm.rpc("jarvis_fazer_cadastro", args);   // só criar (a função confere)
       if (fn === "agente_fazer") return adm.rpc("jarvis_fazer_os_tecnico", args);   // só alterar_os com dados.tecnico (a função confere)
       return Promise.resolve({ data: null, error: { message: "Função não permitida ao Jarvis: " + fn } });
     },
@@ -103,7 +110,7 @@ export function lerRespostaMcp(t: string): { ok: boolean; dados?: unknown; erro?
   try { return { ok: true, dados: JSON.parse(tx) }; } catch { return { ok: true, dados: { texto: tx } }; }
 }
 
-export type Chamar = (ferramenta: "buscar_orcamento" | "orcamento" | "abrir_os" | "lancar_itens_os" | "alterar_os", args: Json) => Promise<{ ok: boolean; dados?: any; erro?: string }>;
+export type Chamar = (ferramenta: "buscar_orcamento" | "orcamento" | "abrir_os" | "lancar_itens_os" | "alterar_os" | "salvar_cadastro", args: Json) => Promise<{ ok: boolean; dados?: any; erro?: string }>;
 /** Roda uma ferramenta do conector "agente" aqui dentro (o MESMO código, com as mesmas validações e o fluxo prévia/confirmar) com o banco dado */
 export async function chamarFerramenta(banco: Db, ferramenta: string, args: Json, permitidas: string[]) {
   if (!permitidas.includes(ferramenta)) throw new Proibido("Ferramenta não permitida ao Jarvis.");
@@ -116,7 +123,7 @@ export async function chamarFerramenta(banco: Db, ferramenta: string, args: Json
   }));
   return lerRespostaMcp(await r.text());
 }
-export const chamarDoConector = (adm: Db): Chamar => (ferramenta, args) => chamarFerramenta(bancoRestrito(adm), ferramenta, args, ["buscar_orcamento", "orcamento", "abrir_os", "lancar_itens_os", "alterar_os"]);
+export const chamarDoConector = (adm: Db): Chamar => (ferramenta, args) => chamarFerramenta(bancoRestrito(adm), ferramenta, args, ["buscar_orcamento", "orcamento", "abrir_os", "lancar_itens_os", "alterar_os", "salvar_cadastro"]);
 
 export type DepsGravar = {
   adm: Db;
@@ -189,6 +196,14 @@ export async function osTecnico(c: Json, d: DepsGravar) {
   if (!tecnico) throw new PedidoRuim("Informe o nome do técnico responsável.");
   const args: Json = { numero: c.numero, dados: { tecnico }, confirmar: c.confirmar === true, pedido: ("[Jarvis] " + txt(c.pedido)).trim().slice(0, 300) };
   const r = await d.chamar("alterar_os", args);
+  return r.ok ? { ok: true, ...(r.dados as Json) } : { ok: false, erro: r.erro };
+}
+
+/** Cliente ou veículo NOVO. A ação do conector é sempre "criar": nunca vem de fora. */
+export async function cadastro(c: Json, d: DepsGravar) {
+  if (c.tipo !== "cliente" && c.tipo !== "veiculo") throw new PedidoRuim("tipo deve ser cliente ou veiculo.");
+  if (!c.campos || typeof c.campos !== "object" || Array.isArray(c.campos)) throw new PedidoRuim("Informe os campos.");
+  const r = await d.chamar("salvar_cadastro", { tipo: c.tipo, acao: "criar", campos: c.campos, confirmar: c.confirmar === true, pedido: ("[Jarvis] " + txt(c.pedido)).trim().slice(0, 300) });
   return r.ok ? { ok: true, ...(r.dados as Json) } : { ok: false, erro: r.erro };
 }
 

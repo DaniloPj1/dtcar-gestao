@@ -11,7 +11,7 @@
 //   reaproveita a lógica das funções "placa" e "cpf" (executar), sem copiar. A resposta é a mesma delas.
 //   Trava própria: no máximo JARVIS_LIMITE_DIA consultas PAGAS por dia (padrão 10), contadas em jarvis_consultas (supabase/v79.sql);
 //   a vaga é reservada antes de chamar a API paga.
-// GRAVAÇÕES (ver gravacoes.ts): agendar, orcamento_buscar, orcamento_salvar (só enquanto é orçamento), minhas_gravacoes.
+// GRAVAÇÕES (ver gravacoes.ts): agendar, orcamento_buscar, orcamento_salvar (só enquanto é orçamento), minhas_gravacoes, salvar_cadastro (só criar, v89).
 //   Com confirmar=false devolve a prévia e não grava. Cada gravação fica em agente_acoes (ferramenta "jarvis:…").
 // ENVIOS (ver envios.ts): preparar_envio -> aprovar_envio (código só na tela do Danilo) -> enviar. WhatsApp e e-mail, com prévia, hash e limite JARVIS_ENVIOS_DIA (padrão 20).
 //   NÃO existe aqui: aprovar/recusar/excluir orçamento, enviar a cliente, escrever em O.S., estoque, dinheiro, boleto, WhatsApp, e-mail.
@@ -28,7 +28,7 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 import * as placa from "../placa/index.ts";
 import * as cpf from "../cpf/index.ts";
 import { aprovarEnvio, bancoEnvio, enviar, prepararEnvio, type ChamarEnvio } from "./envios.ts";
-import { agendar, chamarDoConector, chamarFerramenta, classificar, minhasGravacoes, orcamentoBuscar, orcamentoSalvar, osAbrir, osLancar, osTecnico, PedidoRuim, Proibido, type Chamar } from "./gravacoes.ts";
+import { agendar, cadastro, chamarDoConector, chamarFerramenta, classificar, minhasGravacoes, orcamentoBuscar, orcamentoSalvar, osAbrir, osLancar, osTecnico, PedidoRuim, Proibido, type Chamar } from "./gravacoes.ts";
 
 // deno-lint-ignore no-explicit-any
 type Db = any;
@@ -178,6 +178,7 @@ export async function atender(req: Request, injetar: DepsAtender = {}): Promise<
     if (tipo === "os_abrir") return json(await osAbrir(c, d));
     if (tipo === "os_lancar") return json(await osLancar(c, d));
     if (tipo === "os_tecnico") return json(await osTecnico(c, d));
+    if (tipo === "cadastro") return json(await cadastro(c, d));
     return json(await minhasGravacoes(c, d));
   } catch (e) {
     if (e instanceof Proibido) return json({ ok: false, erro: e.message }, 403);

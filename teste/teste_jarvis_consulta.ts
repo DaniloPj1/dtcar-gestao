@@ -5,7 +5,7 @@
 const ok: string[] = [], falhas: string[] = [];
 const confere = (n: string, c: boolean, x = "") => (c ? ok : falhas).push(n + (x ? " (" + x + ")" : ""));
 const G: any = await import("../supabase/functions/jarvis-consulta/gravacoes.ts");
-const { classificar, Proibido, PedidoRuim, osAbrir, osLancar, osTecnico, agendar, orcamentoSalvar, orcamentoBuscar, minhasGravacoes, bancoRestrito, lerRespostaMcp } = G;
+const { classificar, Proibido, PedidoRuim, osAbrir, osLancar, osTecnico, cadastro, agendar, orcamentoSalvar, orcamentoBuscar, minhasGravacoes, bancoRestrito, lerRespostaMcp } = G;
 const AGORA = new Date("2026-12-08T15:00:00Z");
 
 const lanca = (f: () => unknown) => { try { f(); return null; } catch (e) { return e; } };
@@ -73,6 +73,20 @@ const base = () => ({
   const rr: any[] = []; const br = bancoRestrito({ rpc: (f: string) => { rr.push(f); return Promise.resolve({}); }, from: () => ({}) });
   await br.rpc("agente_abrir_os", {}); await br.rpc("agente_lancar_itens_os", {}); const nega: any = await br.rpc("agente_receber_os", {});
   confere("banco restrito liga só as duas funções novas", rr.join() === "jarvis_abrir_os,jarvis_lancar_itens_os" && !!nega.error);
+}
+
+// ---------- cadastro (v89): só criar
+{
+  confere("salvar_cadastro passa", classificar({ acao: "salvar_cadastro", tipo: "cliente", campos: { nome: "A" } }) === "cadastro");
+  for (const k of ["id", "codigo", "placa"]) confere("403 para cadastro com " + k, lanca(() => classificar({ acao: "salvar_cadastro", tipo: "veiculo", campos: {}, [k]: "x" })) instanceof Proibido);
+  const ch: any[] = [];
+  const dd: any = { adm: bancoFalso(base()), chamar: async (f: string, a: any) => { ch.push({ f, a }); return { ok: true, dados: { gravado: a.confirmar === true } }; } };
+  await cadastro({ acao: "salvar_cadastro", tipo: "veiculo", campos: { placa: "QZX9K87" } }, dd);
+  confere("cadastro: sempre criar, prévia por padrão", ch[0].f === "salvar_cadastro" && ch[0].a.acao === "criar" && ch[0].a.confirmar === false && ch[0].a.pedido === "[Jarvis]", JSON.stringify(ch[0]));
+  confere("cadastro: tipo errado: 400", await cadastro({ tipo: "ordem", campos: {} }, dd).then(() => false, (e: any) => e instanceof PedidoRuim));
+  const rr: string[] = []; const br = bancoRestrito({ rpc: (f: string) => { rr.push(f); return Promise.resolve({}); }, from: () => ({}) });
+  await br.rpc("agente_fazer", { p_acao: "salvar_cadastro" }); await br.rpc("agente_fazer", { p_acao: "alterar_os" });
+  confere("banco restrito: cadastro e técnico em funções separadas", rr.join() === "jarvis_fazer_cadastro,jarvis_fazer_os_tecnico", rr.join());
 }
 
 // ---------- agendar

@@ -118,8 +118,10 @@ async function chamar(db: Banco, fn: string, args: Record<string, unknown> = {})
 
 /** Regra do Danilo (15/12/2026): orçamento (em elaboração ou aguardando aprovação) aparece na lista, com o valor, mas NÃO entra na soma
  *  do "em aberto" até virar O.S. aprovada, em execução. Marca cada O.S. e devolve os totais já separados. */
-export function totaisEmAberto(lista: unknown) {
-  if (!Array.isArray(lista)) return lista;
+export function totaisEmAberto(entrada: unknown) {
+  // o banco (agente_listar_os) devolve { etapa, ordens: [...], quantidade }; aceita também a lista pura
+  const lista = Array.isArray(entrada) ? entrada : (entrada as any)?.ordens;
+  if (!Array.isArray(lista)) return entrada;
   const ehOrc = (o: any) => String(o?.etapa ?? "").startsWith("Orçamento");
   const num = (v: unknown) => Number(v) || 0;
   const marcadas = lista.map((o: any) => ({ ...o, entra_no_total: !ehOrc(o) }));
@@ -127,6 +129,7 @@ export function totaisEmAberto(lista: unknown) {
   const orc = marcadas.filter((o) => !o.entra_no_total);
   const arred = (n: number) => Math.round(n * 100) / 100;
   return {
+    ...(Array.isArray(entrada) ? {} : { etapa: (entrada as any).etapa }),
     total_em_aberto: arred(soma.reduce((t, o) => t + num(o.falta_receber), 0)),
     os_no_total: soma.length,
     orcamentos_fora_do_total: { quantidade: orc.length, valor: arred(orc.reduce((t, o) => t + num(o.total), 0)) },

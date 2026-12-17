@@ -156,6 +156,13 @@ confere("listar_os padrão = todas", c.fn === "agente_listar_os" && c.args?.p_et
   confere("listar_os: orçamentos aparecem marcados, com valor, fora do total", t.orcamentos_fora_do_total.quantidade === 2 && t.orcamentos_fora_do_total.valor === 4100
     && t.os.length === 4 && t.os[0].entra_no_total === false && t.os[2].entra_no_total === true);
 }
+{
+  // formato real do banco: objeto { etapa, ordens, quantidade }
+  const t: any = totaisEmAberto({ etapa: "todas", quantidade: 2, ordens: [
+    { numero: 1, etapa: "Orçamento enviado, aguardando aprovação", total: 5637, falta_receber: 5637 },
+    { numero: 2, etapa: "Aprovado · em execução", total: 1000, falta_receber: 1000 }] });
+  confere("listar_os: formato { ordens } do banco também separa o orçamento", t.total_em_aberto === 1000 && t.os_no_total === 1 && t.orcamentos_fora_do_total.valor === 5637 && t.os.length === 2 && t.etapa === "todas");
+}
 c = await chama("saldos_das_contas", {});
 confere("saldos → saldos_contas", c.fn === "saldos_contas");
 c = await chama("contas_a_pagar", { ate: "2026-11-30" });

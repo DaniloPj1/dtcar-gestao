@@ -5,13 +5,13 @@
 // pelo da main que tem a mudança e publique a função "email" de novo (o teste_anexos confere que o commit existe).
 // jsPDF na mesma versão do vendor/jspdf.umd.min.js do site.
 import { jsPDF } from "npm:jspdf@2.5.1";
-import { pdfEntrada, pdfOrcamento, pdfOS, usarLeitorImagem } from "https://raw.githubusercontent.com/DaniloPj1/dtcar-gestao/f78ac931181e0392fdae8c522ef8c97dd6c5036a/js/pdf.js";
-import { nomePdf, pdfBoletos } from "https://raw.githubusercontent.com/DaniloPj1/dtcar-gestao/f78ac931181e0392fdae8c522ef8c97dd6c5036a/js/boletopdf.js";
-import * as mensagens from "https://raw.githubusercontent.com/DaniloPj1/dtcar-gestao/f78ac931181e0392fdae8c522ef8c97dd6c5036a/js/mensagens.js";
-import { pdfOSRecibo, usarLeitorImagem as usarLeitorRecibo } from "https://raw.githubusercontent.com/DaniloPj1/dtcar-gestao/f78ac931181e0392fdae8c522ef8c97dd6c5036a/js/pdfrecibo.js";
-import { osQuitada } from "https://raw.githubusercontent.com/DaniloPj1/dtcar-gestao/f78ac931181e0392fdae8c522ef8c97dd6c5036a/js/osrecibo.js";
-import { pdfResumoOS, usarLeitorImagem as usarLeitorResumo } from "https://raw.githubusercontent.com/DaniloPj1/dtcar-gestao/f78ac931181e0392fdae8c522ef8c97dd6c5036a/js/pdfresumo.js";
-import { etapaNoResumo, dadosResumoOS, nomeArquivoResumo } from "https://raw.githubusercontent.com/DaniloPj1/dtcar-gestao/f78ac931181e0392fdae8c522ef8c97dd6c5036a/js/resumoos.js";
+import { pdfEntrada, pdfOrcamento, pdfOS, usarLeitorImagem } from "https://raw.githubusercontent.com/DaniloPj1/dtcar-gestao/a7230615022c10d5b0fe0c80a54acd6d889a0314/js/pdf.js";
+import { nomePdf, pdfBoletos } from "https://raw.githubusercontent.com/DaniloPj1/dtcar-gestao/a7230615022c10d5b0fe0c80a54acd6d889a0314/js/boletopdf.js";
+import * as mensagens from "https://raw.githubusercontent.com/DaniloPj1/dtcar-gestao/a7230615022c10d5b0fe0c80a54acd6d889a0314/js/mensagens.js";
+import { pdfOSRecibo, usarLeitorImagem as usarLeitorRecibo } from "https://raw.githubusercontent.com/DaniloPj1/dtcar-gestao/a7230615022c10d5b0fe0c80a54acd6d889a0314/js/pdfrecibo.js";
+import { osQuitada } from "https://raw.githubusercontent.com/DaniloPj1/dtcar-gestao/a7230615022c10d5b0fe0c80a54acd6d889a0314/js/osrecibo.js";
+import { pdfResumoOS, usarLeitorImagem as usarLeitorResumo } from "https://raw.githubusercontent.com/DaniloPj1/dtcar-gestao/a7230615022c10d5b0fe0c80a54acd6d889a0314/js/pdfresumo.js";
+import { etapaNoResumo, dadosResumoOS, nomeArquivoResumo } from "https://raw.githubusercontent.com/DaniloPj1/dtcar-gestao/a7230615022c10d5b0fe0c80a54acd6d889a0314/js/resumoos.js";
 import type { Geradores } from "./anexos.ts";
 export { mensagens };
 

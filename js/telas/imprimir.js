@@ -44,7 +44,7 @@ function TabelaItens({ titulo, itens, valores, total }) {
     ${valores ? html`<tfoot><tr><td colspan=${cols - 1}>${total[0]}</td><td class="num">${reais(total[1])}</td></tr></tfoot>` : null}</table>`;
 }
 
-/* ---------------- O.S. em A4: uma folha, só o que foi preenchido ---------------- */
+/* ---------------- O.S. em A4: só o que foi preenchido; nunca encolhe — passa para a página seguinte e o fecho (totais, termo, assinaturas) fica inteiro na última (17/12/2026) ---------------- */
 function ViaOS({ o, cli, vei, valores, via, nVias }) {
   const { cfg } = useApp();
   const aprov = ["execucao", "pronto", "entregue", "recusado"].includes(o.status) && o.itens.some(i => i.aprovado === true);
@@ -74,6 +74,7 @@ function ViaOS({ o, cli, vei, valores, via, nVias }) {
     <${TabelaItens} titulo="Serviços" itens=${lista.filter(i => i.tipo === "servico")} valores=${valores} total=${["Total de serviços", t.servicos]} />
     <${TabelaItens} titulo="Serviços de terceiros" itens=${lista.filter(i => i.tipo === "terceiro")} valores=${valores} total=${["Total de serviços de terceiros", t.terceiros]} />
     ${o.obs_execucao ? html`<section class="imp-bloco imp-texto"><p><b>Observações:</b> ${o.obs_execucao}</p></section>` : null}
+    <div class="imp-fecho">
     <section class="imp-resumo">
       <div class="imp-grade g2">
         <${Par} r="Responsável" v=${o.mecanico_nome} /><${Par} r="Consultor" v=${o.consultor_nome} />
@@ -90,6 +91,7 @@ function ViaOS({ o, cli, vei, valores, via, nVias }) {
       : html`<div class="imp-assins"><${Assinatura} rotulo="Cliente" nome=${o.cliente.nome} img=${o.assinatura_entrega} /><${Assinatura} rotulo="Oficina" /></div>
         ${o.aprovacao ? html`<p class="imp-nota">Autorizado por ${o.aprovacao.por} em ${fmtDataHora(o.aprovacao.em)} (${o.aprovacao.forma}). Na retirada, o cliente declara receber o veículo com os serviços executados e testados.</p>` : null}`}
     <footer class="imp-rodape">Não vale como recibo de pagamento</footer>
+    </div>
   </article>`;
 }
 

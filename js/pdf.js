@@ -27,7 +27,8 @@ function novoDoc(limite = H - 16) {
   const d = { doc, y: M };
   d.cor = c => doc.setTextColor(c[0], c[1], c[2]);
   d.fonte = (estilo, tam) => { doc.setFont("helvetica", estilo); doc.setFontSize(tam); };
-  d.espaco = alt => { if (d.y + alt > limite) { doc.addPage(); d.y = M; return true; } return false; };
+  d.aoQuebrar = null; // desenha o cabeçalho de continuação nas páginas seguintes (só a O.S./orçamento usa)
+  d.espaco = alt => { if (d.y + alt > limite) { doc.addPage(); d.y = M; if (d.aoQuebrar) d.aoQuebrar(); return true; } return false; };
   d.linhaH = (y, cor = LINHA, larg = 0.25) => { doc.setDrawColor(cor[0], cor[1], cor[2]); doc.setLineWidth(larg); doc.line(M, y, W - M, y); };
   return d;
 }
@@ -296,7 +297,7 @@ function tabelaOS(d, tituloTab, itens, total) {
     const linhasDesc = doc.splitTextToSize(desc, cols[0].w - 3.6);
     const ref = comRef ? doc.splitTextToSize(i.codigo || "", 26 - 3.6) : [];
     const alt = Math.max(linhasDesc.length, ref.length || 1) * 3.8 + 2.6;
-    if (d.espaco(alt)) cabec();
+    if (d.espaco(alt + (i === itens[itens.length - 1] ? 6.3 + 3 : 0))) cabec(); // a última linha leva o total junto: ele nunca fica sozinho
     const t = [linhasDesc];
     if (comRef) t.push(ref);
     t.push(i.horas ? qtdFmt(i.horas) + " h" : qtdFmt(i.qtd), i.fornecida_cliente ? "—" : reais(i.valor_unit));
@@ -313,27 +314,15 @@ function tabelaOS(d, tituloTab, itens, total) {
   d.y += 6.3 + 3;
 }
 
-/* Uma folha A4 só (pedido do Danilo, 02/12/2026): orçamento/O.S. que passaria de uma folha é encolhido por inteiro (letra, tabelas
-   e margens na mesma proporção) até caber, sem cortar nada. Mede primeiro a altura que o documento ocupa; se couber como sempre,
-   sai igual a antes. Abaixo de ESCALA_MINIMA a letra ficaria pequena demais para ler: aí continua em mais de uma folha.
-   Com fotos do serviço também continua em mais de uma folha (as fotos ficam depois, em páginas próprias). ext.umaFolha = false desliga. */
-export const ESCALA_MINIMA = 0.62;
-export async function pdfOS(o, cfg, ext = {}) {
-  const comFotos = (o.fotos || []).some(f => f.etapa !== "entrada");
-  if (ext.umaFolha === false || comFotos) return desenharOS(o, cfg, ext, {});
-  const { yFim } = await desenharOS(o, cfg, ext, { medir: true });
-  if (yFim <= H - 16) return desenharOS(o, cfg, ext, {});
-  const f = (H - 2 * M) / (yFim - M);
-  if (f < ESCALA_MINIMA) return desenharOS(o, cfg, ext, {});
-  return desenharOS(o, cfg, ext, { escala: Math.min(1, f) });
-}
+/* Orçamento e O.S. NUNCA são encolhidos (pedido do Danilo, 17/12/2026, ORC-00039): a letra fica sempre no tamanho normal e o
+   documento passa para a página seguinte quando precisa. Regras do padrão único (PDF do botão, e-mail, WhatsApp e impressão da tela):
+   (1) cabeçalho de continuação nas páginas 2 em diante (empresa, nº do documento, placa); (2) o cabeçalho de cada tabela se repete
+   e o total da tabela nunca fica sozinho numa página; (3) totais, termo e assinatura ficam SEMPRE juntos, na última página.
+   Substituiu o "uma folha só" de 02/12/2026, que deixava a letra miúda nos orçamentos grandes. */
+export async function pdfOS(o, cfg, ext = {}) { return desenharOS(o, cfg, ext, {}); }
 
 async function desenharOS(o, cfg, ext, modo) {
-  const d = novoDoc(modo.medir || modo.escala ? 1e9 : undefined), { doc } = d;
-  if (modo.escala) { // encolhe a página inteira, presa ao topo e centralizada
-    const f = modo.escala, k = doc.internal.scaleFactor;
-    doc.internal.write("q " + f.toFixed(5) + " 0 0 " + f.toFixed(5) + " " + (((W - f * W) / 2) * k).toFixed(3) + " " + (((1 - f) * H) * k).toFixed(3) + " cm");
-  }
+  const d = novoDoc(), { doc } = d;
   const cli = ext.cli || null, vei = ext.vei || null;
   const c = o.cliente || {}, v = o.veiculo || {}, itensTodos = o.itens || [];
   // ext.orcamento: o orçamento (itens não recusados), mesmo com a O.S. já aprovada (pedido do botão/anexo "orçamento")
@@ -344,6 +333,16 @@ async function desenharOS(o, cfg, ext, modo) {
   const dias = Number(o.garantia_dias) || Number(cfg.garantiaDias) || 90;
   const termo = orc ? (cfg.termoOrcamento || TERMO_ORCAMENTO)
     : (cfg.termoGarantia || TERMO_GARANTIA).replace(/\{dias\}/g, String(dias)) + (o.status === "entregue" ? " Garantia válida até " + fmtData(somaDias(o.entregue_em, dias)) + "." : "");
+
+  // ---- cabeçalho de continuação (páginas 2 em diante): quem é o documento, sem repetir o quadro inteiro
+  const numeroDoc = ext.numeroTexto || "Nº " + String(o.numero ?? "").padStart(5, "0");
+  d.aoQuebrar = () => {
+    d.fonte("bold", 9.5); d.cor(TINTA); doc.text(cfg.nome || "Oficina", M, d.y + 4);
+    doc.text((orc ? "ORÇAMENTO " : "ORDEM DE SERVIÇO ") + numeroDoc, W - M, d.y + 4, { align: "right" });
+    d.fonte("normal", 8); d.cor(TEXTO2);
+    doc.text([exPlaca(v.placa), [v.marca, v.modelo].filter(Boolean).join(" "), c.nome].filter(Boolean).join("  ·  ") + "  ·  continuação", M, d.y + 8.4);
+    d.y += 10.5; d.linhaH(d.y, TINTA, 0.5); d.y += 3.5;
+  };
 
   // ---- cabeçalho: logo · empresa · título, número e data
   let xT = M;
@@ -411,7 +410,11 @@ async function desenharOS(o, cfg, ext, modo) {
   const altLinha = []; for (let i = 0; i < celulas.length; i += 2) altLinha.push(3.4 + Math.max(...celulas.slice(i, i + 2).map(cc => cc.t.length)) * 3.8 + 1);
   const altEsq = altLinha.reduce((s, a) => s + a, 0);
   const altDir = (linhasTot.length > 1 ? linhasTot.length * 4.6 : 0) + 8;
-  d.espaco(Math.max(altEsq, altDir) + 4);
+  // Fecho (resumo + totais + termo + assinaturas) sempre inteiro e na ÚLTIMA página: reserva a altura de tudo de uma vez.
+  d.fonte("normal", 7.2); const tlFecho = doc.splitTextToSize(termo, CW);
+  const notaFecho = !orc && o.aprovacao ? "Autorizado por " + o.aprovacao.por + " em " + fmtDataHora(o.aprovacao.em) + " (" + o.aprovacao.forma + "). Na retirada, o cliente declara receber o veículo com os serviços executados e testados." : "";
+  d.fonte("normal", 7.8); const nlFecho = notaFecho ? doc.splitTextToSize(notaFecho, CW) : [];
+  d.espaco(Math.max(altEsq, altDir) + 4 + tlFecho.length * 3.1 + 2 + 30 + nlFecho.length * 3.4 + 8);
   d.linhaH(d.y, BORDA, 0.25); d.y += 2.5;
   let yy = d.y;
   for (let i = 0; i < celulas.length; i += 2) {
@@ -452,10 +455,8 @@ async function desenharOS(o, cfg, ext, modo) {
   d.linhaH(d.y + 0.5, BORDA, 0.25);
   d.fonte("bold", 7.2); d.cor(ROT); doc.text("NÃO VALE COMO RECIBO DE PAGAMENTO", W / 2, d.y + 4, { align: "center" }); d.y += 7;
 
-  if (modo.medir) return { yFim: d.y };
   // ---- fotos do serviço (o PDF leva; a impressão não)
   await gradeFotos(d, (o.fotos || []).filter(f => f.etapa !== "entrada"), "FOTOS DO SERVIÇO");
-  if (modo.escala) doc.internal.write("Q");
   const n = doc.getNumberOfPages();
   if (n > 1) rodape(d, (ext.numeroTexto || numOS(o.numero)) + "  ·  " + (orc ? "Orçamento" : "Ordem de serviço") + "  ·  " + exPlaca(v.placa) + "  ·  " + (cfg.nome || ""));
   return doc.output("blob");

@@ -1078,7 +1078,13 @@ body{font-size:15px}
   .os-a4 .imp-tab th{font-size:8.5px}
   .os-a4 .imp-termo{font-size:8.5px}
   .os-a4 .imp-totais .tot{font-size:13px}
+  /* padrão único de várias folhas (17/12/2026): fecho inteiro na última página; total da tabela só no fim dela; cabeçalho da tabela repete */
+  .os-a4 .imp-fecho{break-inside:avoid;display:flex;flex-direction:column;gap:4px}
+  .os-a4 .imp-tab thead{display:table-header-group}
+  .os-a4 .imp-tab tfoot{display:table-row-group}
+  .os-a4 .imp-tab tbody tr:last-child{break-after:avoid}
 }
+.os-a4 .imp-fecho{display:flex;flex-direction:column;gap:6px}
 .painel-topo>*{min-width:0;max-width:100%}
 .periodo{scrollbar-width:none}
 .periodo::-webkit-scrollbar{display:none}

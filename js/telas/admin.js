@@ -40,7 +40,7 @@ export function Mais() {
       ${pode(perfil, "verValores") ? it("/relatorios", "Relatórios", "Histórico de serviços, faturamento, caixa, contas, estoque e mais", I.grafico) : null}
       <h3 class="lst-sec">Sistema</h3>
       ${pode(perfil, "ajustes") ? it("/equipe", "Equipe", "Liberar acessos e definir papéis", I.pessoas) : null}
-      ${pode(perfil, "ajustes") ? it("/app-mecanico", "App do celular (APK)", "Download do app e itens da lista do mecânico", I.carro) : null}
+      ${pode(perfil, "ajustes") ? it("/app-mecanico", "App do celular (APK)", "Download do app, quem usa e itens da lista", I.carro) : null}
       ${pode(perfil, "ajustes") ? it("/ajustes", "Ajustes da oficina", "Dados, valor-hora, margens, garantia, termos e impressão", I.ajuste) : null}
       ${it("/dados-locais", "Dados neste computador", "Pasta de dados no PC, cópia para trabalhar sem internet e O.S. aguardando envio", I.caixa)}
       ${pode(perfil, "ajustes") ? it("/backup", "Backup", "Baixar uma cópia de todos os dados ou restaurar", I.nuvem) : null}

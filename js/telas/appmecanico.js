@@ -1,6 +1,6 @@
-// Tela "App do mecânico › Itens da lista" (administrador): escolhe o que o mecânico vê para marcar no app, por sistema.
+// Tela "Equipe e app › App do sistema" (administrador): download do App DTCar, quem usa o app e os itens da lista, por sistema.
 // Pedido do Danilo em 15/11/2026. Tudo fica em cfg.appMecanico (tabela config); o padrão e a mescla estão em js/appmecanico.js,
-// o mesmo arquivo que o app do mecânico (/mecanico/) lê. Cada ação grava na hora.
+// o mesmo arquivo que o App DTCar (app/telas.js) lê. Cada ação grava na hora. (O app do mecânico antigo, /mecanico/, foi aposentado em 19/12/2026.)
 import { html, useState } from "../lib.js";
 import { api } from "../api.js";
 import { PAPEIS } from "../regras.js";
@@ -26,7 +26,7 @@ export function AppMecanico() {
     const am = JSON.parse(JSON.stringify(cfg.appMecanico || {})); am.sistemas = am.sistemas || {}; am.sistemas[sid] = am.sistemas[sid] || {};
     const a = am.sistemas[sid]; a.ocultos = a.ocultos || []; a.renomes = a.renomes || {}; a.opcoes = a.opcoes || {}; a.novos = a.novos || [];
     mut(a); setSalvando(true);
-    try { await api.salvarConfig({ ...cfg, appMecanico: am }); await recarregar(["config"]); avisar(msg || "Salvo. O app do mecânico mostra na próxima vez que abrir."); return true; }
+    try { await api.salvarConfig({ ...cfg, appMecanico: am }); await recarregar(["config"]); avisar(msg || "Salvo. O app do celular mostra na próxima vez que abrir."); return true; }
     catch (e) { avisar(e.message, true); return false; } finally { setSalvando(false); }
   };
   const chaveOculto = p => p.padrao ? p.orig : p.id;
@@ -60,8 +60,8 @@ export function AppMecanico() {
       <span class="dica">Ligue o app de cada pessoa e marque as telas que ela vê. Sem mexer, administrador e consultor entram com todas as telas e o mecânico não entra. O login e a senha são criados na tela Equipe. Vale na próxima vez que a pessoa abrir o app.</span>
       <div class="lista">${usuarios.map(p => html`<div class="linha" key=${p.id}><span class="meio"><strong>${p.nome}</strong><span>${PAPEIS[p.papel] || p.papel}</span></span><${AcessoApp} p=${p} cfg=${cfg} salvar=${salvarAcesso} /></div>`)}</div>
     </section>
-    <section class="card"><h2>Itens da lista do mecânico no app</h2>
-      <span class="dica">É o que o mecânico vê para marcar ao receber um veículo, separado por sistema. Cada mudança vale na hora; o app pega na próxima vez que for aberto.</span>
+    <section class="card"><h2>Itens da lista no app</h2>
+      <span class="dica">É o que aparece no app para marcar no pedido de orçamento e na O.S., separado por sistema. Cada mudança vale na hora; o app pega na próxima vez que for aberto.</span>
       <div class="seg" role="group" aria-label="Sistema">${SISTEMAS_PADRAO.map(s => html`<button type="button" key=${s.id} aria-pressed=${s.id === sid ? "true" : "false"} onClick=${() => setSid(s.id)}>${s.nome}</button>`)}</div>
       <div class="am-lista">${pecas.map(p => html`<div key=${p.id} class=${"am-linha" + (p.oculto ? " am-off" : "")}>
         <span class="am-ic"><${Icone} nome=${p.icone} /></span>
@@ -74,11 +74,11 @@ export function AppMecanico() {
     </section>
     ${ed ? html`<${Modal} titulo=${ed.id ? "Editar item" : "Novo item · " + sis.nome} onFechar=${() => setEd(null)}>
       <${Campo} id="am-nome" rotulo="Nome do item"><${Texto} id="am-nome" valor=${ed.nome} onMuda=${v => set({ nome: v })} /></${Campo}>
-      ${ed.padrao ? null : html`<${Campo} rotulo="Como o mecânico marca"><${Seg} rotulo="Como marca" opcoes=${Object.entries(TIPOS).map(([k, t]) => [t, k])} valor=${TIPOS[ed.tipo]} onEscolha=${(t, k) => set({ tipo: k })} /></${Campo}>
+      ${ed.padrao ? null : html`<${Campo} rotulo="Como se marca"><${Seg} rotulo="Como marca" opcoes=${Object.entries(TIPOS).map(([k, t]) => [t, k])} valor=${TIPOS[ed.tipo]} onEscolha=${(t, k) => set({ tipo: k })} /></${Campo}>
         <div class="campo"><label>Ícone</label><div class="am-grade">${ICONES.map(i => html`<button type="button" key=${i[0]} title=${i[1]} aria-label=${i[1]} aria-pressed=${ed.icone === i[0] ? "true" : "false"} onClick=${() => set({ icone: i[0] })}><${Icone} nome=${i[0]} /></button>`)}</div></div>`}
-      ${ed.fixo ? html`<span class="dica">A posição deste item (Dianteira | Traseira | As 2) é fixa.</span>` : html`<${Campo} rotulo="Posição / opções para o mecânico marcar">
+      ${ed.fixo ? html`<span class="dica">A posição deste item (Dianteira | Traseira | As 2) é fixa.</span>` : html`<${Campo} rotulo="Posição / opções para marcar">
         ${ed.padrao ? null : html`<${Seg} rotulo="Posição" opcoes=${POS} valor=${(POS.find(x => x[1] === ed.pos) || POS[0])[0]} onEscolha=${(t, k) => set({ pos: k })} />`}
-        ${ed.padrao || ed.pos === "opcoes" ? html`<${Texto} id="am-ops" valor=${ed.opcoes} placeholder="Ex.: Interna, Externa" onMuda=${v => set({ opcoes: v, pos: "opcoes" })} /><span class="dica">Separe por vírgula. O mecânico pode marcar mais de uma (ex.: interna e externa). Em branco, volta ao padrão.</span>` : null}</${Campo}>`}
+        ${ed.padrao || ed.pos === "opcoes" ? html`<${Texto} id="am-ops" valor=${ed.opcoes} placeholder="Ex.: Interna, Externa" onMuda=${v => set({ opcoes: v, pos: "opcoes" })} /><span class="dica">Separe por vírgula. Pode marcar mais de uma (ex.: interna e externa). Em branco, volta ao padrão.</span>` : null}</${Campo}>`}
       <div class="acoes"><button type="button" class="btn" onClick=${() => setEd(null)}>Cancelar</button><button type="button" class="btn btn-pri" disabled=${salvando} onClick=${salvarEd}>${salvando ? "Salvando…" : "Salvar"}</button></div>
     </${Modal}>` : null}
   </div>`;

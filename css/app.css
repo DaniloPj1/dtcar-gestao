@@ -1943,7 +1943,7 @@ button.kpi{text-align:left;font:inherit;color:inherit;cursor:pointer}
 .lf-linha{display:flex;align-items:center;gap:8px;padding:7px 0;border-bottom:1px solid #e3e6ea;flex-wrap:wrap}
 .lf-linha select{flex:1 1 220px;min-width:0}.lf-desc{flex:1 1 200px}.lf-qtd{width:72px}
 .lf-sem{opacity:.85}
-/* App do mecânico › itens da lista (tela do administrador; não muda nada do celular nem das outras telas) */
+/* App do sistema › itens da lista (tela do administrador; não muda nada do celular nem das outras telas) */
 .am-lista{display:flex;flex-direction:column;gap:8px}
 .am-linha{display:flex;align-items:center;gap:12px;padding:10px 12px;border:1px solid var(--line);border-radius:var(--r);background:var(--surface-2);min-width:0}
 .am-linha.am-off{opacity:.55}

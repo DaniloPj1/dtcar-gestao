@@ -1,6 +1,6 @@
-// Corretor de escrita de oficina — o MESMO do app do mecânico (mecanico/app.js), agora como módulo para o
-// App DTCar (app/telas.js) usar no pedido de orçamento. MUDOU UMA REGRA AQUI? Mude também a cópia do
-// mecanico/app.js (ele não é módulo) e rode node teste/teste_corretor.mjs, que confere os casos nos dois.
+// Corretor de escrita de oficina (veio do app do mecânico antigo, aposentado em 19/12/2026), como módulo para o
+// App DTCar (app/telas.js) usar no pedido de orçamento. MUDOU UMA REGRA AQUI? Rode node teste/teste_corretor.mjs,
+// que confere os casos de teste/casos_corretor.json.
 // novoVocabulario(descricoes): descricoes = [{descricao, tipo}] das O.S. já lançadas (as mais novas);
 // sem elas o corretor ainda funciona com o glossário fixo e as abreviações.
 function semAcento(t) { return String(t == null ? '' : t).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase(); }

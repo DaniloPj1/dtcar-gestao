@@ -36,9 +36,9 @@ export function traduzErro(e) {
 
 const COLS_ORDENS = "id,numero,status,cliente,veiculo,cliente_id,veiculo_id,km_entrada,total,custo,desconto,criado_em,atualizado_em,entregue_em,consultor_nome,mecanico_id,mecanico_nome,previsao_entrega,previsao_hora,orcamento_enviado_em,validade_orcamento,reclamacao,forma_pagamento,garantia_dias,km_saida,box,situacao,contato,ck_feito:checkin->feito,legado:checkin->legado->numero,legado_receber:checkin->legado->a_receber";
 const COLS_V11 = ",recebido,finalizada_em,motivo_cancelamento"; // colunas do supabase/v11.sql
-let temV11 = true, temReceber = true, temV18 = null, temBoletos = null, semV60 = false;
+let temV11 = true, temReceber = true, temV18 = null, temBoletos = null, semV60 = false;   // semV60: v60 (mecânico no agendamento, serviço pelo app) ainda não rodado, descoberto na 1ª gravação
 let temV91 = null; // v91 (fotos dos carros em veiculo_figuras): descoberto na primeira leitura das fotos
-const semTabelaFiguras = e => /PGRST205/i.test((e && e.code) || "") || /veiculo_figuras[^\n]*(does not exist|schema cache)|(does not exist|schema cache)[^\n]*veiculo_figuras/i.test((e && e.message) || "");   // semV60: v60 (mecânico no agendamento, serviço pelo app) ainda não rodado, descoberto na 1ª gravação
+const semTabelaFiguras = e => /PGRST205/i.test((e && e.code) || "") || /veiculo_figuras[^\n]*(does not exist|schema cache)|(does not exist|schema cache)[^\n]*veiculo_figuras/i.test((e && e.message) || "");
 let temFixas = null, fixasGeradasEm = 0; // despesa fixa (supabase/v43.sql)
 /** grava sem a coluna nova da v18 (conta de origem/destino) se o banco ainda não tiver o supabase/v18.sql */
 async function semColunaV18(linha, coluna, gravar) {

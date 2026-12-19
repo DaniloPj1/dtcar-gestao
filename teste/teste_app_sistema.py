@@ -602,8 +602,10 @@ try:
         fer = pg.evaluate("""async () => { const m = await import('./telas.js'); const f26 = m.feriadosDoAno(2026), f27 = m.feriadosDoAno(2027), f25 = m.feriadosDoAno(2025);
           return [f26['2026-04-03'], f26['2026-02-16'], f26['2026-02-17'], f26['2026-06-04'], f26['2026-04-13'], f27['2027-03-26'], f25['2025-04-18'], f26['2026-08-22'], f26['2026-11-20']]; }""")
         t(fer == ['Sexta-feira Santa', 'Carnaval', 'Carnaval', 'Corpus Christi', 'N. Sra. da Penha (ES)', 'Sexta-feira Santa', 'Sexta-feira Santa', 'Aniversário de Colatina', 'Consciência Negra'], 'feriados móveis e locais certos: %s' % fer)
-        while 'dezembro' not in pg.locator('#ag-mes').inner_text(): pg.click('button[aria-label="Mês anterior"]'); pg.wait_for_timeout(150)
-        while 'dezembro' in pg.locator('#ag-mes').inner_text(): pg.click('button[aria-label="Mês anterior"]'); pg.wait_for_timeout(150)
+        # volta até o mês atual (o botão desabilita nele) — independe do mês em que o teste roda (em dezembro falhava)
+        for _ in range(14):
+            if pg.locator('button[aria-label="Mês anterior"]').is_disabled(): break
+            pg.click('button[aria-label="Mês anterior"]'); pg.wait_for_timeout(150)
         t(pg.locator('button[aria-label="Mês anterior"]').is_disabled(), 'não volta para antes do mês atual')
         pg.click('.btn-chip:has-text("Freios")'); pg.click('.hora:has-text("09:30")'); pg.locator('.cal-dia:not([disabled])').last.click(); pg.wait_for_timeout(200)
         dia_escolhido = pg.locator('.cal-dia[aria-pressed=true]').get_attribute('aria-label')
@@ -677,10 +679,13 @@ try:
         pg.click('[data-indicacao="ap-x"]'); pg.wait_for_timeout(800); t(f.vistos == ['ap-x'] and pg.locator('[data-indicacao]').count() == 0, 'OK marca a indicação como vista')
         # Agenda (lista): administrador vê todos com o mecânico; Meus serviços: por quinzena
         tela(pg, 'agenda'); pg.wait_for_timeout(800); tx = textos(pg)
-        t('JOÃO DA SILVA' in tx and 'MARIA' in tx and 'Beto' in tx and 'Revisão' in tx and pg.locator('.ag-item').count() == 2, 'administrador vê todos os agendamentos (cancelado não) com o mecânico')
+        # desde o #283 (07/12/2026) esta sessão é de consultor: vê só os agendamentos dele; o administrador é conferido logo abaixo, em sessão própria
+        t('JOÃO DA SILVA' in tx and 'MARIA' not in tx and pg.locator('.ag-item').count() == 1, 'consultor vê só os agendamentos em que é o mecânico')
         tela(pg, 'meus'); pg.wait_for_timeout(800); tx = textos(pg)
         t('1 carro(s)' in tx and 'OS 01920' in tx and ('1 a 15' in tx or '16 a' in tx) and 'Beto' not in tx.split('MEUS SERVIÇOS')[1], 'Meus serviços agrupa por quinzena e mostra só os meus')
         t(not er, 'sem erro de script no serviço: %s' % er); ctx.close()
+        f = Fake(); ctx, pg, er = abrir(br, f, URL, plugin=False); entrar(pg); tela(pg, 'agenda'); pg.wait_for_timeout(800); tx = textos(pg)
+        t('JOÃO DA SILVA' in tx and 'MARIA' in tx and 'Beto' in tx and 'Revisão' in tx and pg.locator('.ag-item').count() == 2, 'administrador vê todos os agendamentos (cancelado não) com o mecânico'); ctx.close()
         # Serviço iniciado pela placa, SEM O.S. (v66, pedido do Danilo em 28/11/2026): o mecânico não fica impedido de dar entrada no carro
         f = Fake('consultor'); ctx, pg, er = abrir(br, f, URL, plugin=False); entrar(pg); tela(pg, 'servico')
         pg.fill('#sv-placa', 'qxn1e49'); pg.keyboard.press('Enter'); pg.wait_for_selector('#sv-sem-os', timeout=8000); pg.wait_for_timeout(300)

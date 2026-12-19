@@ -2,6 +2,10 @@
 # num Postgres local com papéis ao estilo Supabase. Precisa do esquema da oficina e do v20–v26 (com storage, cron e net
 # de mentira: no teste as linhas "create extension" do v32 são ignoradas).
 # Rodar: PGHOST=... PGPORT=... PGUSER=postgres python3 teste/teste_v32.py <banco>
+# Como semear o banco "f1" (19/12/2026; Postgres local, PGHOST=127.0.0.1 PGUSER=postgres):
+#   bash teste/montar_banco.sh f1 31            # esquema da oficina até o v31
+#   psql -d f1 -f teste/semente_f1.sql          # login de teste (admin, via request.jwt.claim.sub do banco) e um cliente com telefone 27…
+#   python3 teste/teste_v32.py f1
 import subprocess, sys, os, json, re
 RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 BANCO = sys.argv[1] if len(sys.argv) > 1 else "f1"

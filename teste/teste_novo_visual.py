@@ -85,12 +85,14 @@ try:
     pg = abrir(b, "#/painel")
     # 23/11/2026: as quatro ações do dia a dia passaram a ser as PRIMEIRAS fichas de atalho (protótipo aprovado);
     # a janela "Ações do dia a dia" continua existindo e pode voltar pelo Personalizar.
-    quatro = pg.eval_on_selector_all(".atalho", "l => l.slice(0, 4).map(e => e.textContent.trim())")
+    # 02/12/2026: os atalhos foram para dentro do quadro do tempo (js/telas/casa.js, faixa .atl-faixa); o 1º leva "+ " na frente
+    pg.wait_for_selector(".atl-faixa .cmx-at", timeout=8000)
+    quatro = pg.eval_on_selector_all(".atl-faixa .cmx-at", "l => l.slice(0, 4).map(e => e.textContent.trim().replace(/^\\+ /, ''))")
     chk("painel: as 4 ações do dia a dia abrem a lista de fichas", quatro == ["Nova O.S.", "Novo orçamento", "Novo cliente", "Novo veículo"], quatro)
-    pg.click(".atalho:has-text('Novo cliente')"); pg.wait_for_timeout(900)
+    pg.click(".atl-faixa .cmx-at:has-text('Novo cliente')"); pg.wait_for_timeout(900)
     chk("painel: Novo cliente abre o cadastro direto no formulário", pg.query_selector(".modal:has-text('Novo cliente')") is not None)
     pg.goto(U + "#/painel"); pg.wait_for_timeout(900)
-    pg.click(".atalho:has-text('Novo veículo')"); pg.wait_for_timeout(900)
+    pg.click(".atl-faixa .cmx-at:has-text('Novo veículo')"); pg.wait_for_timeout(900)
     chk("painel: Novo veículo abre a ficha de veículo novo", pg.query_selector(".modal:has-text('Novo veículo')") is not None)
 
     # ----- menu novo: telas financeiras no grupo, pelo hover -----
@@ -113,7 +115,8 @@ try:
     pg.fill(".busca-rapida-topo input", "QXN1E4"); pg.wait_for_timeout(400)
     res = pg.inner_text(".br-lista")
     chk("busca topo: placa acha a O.S. e o veículo", "01898" in res and "Hilux" in res, res[:160])
-    pg.fill("#busca-rapida", "Ministério"); pg.wait_for_timeout(400)
+    # a busca geral do topo também tem id="busca-rapida" (topo.js): aqui é a da janela "Busca rápida" do Painel
+    pg.fill(".busca-rapida:not(.busca-rapida-topo) input", "Ministério"); pg.wait_for_timeout(400)
     res = pg.inner_text(".busca-res")
     chk("busca do painel: nome do cliente acha a O.S.", "01898" in res, res[:160])
     pg.close()

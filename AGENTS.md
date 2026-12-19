@@ -1322,7 +1322,8 @@ Branch `obd-etapas-1-4`, PR #167. **Não está na main.** Depende do `supabase/v
   abaixo de 80% de cobertura aparece "Margem incompleta" e o % ganha asterisco. "Outros" lista pelo nome do item (o sistema não guarda qual oficina fez o terceiro).
 - Últimos meses: `composicaoDoMes` (js/numeros.js) sobre o cache do ano (`useNumeros`), até 6 meses do ano corrente (em janeiro/fevereiro mostra menos barras).
 - Layout pela largura da janela (`useLargura`, quebras em 340/560/900 px): ≥900 três colunas; 560–899 duas colunas com abas; <560 abas Resumo/O que pesa/Meses. Fundo de card próprio
-  (`.painel .janela.j-composicao`) e, só no PC e na inteira, altura pelo conteúdo (`.t12` com `height:auto!important`); nos demais tamanhos a altura padrão do Painel.
+  (`.painel .janela.j-composicao`). Desde 19/12/2026 segue a altura padrão do Painel em TODOS os tamanhos, inteira inclusive (regra "todo card do Painel tem o mesmo tamanho";
+  a exceção de 03/12 `.j-composicao.t12{height:auto!important}` saiu); o que não couber rola por dentro, como nas outras janelas.
 - Testes: `teste/teste_composicao_receita.py` (113 verificações) e `teste/teste_composicaoreceita.mjs`.
 
 ## Painel: janela "Peças, estoque e pagamentos" (03/12/2026, protótipo aprovado)

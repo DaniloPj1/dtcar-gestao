@@ -210,7 +210,7 @@ const r7 = await anexo({ fonte: "resumo", numero: 1700, de: "cliente", orcamento
 confere("mesmo cliente com orcamentos=true: sai o orçamento", /\(O\.S\. 1701\)/.test(r7.arquivos[0].origem) && (await ler(r7.arquivos[0].bytes)).texto.includes("Orçamento enviado, aguardando aprovação"), r7.arquivos[0].origem);
 await deve("função antiga (sem o gerador): pede para publicar de novo", () => montarAnexos(db, "", { fonte: "resumo", numero: 1928, de: "veiculo" },
   async () => ({ pdfOS, pdfOrcamento, pdfEntrada, pdfBoletos, nomePdf, usarLeitorImagem: usarLeitor }), SITE), /publique de novo/);
-await deve("fonte desconhecida: lista o resumo entre as opções", () => anexo({ fonte: "planilha" }), /"os", "resumo", "boleto"/);
+await deve("fonte desconhecida: lista o resumo entre as opções", () => anexo({ fonte: "planilha" }), /"os", "orcamento", "resumo", "boleto"/);
 
 // ----- WhatsApp: o resumo é sempre do cliente ou do veículo da O.S. da mensagem
 const zap = (p: L) => prepararWhatsApp({ usuario: db, adm: db, site: SITE, geradores, mensagens: async () => mensagens as unknown as Mensagens }, p);

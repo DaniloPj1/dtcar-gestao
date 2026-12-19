@@ -15,7 +15,7 @@ try:
             pg.add_init_script(path=os.path.join(RAIZ, "teste", "mock.js"))
             # agenda: novo agendamento tem o campo do mecânico e grava mecanico_id/nome
             pg.goto("http://localhost:8771/#/agenda"); pg.wait_for_timeout(1200)
-            pg.locator("button:has-text('Agendar')").first.click(); pg.wait_for_selector("#ag-mec", timeout=8000)
+            pg.locator("button:has-text('+ Agendar'):visible").first.click(); pg.wait_for_selector("#ag-mec", timeout=8000)  # agenda nova (Semana/Mês) tem botões "Agendar" escondidos
             opcoes = pg.locator("#ag-mec option").all_inner_texts(); chk(nome + ": agendamento tem 'Mecânico que vai mexer' com a equipe", "Ainda não definido" in opcoes[0] and any("Carlos" in o for o in opcoes), opcoes)
             pg.locator(".modal .seg button:has-text('Sem cadastro')").click(); pg.wait_for_timeout(200)
             pg.fill("#ag-nome", "Cliente Teste"); pg.select_option("#ag-mec", "p2"); pg.fill("#ag-serv", "Revisão"); pg.wait_for_timeout(100)

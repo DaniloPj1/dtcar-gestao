@@ -103,8 +103,6 @@ export function consenso(retratos) {
       dados: Object.keys(o.dados).sort().map(d => ({ id: d, carros: o.dados[d].size, conferido: o.dados[d].size >= 2 })) };
   });
 }
-export const TEXTO_SITUACAO = { conferido: "CONFERIDO em dois carros", "visto-uma-vez": "NÃO CONFERIDO: visto em um carro só",
-  conflito: "CONFLITO: respondeu num carro e ficou calado em outro", calado: "Não respondeu" };
 
 /* ------------------------------------------------------------------ regra de identificação */
 /**

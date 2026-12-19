@@ -17,7 +17,6 @@ import { consultarPlaca, paraResumo } from "../placa.js";
 import { ORIGEM_TEXTO, SITUACOES_PEDIDO, numPedido, nomeFornecedor, totalLinha, arred2, indiceOfertas, agruparCarrinho, textoPedido,
   NOME_ROBO, roboDaConexao, ondeConsulta, linhasCotacao, corDoFornecedor, agruparOfertas, linhasDoEstoque, naFaixa } from "../compraspecas.js";
 
-const LS_BUSCA = "dtcar-compras-busca";
 // tabela ausente = o v59 ainda não foi rodado (a api já traduz; aqui vale também para a resposta crua)
 const semV59 = e => /compras_/.test((e && e.message) || "") && /does not exist|schema cache|Could not find/i.test(e.message) ? "Para usar Compras, rode o supabase/v59.sql no Supabase." : "";
 const horaBrasilia = () => Number(new Date().toLocaleString("en-US", { hour: "numeric", hour12: false, timeZone: "America/Sao_Paulo" })) % 24;

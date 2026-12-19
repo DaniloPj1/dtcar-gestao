@@ -14,7 +14,6 @@ export function conexao() {
   return url && key ? { url, key, local: !c.SUPABASE_URL } : null;
 }
 export function salvarConexaoLocal(url, key) { try { localStorage.setItem(LS_CONEXAO, JSON.stringify({ url, key })); } catch (e) {} }
-export function limparConexaoLocal() { try { localStorage.removeItem(LS_CONEXAO); } catch (e) {} }
 
 const MSG = [
   [/Invalid login credentials/i, "E-mail ou senha incorretos."],
@@ -176,7 +175,7 @@ function criarApiSupabase() {
     temV91: () => temV91,
     // cadastros em letras maiúsculas (regra do Danilo, 15/11/2026): nome do cliente e descrição de produtos e serviços, o que quer que a tela mande
     clientes: { ...tabela("clientes"), salvar: async obj => tabela("clientes").salvar(typeof obj.nome === "string" ? { ...obj, nome: MAIUSC(obj.nome) } : obj) },
-    veiculos: tabela("veiculos"), servicos: tabela("servicos"),
+    veiculos: tabela("veiculos"),
     produtos: { ...tabela("produtos"), salvar: async obj => tabela("produtos").salvar(typeof obj.descricao === "string" ? { ...obj, descricao: MAIUSC(obj.descricao) } : obj),
       // grupos de produtos: troca a categoria de vários produtos de uma vez (renomear/juntar grupos ou marcar itens na lista); uma instrução só
       trocarGrupo: async ({ ids, de, para }) => { const cat = String(para ?? "").trim(); let q = sb.from("produtos").update({ categoria: cat, atualizado_em: new Date().toISOString() });
@@ -238,12 +237,10 @@ function criarApiSupabase() {
     boletos: {
       listar: async () => { try { const l = await todos(() => sb.from("boletos").select("*").order("criado_em", { ascending: false }).order("id")); temBoletos = true; return l; }
         catch (e) { if (/boletos|relation|does not exist|schema cache|404/i.test(e.message)) { temBoletos = false; return []; } throw e; } },
-      daOrdem: async oid => ok(await sb.from("boletos").select("*").eq("ordem_id", oid).order("vencimento")),
       incluir: async linhas => ok(await sb.from("boletos").insert(linhas).select()),
       atualizar: async (id, patch) => ok(await sb.from("boletos").update(patch).eq("id", id).select().single()),
       /** marca como pago só se ainda não estava pago (o mesmo pagamento nunca vira dois recibos); devolve a linha ou null */
       reservarPagamento: async (id, patch) => { const r = ok(await sb.from("boletos").update({ ...patch, situacao: "pago" }).eq("id", id).neq("situacao", "pago").select()); return r[0] || null; },
-      excluir: async id => ok(await sb.from("boletos").delete().eq("id", id)),
     },
     temBoletos: () => temBoletos,
     semV60: () => semV60,
@@ -471,7 +468,6 @@ function criarApiSupabase() {
     agenda: {
       listar: async ({ de, ate } = {}) => todos(() => { let q = sb.from("agendamentos").select("*"); if (de) q = q.gte("data", de); if (ate) q = q.lte("data", ate);
         return q.order("data").order("hora", { nullsFirst: false }).order("id"); }),
-      um: async id => ok(await sb.from("agendamentos").select("*").eq("id", id).maybeSingle()),
       salvar: async a => { const { id, criado_em, atualizado_em, criado_por, criado_por_nome, remarcacoes, data_anterior, hora_anterior, ...resto } = a;
         const grava = d => id ? sb.from("agendamentos").update(d).eq("id", id).select().single() : sb.from("agendamentos").insert(d).select().single();
         let r = await grava(resto);
@@ -516,10 +512,8 @@ function criarApiSupabase() {
           }
           return data || { ok: false, erro: "Sem resposta da consulta aos fornecedores." };
         },
-        precos: { ...tab("compras_precos"),
-          /** o mesmo código no mesmo fornecedor atualiza o preço (o banco grava a data e a origem "manual") */
-          salvar: p => v59(async () => { const { id, criado_em, atualizado_em, consultado_em, criado_por_nome, origem, ...resto } = p;
-            return ok(await sb.from("compras_precos").upsert({ ...resto, codigo_norm: String(resto.codigo || "").toUpperCase().replace(/[^A-Z0-9]/g, "") }, { onConflict: "fornecedor_id,codigo_norm" }).select().single()); }) },
+        // preços dos fornecedores: a tela só lê (nenhuma tela gravava nem apagava preço daqui; limpeza de 19/12/2026)
+        precos: { listar: tab("compras_precos").listar },
         carrinho: { ...tab("compras_carrinho"),
           incluir: i => v59(async () => ok(await sb.from("compras_carrinho").insert(i).select().single())),
           atualizar: (id, patch) => v59(async () => ok(await sb.from("compras_carrinho").update(patch).eq("id", id).select().single())) },
@@ -756,7 +750,6 @@ function criarApiSupabase() {
       temV15: async () => { const r = await sb.rpc("sincronizar_alteracao_os", { p_op: { tipo: "ping" } }); if (!r.error) return true;
         if (/sincronizar_alteracao_os|Could not find the function|schema cache|PGRST202|404/i.test(r.error.message || "")) return false; throw traduzErro(r.error); },
       temV13: async () => { const r = await sb.from("exclusoes").select("seq").limit(1); if (!r.error) return true; if (/exclusoes|does not exist|schema cache|404/i.test(r.error.message || "")) return false; throw traduzErro(r.error); },
-      ids: async tabela => todos(() => sb.from(tabela).select(tabela === "estoque_reserva" ? "item_id" : "id").order(tabela === "estoque_reserva" ? "item_id" : "id")).then(l => l.map(x => x.id ?? x.item_id)),
     },
     backup: {
       tabela: async nome => todosPorChave(() => sb.from(nome).select("*"), nome === "estoque_reserva" ? "item_id" : "id"),
@@ -966,7 +959,7 @@ function comBancoDoPC(a) {
       lancamentos: ler(a.comissao.lancamentos, L.comissoes), itens: ler(a.comissao.itens, L.comissaoItens),
       lancar: soOnline(a.comissao.lancar, "Sem conexão com a internet: a comissão só pode ser lançada com internet."),
       cancelar: soOnline(a.comissao.cancelar, "Sem conexão com a internet: o lançamento só pode ser cancelado com internet.") },
-    agenda: { ...a.agenda, listar: ler(a.agenda.listar, L.agenda), um: ler(a.agenda.um, L.agendaUm),
+    agenda: { ...a.agenda, listar: ler(a.agenda.listar, L.agenda),
       salvar: soOnline(a.agenda.salvar, "Sem conexão com a internet: a agenda só pode ser alterada com internet."),
       excluir: soOnline(a.agenda.excluir, "Sem conexão com a internet: a agenda só pode ser alterada com internet."),
       chegouPeloOrcamento: soOnline(a.agenda.chegouPeloOrcamento, "Sem conexão com a internet: a agenda só pode ser alterada com internet.") },

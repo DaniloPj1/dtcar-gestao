@@ -16,7 +16,6 @@ let estado = { configurada: false, permissao: "", nome: "", ultimaGravacao: null
 const ouvintes = new Set();
 const avisa = () => { for (const f of ouvintes) f({ ...estado }); };
 export const ouvirPasta = f => { ouvintes.add(f); f({ ...estado }); return () => ouvintes.delete(f); };
-export const estadoPasta = () => ({ ...estado });
 
 async function raiz() { return local.ler("pasta:handle"); }
 async function permissao(h, pedir) {

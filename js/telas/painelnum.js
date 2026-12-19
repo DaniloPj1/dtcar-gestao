@@ -1,14 +1,13 @@
 // Janelas de dinheiro do Painel (pedido do Danilo em 23/11/2026, protótipo aprovado no Claude Design):
-// Resultado do mês (competência), Fluxo de caixa (caixa), Análise no período, Categorias de gasto,
-// Gastos por subcategoria e Gasto com peças por fornecedor.
+// Resultado do mês (competência), Fluxo de caixa (caixa) e Análise no período. As janelas de gasto
+// (categorias, subcategorias, peças por fornecedor) moram em painelgastos.js desde 03/12/2026.
 // SÓ LEITURA. Os números saem de js/numeros.js — a MESMA fonte do Painel Financeiro, para as duas telas
 // nunca divergirem. Uma carga só por ano serve as seis janelas (useNumeros guarda em cache no módulo).
 import { html, useState, useEffect } from "../lib.js";
 import { useApp, Vazio } from "../ui.js";
 import { reais } from "../util.js";
-import { carregarAno, porMes, gastosDoMes, mesDe, n } from "../numeros.js";
+import { carregarAno, porMes, mesDe, n } from "../numeros.js";
 import { agruparOS, faturadas } from "./relatorios.js";
-import { nomeFavorecido } from "./financeiro.js";
 
 const MESES = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
 const MESES_EXT = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
@@ -17,7 +16,6 @@ const pct = (a, b) => (n(b) ? Math.round((n(a) / n(b)) * 100) : 0);
 
 // cache por ano: as seis janelas do painel carregam uma vez só
 let cache = { ano: null, dados: null, promessa: null };
-export function limparCacheNumeros() { cache = { ano: null, dados: null, promessa: null }; }
 
 /** Carrega (ou reaproveita) os números do ano. Devolve null enquanto carrega e false se falhou. */
 export function useNumeros() {
@@ -63,16 +61,6 @@ function Rosca({ fatias, centro, sub, cores }) {
     </svg>
     <div class="pn-leg">${fatias.map((f, i) => html`<div key=${i}><i style=${{ background: cores[i % cores.length] }}></i>
       <span>${f.nome}</span><em>${pct(f.v, total)}%</em><b>${curto(f.v)}</b></div>`)}</div></div>`;
-}
-
-/** Barras horizontais com o nome escrito e o valor à direita. */
-function Barras({ itens, cor, vazio }) {
-  if (!itens || !itens.length) return html`<${Vazio}>${vazio}<//>`;
-  const max = Math.max(...itens.map(i => n(i.v))) || 1;
-  return html`<div class="pn-barras">${itens.map((i, k) => html`
-    <span class=${"pn-n" + (i.filho ? " pn-filho" : "")} key=${"n" + k}>${i.nome}</span>
-    <span class="pn-t" key=${"t" + k}><i style=${{ width: Math.max(2, (n(i.v) / max) * 100) + "%", background: cor }}></i></span>
-    <b key=${"b" + k}>${reais(i.v)}</b>`)}</div>`;
 }
 
 /* ---------- Resultado do mês · regime de competência ---------- */
@@ -146,40 +134,3 @@ export function AnalisePeriodo() {
   </div>`;
 }
 
-/* ---------- Para onde foi o dinheiro ---------- */
-function useGastos() {
-  const { dados } = useApp();
-  const d = useNumeros();
-  if (!d || d === false) return d;
-  return gastosDoMes(d.pagas, (dados && dados.fornecedores) || [], new Date().getMonth(), nomeFavorecido);
-}
-const CORES = ["#e8a33d", "#2f6fb5", "#e2645c", "#6d4aa8", "#34b37e", "#9aa1ab"];
-
-export function CategoriasGasto() {
-  const g = useGastos();
-  if (g === false) return Falhou();
-  if (!g) return Carregando();
-  if (!g.categorias.length) return html`<${Vazio}>Nenhuma conta paga neste mês.<//>`;
-  return html`<${Rosca} fatias=${g.categorias.slice(0, 6)} centro=${curto(g.total)} sub="pagos no mês" cores=${CORES} />`;
-}
-
-export function SubcategoriasGasto() {
-  const g = useGastos();
-  if (g === false) return Falhou();
-  if (!g) return Carregando();
-  const linhas = [];
-  for (const c of g.subcategorias.slice(0, 3)) {
-    linhas.push({ nome: c.nome, v: c.v });
-    for (const i of c.itens.slice(0, 3)) linhas.push({ nome: i.nome, v: i.v, filho: true });
-  }
-  return html`<${Barras} itens=${linhas} cor="#6d4aa8" vazio="Nenhuma conta paga neste mês." />`;
-}
-
-export function PecasPorFornecedor() {
-  const g = useGastos();
-  if (g === false) return Falhou();
-  if (!g) return Carregando();
-  return html`<div><${Barras} itens=${g.pecasPorFornecedor.slice(0, 7)} cor="#e8a33d"
-      vazio="Nenhuma compra de peça paga neste mês." />
-    ${g.totalPecas ? html`<span class="dica">${reais(g.totalPecas)} em peças, insumos e terceiros no mês.</span>` : null}</div>`;
-}

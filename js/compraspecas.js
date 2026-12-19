@@ -8,7 +8,7 @@
 //   - "última compra": o custo da última nota de entrada daquele fornecedor (produto_fornecedor.ultimo_custo ÷ fator, ultima_compra).
 // "Menor preço" só vale entre os preços atuais (ao vivo ou informado há até DIAS_ATUAL dias); a última compra é referência.
 import { norm } from "./util.js";
-import { nc, codigosDe, textoAplicacao } from "./pecas.js";
+import { nc } from "./pecas.js";
 
 export const DIAS_ATUAL = 7;
 export const ORIGEM_TEXTO = { ao_vivo: "Ao vivo", manual: "Informado", ultima_compra: "Última compra" };
@@ -27,13 +27,6 @@ export const idadeDias = (iso, agora = Date.now()) => {
   if (!iso) return null; const t = new Date(/^\d{4}-\d{2}-\d{2}$/.test(iso) ? iso + "T12:00:00-03:00" : iso).getTime();
   return Number.isFinite(t) ? Math.max(0, Math.floor((agora - t) / 864e5)) : null;
 };
-
-/** Todos os códigos de uma linha da pesquisa (a peça mostrada e as equivalentes: marca, montadora e conversão), normalizados */
-export function codigosDaLinha(e) {
-  const s = new Set();
-  for (const p of [e.peca, ...(e.alternativas || [])]) for (const k of codigosDe(p)) s.add(k);
-  return s;
-}
 
 /**
  * Índice de preços por código (normalizado). Monte uma vez por tela.
@@ -90,40 +83,6 @@ export function ofertasDaLinha(idx, codigos, agora = Date.now()) {
   return linhas.map(o => ({ ...o, menor: !!menor && o.chave === menor.chave }));
 }
 
-/** Preços informados cujo código não está em nenhuma linha do catálogo mostrada (ex.: código que o catálogo não tem) */
-export function precosSoltos(idx, txt, codigosMostrados) {
-  const q = nc(txt); if (q.length < 3) return [];
-  const out = new Map();
-  for (const [k, l] of idx) if (k.startsWith(q) && !codigosMostrados.has(k)) for (const o of l) out.set(o.chave, o);
-  return [...out.values()].sort((a, b) => a.preco - b.preco).slice(0, 30);
-}
-
-/**
- * Pesquisa no catálogo de peças sem a placa: pelo código (da marca, da montadora ou da conversão; começo do código vale)
- * ou pela descrição (todas as palavras). Devolve no formato de pecasDoVeiculo: { modo, total, cortado, grupos }.
- */
-export function buscarNoCatalogo(cat, txt, limite = 40) {
-  const q = nc(txt), pals = norm(txt).split(/[^a-z0-9.]+/).filter(x => x.length >= 2);
-  const porCodigo = q.length >= 3 && /\d/.test(q);
-  if (!porCodigo && !pals.length) return { modo: "", total: 0, cortado: false, grupos: [] };
-  const achadas = [];
-  for (const p of cat.pecas) {
-    let pontos = 0;
-    if (porCodigo) { const cs = codigosDe(p); if (cs.includes(q)) pontos = 3; else if (cs.some(k => k.startsWith(q))) pontos = 1; else continue; }
-    else { const t = norm([p.descricao, p.grupo, p.marca, p.medidas].join(" ")); if (!pals.every(x => t.includes(x))) continue; pontos = 1; }
-    achadas.push({ peca: p, pontos });
-  }
-  achadas.sort((a, b) => b.pontos - a.pontos || a.peca.descricao.localeCompare(b.peca.descricao, "pt-BR"));
-  const usadas = achadas.slice(0, limite);
-  const porGrupo = new Map();
-  for (const { peca, pontos } of usadas) {
-    const e = { peca, aplicacoes: [...new Set(peca.apl.map(textoAplicacao))], conferir: false, pontos };
-    if (!porGrupo.has(peca.grupo)) porGrupo.set(peca.grupo, []); porGrupo.get(peca.grupo).push(e);
-  }
-  const grupos = [...porGrupo.entries()].sort((a, b) => a[0].localeCompare(b[0], "pt-BR")).map(([grupo, itens]) => ({ grupo, itens }));
-  return { modo: porCodigo ? "codigo" : "descricao", total: achadas.length, cortado: achadas.length > limite, grupos };
-}
-
 /** Carrinho agrupado por fornecedor: [{ fornecedor_id, fornecedor, itens, total }], fornecedores em ordem alfabética */
 export function agruparCarrinho(itens, fornecedores = []) {
   const forn = new Map(fornecedores.map(f => [f.id, f])), g = new Map();
@@ -164,29 +123,6 @@ export function roboDaConexao(c) {
 }
 /** Como a conexão consulta: "servidor" (DPK, Rolemar, Pellegrino), "pc" (Toli: pelo programa do PC, em preparação) ou "" (portal não reconhecido) */
 export const ondeConsulta = robo => robo === "toli" ? "pc" : robo ? "servidor" : "";
-/** Códigos que vão para a consulta ao vivo de uma linha da pesquisa: o da peça, os equivalentes e os da montadora (sem repetir, no máximo `max`) */
-export function termosDaLinha(e, max = 6) {
-  const out = [], vistos = new Set();
-  const add = c => { const k = normCodigo(c); if (k.length < 3 || vistos.has(k) || out.length >= max) return; vistos.add(k); out.push(String(c).trim()); };
-  if (!e || !e.peca) return out;
-  add(e.peca.codigo);
-  for (const a of e.alternativas || []) add(a.codigo);
-  for (const o of e.peca.oem || []) add(typeof o === "string" ? o : o && o.codigo);
-  return out;
-}
-/** Resumo em uma frase do que a consulta ao vivo devolveu, para a tela: "DPK: 2 preços · Rolemar: sem resultado · Pellegrino: senha recusada…" */
-export function resumoAoVivo(r, nomeDe = () => "") {
-  if (!r) return "";
-  if (!r.ok) return r.erro || "A consulta não respondeu.";
-  const l = (r.resultados || []).map(x => {
-    const nome = nomeDe(x.fornecedor_id) || x.nome || "Fornecedor";
-    if (x.no_pc) return nome + ": pelo programa do PC (em preparação)";
-    if (!x.ok) return nome + ": " + (x.erro || "falhou");
-    const n = (x.ofertas || []).length;
-    return nome + ": " + (n ? n + (n === 1 ? " preço" : " preços") : "sem resultado");
-  });
-  return l.length ? l.join(" · ") : "Nenhum fornecedor conectado para consultar.";
-}
 
 /**
  * Aba "Fornecedores" (pedido do Danilo em 17/11/2026: "uma aba em compras para resultados apenas dos fornecedores", como o protótipo):

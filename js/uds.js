@@ -399,15 +399,6 @@ export function vereditoDaSonda(r, sessaoAtual = SESSAO.estendida) {
   return { existe: null, motivo: "recusou", nrc: r.nrc, texto: r.texto };
 }
 
-/** O mesmo, para um dado (0x22): aqui pedir já é ler, então a resposta vale por si. */
-export async function sondarDado(did) {
-  const r = await lerDado(did);
-  if (r.erro) return { did, existe: null, motivo: "sem-resposta", texto: r.texto || "Sem resposta." };
-  if (r.nrc == null) return { did, existe: true, motivo: "respondeu", valor: r.dados ? r.dados.slice(2) : [], texto: "" };
-  if (r.nrc === 0x31) return { did, existe: false, motivo: "nao-conhece", nrc: r.nrc, texto: r.texto };
-  if (r.nrc === 0x33 || r.nrc === 0x34) return { did, existe: true, motivo: "protegida", nrc: r.nrc, texto: r.texto };
-  return { did, existe: null, motivo: "recusou", nrc: r.nrc, texto: r.texto };
-}
 
 /* ------------------------------------------------------------------ o que age no carro */
 

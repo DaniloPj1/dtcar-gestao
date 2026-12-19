@@ -235,16 +235,15 @@ def rodar(b, nome, w, h):
 with sync_playwright() as p:
   b = p.chromium.launch()
   rodar(b, "pc", 1366, 768); rodar(b, "celular", 390, 844)
-  # versão 11 do painel: o quadro do tempo que estava em tela inteira vira meia tela ao lado do dólar
+  # quadro do tempo em meia tela ao lado do dólar (layout da versão 11, já salvo assim; a migração saiu em 19/12/2026)
   pg = b.new_context(viewport={"width": 1366, "height": 768}).new_page()
   pg.add_init_script(path=os.path.join(RAIZ, "teste", "mock.js")); pg.add_init_script(FORA); pg.add_init_script(PREP)
   pg.add_init_script("""(() => { const t = setInterval(() => { if (window.__DB) { clearInterval(t);
-    window.__DB.config.painel = [{k:'clima',tam:12},{k:'indicadores',tam:6},{k:'moedas',tam:6},{k:'atalhos',tam:12}];
-    Object.assign(window.__DB.config,{painelV5:true,painelV6:true,painelV7:true,painelV8:true,painelV9:true,painelV10:true,painelV12:true}); } }, 1); })();""")
+    window.__DB.config.painel = [{k:'clima',tam:6},{k:'moedas',tam:6},{k:'indicadores',tam:12},{k:'atalhos',tam:12}]; } }, 1); })();""")
   pg.goto(U + "#/painel"); pg.wait_for_timeout(2800)
   cls = pg.evaluate("[...document.querySelectorAll('.grade-painel > section')].slice(0,3).map(x => x.className.split(' ').slice(1,3).join(' '))")
   tops = pg.evaluate("['.j-clima','.j-moedas'].map(s => Math.round(document.querySelector(s).getBoundingClientRect().top))")
-  chk("[pc] painel v11: tempo em meia tela com o dólar ao lado, Indicadores na linha inteira", cls == ["t6 j-clima", "t6 j-moedas", "t12 j-indicadores"] and tops[0] == tops[1], [cls, tops])
+  chk("[pc] painel: tempo em meia tela com o dólar ao lado, Indicadores na linha inteira", cls == ["t6 j-clima", "t6 j-moedas", "t12 j-indicadores"] and tops[0] == tops[1], [cls, tops])
   alts = pg.evaluate("['.j-clima .clima','.j-moedas .moedas'].map(s => Math.round(document.querySelector(s).getBoundingClientRect().height))")
   # 02/12/2026: o quadro do tempo traz Oficina hoje e atalhos e passa a ter altura própria (mais alto que o dólar); o dólar segue a altura padrão
   chk("[pc] janelas da mesma linha com a mesma altura (tempo e dólar em ½)", alts[0] == alts[1] or pg.locator(".j-clima .clima-mais").count() == 1, alts)

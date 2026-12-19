@@ -220,7 +220,7 @@ export async function passo(d: DepsBackup, exec: number, p: Passo): Promise<Reco
         const bytes = await baixar(d.adm, `${pasta}/${i + 1}.zip`), parte = zips.length > 1 ? ` (${i + 1} de ${zips.length})` : "";
         await d.enviarEmail({ para: cfg.emails, assunto: `Backup de leitura DTCar Gestão — ${quando}${parte}`, anexos: [{ nome: zips[i].nome, bytes }], texto: [
           `Backup de leitura do DTCar Gestão de ${quando}${parte}.`, "",
-          `Conteúdo: ${r.os ?? "?"} O.S. (${r.os_abertas ?? "?"} em aberto), ${r.clientes ?? "?"} clientes, ${r.veiculos ?? "?"} veículos, ${r.produtos ?? "?"} produtos e serviços, recibos, contas a receber e a pagar e vendas de balcão.`,
+          `Conteúdo: ${r.os ?? "?"} O.S. (${r.os_abertas ?? "?"} em aberto), ${r.clientes ?? "?"} clientes, ${r.veiculos ?? "?"} veículos, ${r.produtos ?? "?"} produtos e serviços, recibos, contas a receber e a pagar, vendas de balcão, ${r.orcamentos ?? "?"} orçamentos (${r.orcamentos_abertos ?? "?"} em aberto), agenda, apontamentos, comissões e pedidos de compra.`,
           "", "Como abrir: extraia com o 7-Zip (pede a senha do backup) e abra o arquivo ABRIR-AQUI.html no navegador. Funciona sem internet.",
           "A planilha com todos os dados está em Planilha/DTCar-dados.xlsx.", "",
           "Esta cópia é só para leitura: para restaurar dados no sistema, use o backup .json.gz (Sistema › Backup).",

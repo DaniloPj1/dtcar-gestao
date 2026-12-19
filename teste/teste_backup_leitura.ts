@@ -40,7 +40,29 @@ function dados(nOS = 40) {
   const contas = Array.from({ length: 20 }, (_, i) => ({ id: id(), descricao: "Boleto " + i, favorecido: "DPK", valor: "100.00", vencimento: "2026-11-" + String(10 + i).padStart(2, "0"), status: i % 2 ? "paga" : "aberta", pago_em: i % 2 ? "2026-11-01" : null, conta_origem: i % 2 ? "Sicredi" : "" }));
   const vendas = [{ id: id(), numero: 420, cliente: { nome: "BALCÃO" }, total: "80.00", forma_pagamento: "PIX", status: "concluida", criado_em: "2026-11-03T15:00:00Z" }];
   const venda_itens = [{ id: id(), venda_id: vendas[0].id, descricao: "ÓLEO 5W30", qtd: 4, valor_unit: 20 }];
-  return { sistema: "dtcar-gestao", gerado_em: "2026-11-05T21:00:10Z", config: { nome: "DTCAR CENTRO AUTOMOTIVO" }, tabelas: { clientes, veiculos, produtos, fornecedores, ordens, os_itens, recibos, receber, contas, vendas, venda_itens } };
+  // tabelas de dezembro/2026 (orçamentos, agenda, comissões, pedidos de compra, apontamentos, pedidos a fornecedores, OBD)
+  const ruim = clientes[4], cv = { nome: ruim.nome, telefone: ruim.telefone }, vv = { placa: "QRS1T23", marca: "FIAT", modelo: "STRADA" };
+  const sitOrc: Array<[string, string]> = [["elaboracao", "2026-12-30"], ["enviado", "2026-11-01"], ["aprovado", "2026-11-10"], ["recusado", "2026-11-10"], ["arquivado", "2026-11-10"]];
+  const orcamentos = sitOrc.map(([situacao, validade], k) => ({ id: id(), numero: 37 + k, situacao, validade, cliente_id: ruim.id, cliente: cv, veiculo: vv, reclamacao: "Freio <i>chiando</i>", desconto: 0, total: 300 + k,
+    os_numero: situacao === "aprovado" ? 3 : null, ordem_id: situacao === "aprovado" ? ordens[2].id : null, criado_em: "2026-10-20T13:00:00Z", situacao_antes: situacao === "arquivado" ? "enviado" : null }));
+  const orcamento_itens = orcamentos.flatMap((o, k) => [{ id: id(), orcamento_id: o.id, tipo: "servico", descricao: "TROCA PASTILHA ORC" + k, qtd: 1, valor_unit: 150, custo_unit: 0, desconto: 0, posicao: 0, aprovado: k === 2 ? true : null },
+    { id: id(), orcamento_id: o.id, tipo: "peca", descricao: "PASTILHA", codigo: "HQJ2245", qtd: 1, valor_unit: 150, custo_unit: 80, desconto: 0, posicao: 1, fornecida_cliente: k === 1, aprovado: k === 2 ? false : null }]);
+  const agendamentos = [{ id: id(), data: "2026-11-10", hora: "08:30:00", situacao: "agendado", cliente: cv, veiculo: vv, servico: "REVISÃO <b>10 MIL</b>", mecanico_nome: "PEDRO", mensagens: [{ texto: "MENSAGEM-SECRETA" }] },
+    { id: id(), data: "2026-11-01", hora: "07:00:00", situacao: "chegou", cliente: cv, veiculo: vv, servico: "ALINHAMENTO", ordem_id: ordens[0].id, os_numero: 1 },
+    { id: id(), data: "2026-11-02", hora: "07:00:00", situacao: "faltou", cliente: cv, veiculo: vv, servico: "ÓLEO" }];
+  const comissoes = [{ id: id(), funcionario_id: id(), funcionario_nome: "FRANCISCO", inicio: "2026-11-01", fim: "2026-11-15", servicos: 2, mao_de_obra: 500, total: 50, situacao: "lancado" },
+    { id: id(), funcionario_id: id(), funcionario_nome: "ALEX", inicio: "2026-10-16", fim: "2026-10-31", servicos: 1, mao_de_obra: 100, total: 10, situacao: "cancelado" }];
+  const comissao_itens = [{ id: id(), comissao_id: comissoes[0].id, ordem_id: ordens[2].id, os_numero: 3, placa: "ABC1D23", descricao: "RETÍFICA CABEÇOTE", mao_de_obra: 400, base: 400, pct: 10, valor: 40 },
+    { id: id(), comissao_id: comissoes[0].id, ordem_id: null, os_numero: 99999, placa: "", descricao: "SERVIÇO AVULSO", mao_de_obra: 100, base: 100, pct: 10, valor: 10, cancelado: true }];
+  const pre_notas = [{ id: id(), data: "2026-11-03", fornecedor_nome: "DPK", documento: "730815", total: 245.9, os_numero: 3, ordem_id: ordens[2].id, situacao: "aberta", fotos: ["pre-notas/foto.jpg"] },
+    { id: id(), data: "2026-11-01", fornecedor_nome: "REAL PEÇAS", documento: "11", total: 10, situacao: "conferida", conferida_em: "2026-11-04T12:00:00Z" }];
+  const servico_apontamentos = [{ id: id(), ordem_id: ordens[2].id, os_numero: 3, perfil_nome: "FRANCISCO", situacao: "andamento", inicio: "2026-11-05T11:00:00Z", placa: "ABC1D23", pausas: [{ x: "PAUSA-INTERNA" }] },
+    { id: id(), ordem_id: ordens[2].id, os_numero: 3, perfil_nome: "ALEX", situacao: "finalizado", inicio: "2026-11-04T11:00:00Z", fim: "2026-11-04T15:00:00Z", feito_texto: "TROCOU PASTILHA" }];
+  const compras_pedidos = [{ id: id(), numero: 2, fornecedor_nome: "DPK", situacao: "a_finalizar", total: 99.9, criado_em: "2026-11-05T12:00:00Z" }];
+  const compras_pedido_itens = [{ id: id(), pedido_id: compras_pedidos[0].id, posicao: 0, codigo: "W712", marca: "MANN", descricao: "FILTRO ÓLEO", qtd: 2, preco: 49.95, os_numero: 3 }];
+  const obd_leituras = [{ id: id(), tipo: "leitura", perfil_nome: "PEDRO", placa: "ABC1D23", os_numero: 3, km: 120000, codigos: [{ codigo: "P0300" }, "P0171"], leituras: { pesado: "LEITURA-PESADA" }, dados: { x: 1 }, criado_em: "2026-11-05T12:00:00Z" }];
+  return { sistema: "dtcar-gestao", gerado_em: "2026-11-05T21:00:10Z", config: { nome: "DTCAR CENTRO AUTOMOTIVO" }, tabelas: { clientes, veiculos, produtos, fornecedores, ordens, os_itens, recibos, receber, contas, vendas, venda_itens,
+    orcamentos, orcamento_itens, agendamentos, comissoes, comissao_itens, pre_notas, servico_apontamentos, compras_pedidos, compras_pedido_itens, obd_leituras } };
 }
 
 // ---------------- gerador: páginas ----------------
@@ -77,6 +99,26 @@ confere("resumo com contagens", resumo.os === 40 && resumo.os_abertas === 11 && 
 confere("datas no horário de Brasília (00h30 UTC = dia anterior)", G.diaBR("2026-11-05T00:30:00Z") === "2026-11-04" && G.pastaRaiz("2026-11-05T21:00:00Z") === "DTCar-Backup-2026-11-05");
 confere("O.S. legado a receber fica aberta", G.lugarDaOS({ numero: 1745, status: "entregue", recebido: 0, finalizada_em: null, criado_em: "2026-10-01T12:00:00Z", veiculo: { placa: "AAA1A11" }, cliente: { nome: "MARBRASA" } }).pasta === "OS/4-Entregue-a-receber");
 
+// páginas de dezembro/2026
+const NOVAS = ["Oficina/Orcamentos.html", "Oficina/Agenda.html", "Oficina/Apontamentos.html", "Oficina/Comissoes.html", "Compras/Pedidos-de-compra.html", "Compras/Pedidos-a-fornecedores.html"];
+confere("páginas novas (orçamentos, agenda, apontamentos, comissões, pedidos)", NOVAS.every((n) => mapa.has(n)), NOVAS.filter((n) => !mapa.has(n)));
+const orcP = mapa.get("Oficina/Orcamentos.html")!, agP = mapa.get("Oficina/Agenda.html")!, comP = mapa.get("Oficina/Comissoes.html")!, apP = mapa.get("Oficina/Apontamentos.html")!;
+const preP = mapa.get("Compras/Pedidos-de-compra.html")!, pedP = mapa.get("Compras/Pedidos-a-fornecedores.html")!, novasHTML = NOVAS.map((n) => mapa.get(n) || "").join("\n");
+confere("orçamentos: número ORC, situação por extenso (vencido e arquivado incluídos)", ["ORC-00037", "Em elaboração", "Vencido", "Aprovado", "Recusado", "Arquivado"].every((t) => orcP.includes(t)) && !/>(elaboracao|enviado|arquivado)</.test(orcP), orcP.slice(0, 300));
+confere("orçamentos: em aberto primeiro e com os itens", orcP.indexOf("ORC-00037") < orcP.indexOf("ORC-00039") && orcP.includes("TROCA PASTILHA ORC0") && orcP.includes("(peça do cliente)") && orcP.includes("(não aprovado)") && /Em aberto[^<]*<b>2<\/b>/.test(orcP));
+confere("orçamentos: aprovado mostra a O.S. com link", /Virou a O\.S\. <a href="\.\.\/OS\/2-Aprovado-em-execucao\/OS%2000003\.html">3<\/a>/.test(orcP));
+confere("agenda: situação por extenso, de hoje em diante primeiro", agP.includes("Chegou (virou O.S.)") && agP.includes("Faltou") && agP.indexOf("10/11/2026") < agP.indexOf("01/11/2026") && /De hoje em diante \(1\)/.test(agP));
+confere("comissões: quinzena, mecânico, itens com O.S. e descrição", comP.includes("FRANCISCO") && comP.includes("Quinzena de 01/11/2026 a 15/11/2026") && comP.includes("RETÍFICA CABEÇOTE") && comP.includes("Lançada") && comP.includes("Cancelada") && comP.includes("(cancelado)") && comP.includes(">99999<"));
+confere("apontamentos: mecânico, O.S., início e fim, situação", apP.includes("Em andamento") && apP.includes("Finalizado") && apP.includes("TROCOU PASTILHA") && apP.includes("05/11/2026, 08:00") && apP.includes("04/11/2026, 12:00"));
+confere("pedidos de compra e a fornecedores", preP.includes("730815") && preP.includes("Em aberto (a conferir)") && preP.includes("Conferido") && pedP.includes("Pedido 0002") && pedP.includes("A finalizar no fornecedor") && pedP.includes("FILTRO ÓLEO"));
+confere("páginas novas escapam tudo e não levam mensagens, pausas nem fotos", !novasHTML.includes("<script>alert") && novasHTML.includes("&lt;script&gt;") && novasHTML.includes("&lt;i&gt;chiando") && novasHTML.includes("&lt;b&gt;10 MIL")
+  && !/MENSAGEM-SECRETA|PAUSA-INTERNA|pre-notas\/foto/.test(novasHTML));
+const linksNovas = NOVAS.flatMap((n) => [...mapa.get(n)!.matchAll(/href="\.\.\/([^"#]+)/g)].map((m) => decodeURI(m[1])));
+confere("links das páginas novas existem", linksNovas.every((l) => mapa.has(l)), linksNovas.filter((l) => !mapa.has(l)).slice(0, 3));
+confere("início mostra o que está em aberto fora das O.S.", inicio.includes('href="Oficina/Orcamentos.html"><b>2</b>Orçamentos em aberto') && inicio.includes("<b>1</b>Carros agendados") && inicio.includes("<b>1</b>Pedidos de compra a conferir"));
+confere("menu leva às páginas novas", inicio.includes('href="Compras/Pedidos-a-fornecedores.html"') && fech[1].includes('href="../../../Oficina/Agenda.html"'));
+confere("resumo com orçamentos", resumo.orcamentos === 5 && resumo.orcamentos_abertos === 2, resumo);
+
 // ---------------- gerador: planilha ----------------
 async function zipSimples(partes: Array<[string, string]>) {
   const { ZipWriter, TextReader, configure } = await import("npm:@zip.js/zip.js@2.24.0"); configure({ useWebWorkers: false });
@@ -84,17 +126,27 @@ async function zipSimples(partes: Array<[string, string]>) {
 }
 const partes = G.montarPlanilha(bk);
 const xlsx = await zipSimples(partes);
-confere("planilha com 11 abas", partes.filter(([n]) => n.startsWith("xl/worksheets/")).length === 11);
+confere("planilha com 21 abas", partes.filter(([n]) => n.startsWith("xl/worksheets/")).length === 21);
 const temPython = (() => { try { return new Deno.Command("python3", { args: ["-c", "import openpyxl"] }).outputSync().success; } catch (_) { return false; } })();
 if (temPython) {
   const arq = await Deno.makeTempFile({ suffix: ".xlsx" }); await Deno.writeFile(arq, xlsx);
   const r = new Deno.Command("python3", { args: ["-c", `import openpyxl,json,sys
 wb=openpyxl.load_workbook(sys.argv[1]);o=wb["O.S."];c=wb["Clientes"];i=wb["Itens das O.S."]
-h=[x.value for x in o[1]];print(json.dumps({"abas":wb.sheetnames,"os":o.max_row-1,"h":h,"total":o.cell(2,h.index("total")+1).value,"cli":c.max_row-1,"itens":i.max_row-1,"ch":[x.value for x in c[1]]}))`, arq] }).outputSync();
+h=[x.value for x in o[1]]
+nv={n:[[c.value for c in r] for r in wb[n].iter_rows()] for n in wb.sheetnames[11:]}
+print(json.dumps({"abas":wb.sheetnames,"os":o.max_row-1,"h":h,"total":o.cell(2,h.index("total")+1).value,"cli":c.max_row-1,"itens":i.max_row-1,"ch":[x.value for x in c[1]],"nv":nv},default=str))`, arq] }).outputSync();
   const out = new TextDecoder().decode(r.stdout), err = new TextDecoder().decode(r.stderr);
   try {
     const j = JSON.parse(out);
-    confere("planilha abre no Excel (openpyxl) com as abas", j.abas[0] === "O.S." && j.abas.length === 11, j.abas);
+    confere("planilha abre no Excel (openpyxl) com as abas", j.abas[0] === "O.S." && j.abas.length === 21, j.abas);
+    const NOVAS_ABAS = ["Orçamentos", "Itens dos orçamentos", "Agenda", "Comissões", "Itens das comissões", "Pedidos de compra", "Apontamentos", "Pedidos a fornecedores", "Itens dos pedidos a fornecedor", "Leituras OBD"];
+    confere("planilha: uma aba por tabela nova", NOVAS_ABAS.every((n) => j.nv[n]), j.abas);
+    const nv = j.nv as Record<string, unknown[][]>, cab = (n: string) => nv[n][0] as string[], col = (n: string, c: string) => nv[n].slice(1).map((r) => r[cab(n).indexOf(c)]);
+    confere("planilha nova: linhas completas", nv["Orçamentos"].length === 6 && nv["Itens dos orçamentos"].length === 11 && nv["Agenda"].length === 4 && nv["Itens das comissões"].length === 3 && nv["Leituras OBD"].length === 2);
+    confere("planilha nova: situação por extenso", col("Orçamentos", "situacao").join("|") === "Em elaboração|Vencido|Aprovado|Recusado|Arquivado" && col("Agenda", "situacao").includes("Chegou (virou O.S.)") && col("Pedidos a fornecedores", "situacao")[0] === "A finalizar no fornecedor", col("Orçamentos", "situacao"));
+    confere("planilha nova: total numérico e códigos OBD como texto", typeof col("Orçamentos", "total")[0] === "number" && typeof col("Itens das comissões", "valor")[0] === "number" && col("Leituras OBD", "codigos")[0] === "P0300, P0171", col("Leituras OBD", "codigos"));
+    const cabs = NOVAS_ABAS.flatMap(cab), tudo = JSON.stringify(nv);
+    confere("planilha nova: sem id, mensagens, pausas, fotos nem leitura pesada", !cabs.some((c) => c === "id" || /_id$/.test(c) || ["mensagens", "pausas", "fotos", "leituras", "dados"].includes(c)) && !/MENSAGEM-SECRETA|PAUSA-INTERNA|LEITURA-PESADA|pre-notas\/foto/.test(tudo), cabs);
     confere("aba O.S. com uma linha por O.S. e total numérico", j.os === 40 && typeof j.total === "number", j);
     confere("itens e clientes completos", j.itens === bk.tabelas.os_itens.length && j.cli === bk.tabelas.clientes.length);
     confere("planilha sem id, ficha e checklist", !j.ch.includes("id") && !j.ch.includes("ficha") && !j.h.includes("checkin"), j.ch);

@@ -439,7 +439,8 @@ Tudo o que aparece na tela, nos textos e nos comentários do código fica em **p
 - **Backup de leitura por e-mail (v35, pedido do Danilo em 05/11/2026): cópia que se lê SEM o sistema no ar.** `js/backupleitura.js` monta
   (sem biblioteca e sem `window`/`document`: roda na função e, no Grau 2, no programa do PC) as páginas HTML navegáveis (`ABRIR-AQUI.html` com busca
   por O.S./placa/cliente com os dados dentro da página; O.S. abertas um arquivo por O.S. em pastas por situação, fechadas um arquivo por mês de
-  abertura, recusadas/canceladas por ano; cadastros, financeiro e vendas) e a planilha `.xlsx` feita à mão (só texto e número; sem ids, `checkin`,
+  abertura, recusadas/canceladas por ano; cadastros, financeiro e vendas; desde 19/12/2026 também `Oficina/` — orçamentos ORC com itens, agenda, apontamentos, comissões — e `Compras/` — pedidos de compra
+  (`pre_notas`) e pedidos a fornecedores —, com os "em aberto" no início; leituras OBD só na planilha; tabela nova que o Danilo precise ler sem o sistema: acrescente em `TABELAS_LEITURA`) e a planilha `.xlsx` feita à mão (só texto e número; sem ids, `checkin`,
   assinaturas, `ficha`). Situação sempre por extenso. Tudo escapado (nome de cliente com `<script>` vira texto). **Nome de arquivo nunca leva
   cliente nem placa** (só `OS 01850.html`): o zip com senha cifra o conteúdo, mas a lista de nomes fica aberta. A função "email" (`email/backup.ts`,
   `email/backup_envio.ts`) faz o zip **com senha AES-256** (zip.js 2.24.0, travado; segredo `BACKUP_SENHA` da função, qualquer senha

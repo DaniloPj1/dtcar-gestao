@@ -75,6 +75,11 @@ jobs:
                 alvo="$todas"
               else
                 alvo=$(printf '%s\n' "$mudados" | sed -n 's|^supabase/functions/\([^/]*\)/.*|\1|p' | sort -u | tr '\n' ' ')
+                # o jarvis-consulta leva dentro o código de agente/, placa/ e cpf/ (importa ../agente/ferramentas.ts,
+                # ../placa/index.ts e ../cpf/index.ts): mudou uma dessas pastas, ele é publicado junto, senão fica com o código velho
+                if printf ' %s ' "$alvo" | grep -Eq ' (agente|placa|cpf) ' && ! printf ' %s ' "$alvo" | grep -q ' jarvis-consulta '; then
+                  alvo="$alvo jarvis-consulta"
+                fi
               fi
               ;;
             *) alvo="$pedido" ;;

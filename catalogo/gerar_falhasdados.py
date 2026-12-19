@@ -170,7 +170,7 @@ def main():
     causas_pt = sum(1 for v in gen.values() for c in v.get("c", []) if c[2])
     indice = {"genericos": len(gen), "genericos_pt": em_pt, "com_causa": com_causa, "causas": causas_tot,
               "causas_pt": causas_pt, "marcas": resumo}
-    escreve("indice.js", indice, "Quanto existe e quanto está traduzido.")
+    # o resumo (quanto existe e quanto está traduzido) só sai na tela: o js/falhas/indice.js não tinha leitor e saiu em 19/12/2026
     json.dump(sorted(faltam.items(), key=lambda kv: -kv[1]), open(os.path.join(CAT, "falhas", "_faltam.json"), "w", encoding="utf-8"), ensure_ascii=False)
     print(json.dumps(indice, ensure_ascii=False))
     print("bytes:", total, "| frases sem tradução:", len(faltam))

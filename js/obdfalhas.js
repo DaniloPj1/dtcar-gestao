@@ -153,5 +153,3 @@ export async function explicarTodos(falhas, opc = {}) {
   return Object.fromEntries(r.map(x => [x.codigo, x]));
 }
 
-/** O aviso que vale para o cartão inteiro de falhas: dito uma vez, não embaixo de cada código. */
-export const NOTA_DAS_FONTES = "A descrição genérica (norma SAE) vale em qualquer carro. As causas vêm da base de diagnóstico da Honda: em outra marca servem de roteiro, não de definição. Código de montadora traz só a descrição, da tabela aberta da marca, e não é conferido para o módulo deste carro.";

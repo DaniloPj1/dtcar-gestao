@@ -729,17 +729,6 @@ export async function lerFalhas() {
   return { falhas, erros, variosModulos, porModulo };
 }
 
-/** Dados ao vivo, uma volta só: os PIDs que o carro disse que tem. */
-export async function lerAoVivo(pidsSuportados) {
-  const quais = PIDS.map(p => p.pid).filter(p => !pidsSuportados || !pidsSuportados.length || pidsSuportados.includes(p));
-  const linhas = [];
-  for (const pid of quais) {
-    const r = await pedir("01" + pid.toString(16).toUpperCase().padStart(2, "0"), 4000);
-    if (r.erro) continue;
-    for (const v of valorPid(primeiraDe(r.respostas, 0x01), pid, 0x01)) linhas.push(v);
-  }
-  return linhas;
-}
 
 /**
  * As leituras que valem para este carro, na ordem dos grupos.
@@ -1321,8 +1310,6 @@ export function respostaApagar(respostas) {
   if (neg) return { ok: false, erro: RECUSA_APAGAR[parseInt(neg[1], 16)] || "O módulo recusou apagar (código " + neg[1] + ")." };
   return { ok: false, erro: "O carro respondeu de um jeito que não reconheço: nada foi apagado." };
 }
-/** O apagar tem método PRÓPRIO na parte nativa (não passa pelo comando(), que só deixa passar leitura). */
-export const podeApagarAqui = () => { const p = plugin(); return !!(p && typeof p.apagar === "function"); };
 /** Manda o 04. Devolve { ok } ou { erro } — nunca joga, porque quem chama precisa registrar mesmo quando dá errado. */
 export async function apagarFalhas() {
   const p = plugin();

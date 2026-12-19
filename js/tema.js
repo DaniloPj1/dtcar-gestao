@@ -15,8 +15,6 @@ export function aplicarTema(t) {
   else document.documentElement.dataset.tema = t === "horario" ? temaDoHorario() : t;
   window.dispatchEvent(new Event("dtcar-tema"));
 }
-/** alterna entre claro e escuro a partir do que está na tela */
-export const alternarTema = () => aplicarTema(temaEfetivo() === "escuro" ? "claro" : "escuro");
 /** Com o tema "por horário", confere o relógio de minuto em minuto e troca sozinho às 6h e às 18h. */
 export function ligarRelogioDoTema() {
   const conferir = () => {

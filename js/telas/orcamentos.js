@@ -6,7 +6,7 @@ import { html, useState, useEffect, useMemo } from "../lib.js";
 import { api } from "../api.js";
 import { useApp, Campo, Texto, Area, Seg, Modal, Vazio, BuscaCliente } from "../ui.js";
 import { lsGet, lsSet, norm, uuid, reais, fmtData, fmtTel, fmtDataHora, totais, numORC, hojeISO, somaDias, exPlaca, normPlaca, placaValida, linkWhats } from "../util.js";
-import { pode, SITUACOES_ORC, situacaoORC, TABELAS_PRECO } from "../regras.js";
+import { pode, SITUACOES_ORC, situacaoORC, orcArquivavel, TABELAS_PRECO } from "../regras.js";
 import { pdfOS, entregarArquivo } from "../pdf.js";
 import { ItemModal, ItemLinha } from "./ordem.js";
 import { LancarFicha } from "./lancarficha.js";
@@ -42,15 +42,33 @@ export const msgOrcamento =(o, itens, cfg) => { const t = totais(itens, o.descon
 
 /* ---------------- lista ---------------- */
 const FILTROS = [["", "Todos"], ["elaboracao", "Em elaboração"], ["enviado", "Enviados"], ["aprovado", "Aprovados"], ["recusado", "Recusados"], ["vencido", "Vencidos"]];
+const AVISO_V88 = "O arquivo de orçamentos precisa do arquivo supabase/v88.sql, que o administrador roda uma vez no Supabase.";
+/** "Arquivado em 15/12/2026 14:30 (estava: Enviado ao cliente)" — de onde o orçamento veio, só para consulta */
+const textoArquivado = o => "arquivado em " + fmtDataHora(o.arquivado_em) + (o.situacao_antes && SITUACOES_ORC[o.situacao_antes] ? " (estava: " + SITUACOES_ORC[o.situacao_antes].t + ")" : "");
 export function Orcamentos() {
-  const { perfil, ir } = useApp();
+  const { perfil, ir, avisar, confirmar, cfg } = useApp();
   const [lista, setLista] = useState(null), [erro, setErro] = useState(""), [falta, setFalta] = useState(false), [f, setF] = useState(""), [q, setQ] = useState("");
+  const [temArq, setTemArq] = useState(false), [sel, setSel] = useState(() => new Set()), [desarq, setDesarq] = useState(null), [ocupado, setOcupado] = useState(false);
   const gestor = pode(perfil, "orcar");
-  useEffect(() => { api.orcamentos.listar().then(setLista).catch(e => { if (FALTA_V52(e)) setFalta(true); else setErro(e.message); setLista([]); }); }, []);
+  const carregar = () => api.orcamentos.listar().then(setLista).catch(e => { if (FALTA_V52(e)) setFalta(true); else setErro(e.message); setLista([]); });
+  useEffect(() => { carregar(); }, []);
+  // v88: sem o SQL rodado o arquivo fica escondido (as caixas de seleção e o botão não aparecem) e o resto da tela segue igual
+  useEffect(() => { if (gestor) api.orcamentos.temArquivo().then(setTemArq).catch(() => setTemArq(true)); }, [gestor]);
+  useEffect(() => { setSel(new Set()); }, [f]);
   const hoje = hojeISO();
   const conta = useMemo(() => { const c = {}; for (const o of lista || []) { const s = situacaoORC(o, hoje); c[s] = (c[s] || { n: 0, v: 0 }); c[s].n++; c[s].v += Number(o.total) || 0; } return c; }, [lista]);
+  // arquivado (v88) só aparece no filtro "Arquivo de orçamentos": fica fora de "Todos", dos indicadores e das contagens
   const vis = useMemo(() => { const n = norm(q), p = normPlaca(q);
-    return (lista || []).filter(o => (!f || situacaoORC(o, hoje) === f) && (!n || norm((o.cliente || {}).nome).includes(n) || String(o.numero) === q.trim().replace(/\D/g, "") || (p.length >= 3 && String((o.veiculo || {}).placa || "").includes(p)) || norm((o.veiculo || {}).modelo).includes(n) || norm(o.reclamacao).includes(n))); }, [lista, f, q]);
+    return (lista || []).filter(o => (f ? situacaoORC(o, hoje) === f : o.situacao !== "arquivado") && (!n || norm((o.cliente || {}).nome).includes(n) || String(o.numero) === q.trim().replace(/\D/g, "") || (p.length >= 3 && String((o.veiculo || {}).placa || "").includes(p)) || norm((o.veiculo || {}).modelo).includes(n) || norm(o.reclamacao).includes(n) || norm(o.obs).includes(n))); }, [lista, f, q]);
+  const noArquivo = f === "arquivado", nArq = (conta.arquivado || {}).n || 0, filtros = temArq || nArq ? [...FILTROS, ["arquivado", "Arquivo de orçamentos" + (nArq ? " (" + nArq + ")" : "")]] : FILTROS;
+  const podeSel = gestor && temArq && !noArquivo, marcaveis = podeSel ? vis.filter(orcArquivavel) : [], marcados = marcaveis.filter(o => sel.has(o.id));
+  const marcaTodos = on => setSel(on ? new Set(marcaveis.map(o => o.id)) : new Set());
+  const marca = (id, on) => setSel(x => { const n2 = new Set(x); if (on) n2.add(id); else n2.delete(id); return n2; });
+  const arquivarSel = async () => { const ids = marcados.map(o => o.id); if (!ids.length) return;
+    if (!await confirmar({ titulo: "Arquivar orçamentos", texto: ids.length + (ids.length === 1 ? " orçamento vai" : " orçamentos vão") + " para o Arquivo de orçamentos e saem do que está em aberto. Dá para consultar e desarquivar depois.", botao: "Arquivar" })) return;
+    setOcupado(true); setErro("");
+    try { await api.orcamentos.arquivar(ids); avisar(ids.length === 1 ? "Orçamento arquivado." : ids.length + " orçamentos arquivados."); setSel(new Set()); await carregar(); }
+    catch (e) { setErro(/orcamento_arquivar|schema cache|could not find|404/i.test(e.message) ? AVISO_V88 : e.message); } finally { setOcupado(false); } };
   return html`<div class="pagina larga orcamentos">
     <div class="painel-topo"><div><h1>Orçamentos</h1><span class="sub">Preço para o cliente sem abrir O.S. Só vira O.S. quando ele aprova.</span></div>
       <div class="acoes">${gestor && !falta ? html`<button type="button" class="btn btn-pri" onClick=${() => ir("/orcamento/novo")}>+ Novo orçamento</button>` : null}</div></div>
@@ -59,14 +77,39 @@ export function Orcamentos() {
       <span>${SITUACOES_ORC[k].t}</span><b class="kpi-din">${reais((conta[k] || {}).v || 0)}</b><small>${(conta[k] || {}).n || 0} orçamento(s)</small></button>`)}</div>
     <section class="card">
       <div class="linha-add"><input id="busca-orc" class="inp" type="search" aria-label="Buscar orçamento" placeholder="Cliente, número, placa, modelo ou pedido" value=${q} onInput=${e => setQ(e.target.value)} /></div>
-      <div class="chips rolagem" role="group" aria-label="Situação">${FILTROS.map(([k, t]) => html`<button type="button" key=${k} class=${"chip-f" + (f === k ? " ativo" : "")} onClick=${() => setF(k)}>${t}</button>`)}</div>
-      ${!lista ? html`<div class="esqueleto"></div>` : !vis.length ? html`<${Vazio}>${lista.length ? "Nenhum orçamento com esses filtros." : "Nenhum orçamento ainda. Use “+ Novo orçamento” quando o cliente pedir preço sem deixar o carro."}</${Vazio}>`
+      <div class="chips rolagem" role="group" aria-label="Situação">${filtros.map(([k, t]) => html`<button type="button" key=${k} class=${"chip-f" + (f === k ? " ativo" : "")} onClick=${() => setF(k)}>${t}</button>`)}</div>
+      ${marcaveis.length ? html`<div class="orc-lote" role="group" aria-label="Arquivar vários orçamentos">
+        <label class="orc-lote-todos"><input type="checkbox" checked=${marcados.length === marcaveis.length} onChange=${e => marcaTodos(e.target.checked)} /><span>Marcar todos os ${marcaveis.length} da lista</span></label>
+        <span class="sub" id="orc-lote-n">${marcados.length ? marcados.length + (marcados.length === 1 ? " selecionado" : " selecionados") : "Nenhum selecionado"}</span>
+        <button type="button" class="btn" id="orc-arquivar-sel" disabled=${!marcados.length || ocupado} onClick=${arquivarSel}>${ocupado ? "Arquivando…" : "Arquivar selecionados"}</button></div>` : null}
+      ${noArquivo ? html`<p class="sub orc-arq-dica">Orçamentos guardados sem resposta. Ficam fora do em aberto e dos números do painel; dá para abrir, imprimir e desarquivar.</p>` : null}
+      ${!lista ? html`<div class="esqueleto"></div>` : !vis.length ? html`<${Vazio}>${noArquivo && !q ? "Nenhum orçamento arquivado ainda." : lista.length ? "Nenhum orçamento com esses filtros." : "Nenhum orçamento ainda. Use “+ Novo orçamento” quando o cliente pedir preço sem deixar o carro."}</${Vazio}>`
         : html`<div class="lista">${vis.map(o => { const v = o.veiculo || {};
-          return html`<button type="button" key=${o.id} class="linha linha-orc" onClick=${() => ir("/orcamento/" + o.id)}>
+          return html`<div key=${o.id} class=${"orc-item" + (sel.has(o.id) ? " marcado" : "")}>
+            ${podeSel ? orcArquivavel(o) ? html`<label class="orc-sel"><input type="checkbox" aria-label=${"Selecionar " + numORC(o.numero) + " para arquivar"} checked=${sel.has(o.id)} onChange=${e => marca(o.id, e.target.checked)} /></label>` : html`<span class="orc-sel vazio" aria-hidden="true"></span>` : null}
+            <button type="button" class="linha linha-orc" onClick=${() => ir("/orcamento/" + o.id)}>
             <span class="cod">${numORC(o.numero)}</span>
-            <span class="meio"><strong>${(o.cliente || {}).nome || "Sem nome"}${/^Pedido pelo app/.test(o.obs_internas || "") ? html` <span class="pill pill-app">Pedido pelo app</span>` : null}</strong><span>${[[exPlaca(v.placa), v.marca, v.modelo].filter(Boolean).join(" "), o.reclamacao, o.validade ? "válido até " + fmtData(o.validade) : "", o.os_numero ? "virou O.S. " + o.os_numero : "", o.situacao === "recusado" && o.motivo ? "motivo: " + o.motivo : ""].filter(Boolean).join(" · ")}</span></span>
-            <span class="dir"><b>${reais(o.total)}</b><${Pill} o=${o} /></span></button>`; })}</div>`}
-    </section></div>`;
+            <span class="meio"><strong>${(o.cliente || {}).nome || "Sem nome"}${/^Pedido pelo app/.test(o.obs_internas || "") ? html` <span class="pill pill-app">Pedido pelo app</span>` : null}</strong><span>${[[exPlaca(v.placa), v.marca, v.modelo].filter(Boolean).join(" "), o.reclamacao, o.validade ? "válido até " + fmtData(o.validade) : "", o.os_numero ? "virou O.S. " + o.os_numero : "", o.situacao === "recusado" && o.motivo ? "motivo: " + o.motivo : "", o.situacao === "arquivado" && o.arquivado_em ? textoArquivado(o) : ""].filter(Boolean).join(" · ")}</span></span>
+            <span class="dir"><b>${reais(o.total)}</b><${Pill} o=${o} /></span></button>
+            ${noArquivo && gestor && temArq ? html`<button type="button" class="btn btn-sm orc-desarq" onClick=${() => setDesarq(o)}>Desarquivar</button>` : null}</div>`; })}</div>`}
+    </section>
+    ${desarq ? html`<${DesarquivarModal} o=${desarq} cfg=${cfg} onFechar=${() => setDesarq(null)} onFeito=${() => { setDesarq(null); avisar("Orçamento desarquivado: voltou para em elaboração."); carregar(); }} />` : null}</div>`;
+}
+
+/** Desarquivar (v88): volta para EM ELABORAÇÃO com a nova validade (padrão dos Ajustes, a partir de hoje) */
+export function DesarquivarModal({ o, cfg, onFechar, onFeito }) {
+  const [validade, setValidade] = useState(() => somaDias(hojeISO(), Number(cfg.validadeDias) || 10)), [erro, setErro] = useState(""), [ocupado, setOcupado] = useState(false);
+  const ir_ = async () => { if (!validade || validade < hojeISO()) return setErro("Informe uma validade a partir de hoje.");
+    setOcupado(true); setErro("");
+    try { await api.orcamentos.desarquivar(o.id, validade); onFeito(); }
+    catch (e) { setErro(/orcamento_desarquivar|schema cache|could not find|404/i.test(e.message) ? AVISO_V88 : e.message); setOcupado(false); } };
+  return html`<${Modal} titulo=${"Desarquivar " + numORC(o.numero)} onFechar=${onFechar}>
+    <p class="sub">O orçamento volta para <b>Em elaboração</b> e passa a contar como em aberto. Escolha até quando ele vale.</p>
+    <${Campo} id="orc-desarq-validade" rotulo="Nova validade" dica=${"Padrão dos Ajustes: " + (Number(cfg.validadeDias) || 10) + " dias a partir de hoje."}><input id="orc-desarq-validade" type="date" class="inp inp-curto" value=${validade} min=${hojeISO()} onInput=${e => setValidade(e.target.value)} /></${Campo}>
+    ${erro ? html`<div class="erros">${erro}</div>` : null}
+    <div class="acoes"><span class="espaco"></span><button type="button" class="btn" onClick=${onFechar}>Cancelar</button>
+      <button type="button" class="btn btn-pri" disabled=${ocupado || !validade} onClick=${ir_}>${ocupado ? "Desarquivando…" : "Desarquivar"}</button></div>
+  </${Modal}>`;
 }
 
 /* ---------------- um orçamento ---------------- */
@@ -85,7 +128,7 @@ export function Orcamento({ id }) {
   // Só em orçamento novo ou depois de a placa ser digitada nesta tela: abrir um orçamento antigo não consulta nem muda nada sozinho.
   const [mexeuPlaca, setMexeuPlaca] = useState(novo);
   const veiDig = (o && o.veiculo) || {}, plDig = normPlaca(veiDig.placa), noCad = placaValida(plDig) ? dados.veiculos.find(v => v.placa === plDig) : null;
-  const podeBuscar = !!o && mexeuPlaca && pode(perfil, "orcar") && !o._local && !["aprovado", "recusado"].includes(o.situacao) && !o.veiculo_id && !String(veiDig.marca || "").trim() && !String(veiDig.modelo || "").trim();
+  const podeBuscar = !!o && mexeuPlaca && pode(perfil, "orcar") && !o._local && !["aprovado", "recusado", "arquivado"].includes(o.situacao) && !o.veiculo_id && !String(veiDig.marca || "").trim() && !String(veiDig.modelo || "").trim();
   const juntarVei = dd => { setO(x => x && ({ ...x, veiculo: soVazios(x.veiculo || {}, dd) })); setSujo(true); };
   useEffect(() => { if (podeBuscar && noCad) juntarVei({ marca: noCad.marca || "", modelo: noCad.modelo || "", ano: noCad.ano || "" }); }, [podeBuscar && noCad ? noCad.id : ""]);
   const tresCampos = dd => { const r = paraResumo(dd); return { marca: r.marca, modelo: r.modelo, ano: r.ano }; };
@@ -94,6 +137,8 @@ export function Orcamento({ id }) {
   // aprovar: antes de abrir o quadro, grava o que estiver pendente (a aprovação lê o orçamento do banco)
   const abrirAprovar = async () => { if (!itens.length) return setErro("Inclua pelo menos um item antes de aprovar."); const base = sujo ? await gravar() : o; if (base) setAprovar(true); };
   const gestor = pode(perfil, "orcar"), ver = pode(perfil, "verValores");
+  const [temArq, setTemArq] = useState(false), [desarq, setDesarq] = useState(false);
+  useEffect(() => { if (gestor && !novo) api.orcamentos.temArquivo().then(setTemArq).catch(() => setTemArq(true)); }, [gestor, novo]);
   const [baseRecl, setBaseRecl] = useState("");   // o "pedido" como estava no banco ao abrir/salvar (para juntar acréscimo do app)
   const carregar = () => api.orcamentos.um(id).then(r => { if (!r) return setErro("Orçamento não encontrado."); setO(r); setItens(r.itens || []); setBaseRecl(r.reclamacao || ""); setSujo(false); setSemCad(!r.cliente_id); })
     .catch(e => setErro(FALTA_V52(e) ? AVISO_V52 : e.message));
@@ -101,7 +146,7 @@ export function Orcamento({ id }) {
   if (erro && !o) return html`<div class="pagina"><div class="erros">${erro}</div><button type="button" class="btn" onClick=${() => ir("/orcamentos")}>Voltar aos orçamentos</button></div>`;
   if (!o) return html`<div class="carregando">Carregando orçamento…</div>`;
 
-  const sit = situacaoORC(o), trancado = o.situacao === "aprovado" || !gestor || o._local, edita = !trancado && o.situacao !== "recusado";
+  const sit = situacaoORC(o), trancado = o.situacao === "aprovado" || o.situacao === "arquivado" || !gestor || o._local, edita = !trancado && o.situacao !== "recusado";
   const set = p => { setO(x => ({ ...x, ...p })); setSujo(true); setErro(""); };
   const t = totais(itens, o.desconto);
   const veiculosCli = o.cliente_id ? dados.veiculos.filter(v => v.cliente_id === o.cliente_id) : [];
@@ -158,6 +203,12 @@ export function Orcamento({ id }) {
   const whats = async () => { if (!o.cliente.telefone) return setErro("Informe o telefone do cliente para enviar pelo WhatsApp.");
     const base = sujo || novo ? await gravar() : o; if (!base) return;
     window.open(linkWhats(base.cliente.telefone, msgOrcamento(base, base.itens || itens, cfg)), "_blank", "noopener"); };
+  // v88: arquivar um (o botão da ficha). Grava antes o que estiver pendente, porque o arquivo guarda o orçamento como está no banco.
+  const arquivar = async () => { if (sujo || novo) { const r = await gravar(); if (!r) return; }
+    if (!await confirmar({ titulo: "Arquivar orçamento", texto: numORC(o.numero) + " vai para o Arquivo de orçamentos e sai do que está em aberto. Dá para consultar, imprimir e desarquivar depois.", botao: "Arquivar" })) return;
+    setSalvando(true);
+    try { await api.orcamentos.arquivar([o.id]); avisar("Orçamento arquivado."); await carregar(); }
+    catch (e) { setErro(/orcamento_arquivar|schema cache|could not find|404/i.test(e.message) ? AVISO_V88 : e.message); } finally { setSalvando(false); } };
   const excluir = async () => { if (!await confirmar({ titulo: "Excluir orçamento", texto: numORC(o.numero) + " some de vez. Se o cliente recusou, prefira “Cliente recusou”: o orçamento continua na consulta com o motivo.", botao: "Excluir", perigo: true })) return;
     try { await api.orcamentos.excluir(o.id); avisar("Orçamento excluído."); ir("/orcamentos"); } catch (e) { setErro(e.message); } };
 
@@ -170,6 +221,7 @@ export function Orcamento({ id }) {
     ${o._local ? html`<div class="aviso">Sem internet: o orçamento está só para consulta.</div>` : null}
     ${sit === "vencido" ? html`<div class="aviso">A validade passou em ${fmtData(o.validade)} sem resposta do cliente. Para reativar, troque a validade e salve.</div>` : null}
     ${o.situacao === "recusado" ? html`<div class="aviso">Recusado pelo cliente${o.respondido_em ? " em " + fmtDataHora(o.respondido_em) : ""}. Motivo: <b>${o.motivo}</b></div>` : null}
+    ${o.situacao === "arquivado" ? html`<div class="info" id="orc-arquivado-aviso">Orçamento arquivado${o.arquivado_em ? " em " + fmtDataHora(o.arquivado_em) : ""}${o.situacao_antes && SITUACOES_ORC[o.situacao_antes] ? " (estava: " + SITUACOES_ORC[o.situacao_antes].t + ")" : ""}. Fica só para consulta e impressão. Para mexer, desarquive: ele volta para em elaboração com nova validade.</div>` : null}
     ${o.situacao === "aprovado" ? html`<div class="info">Aprovado${o.os_numero ? html`: virou a <button type="button" class="btn-link" onClick=${() => ir("/os/" + o.ordem_id)}>O.S. ${o.os_numero}</button>` : ""}. Não pode mais ser alterado.</div>` : null}
     ${erro ? html`<div class="erros">${erro}</div>` : null}
 
@@ -216,11 +268,16 @@ export function Orcamento({ id }) {
       <span class="espaco"></span>
       ${o.situacao === "recusado" ? html`<button type="button" class="btn" disabled=${salvando} onClick=${() => gravar({ situacao: "elaboracao", motivo: "" }, "Orçamento reaberto.")}>Reabrir orçamento</button>`
         : html`${!novo ? html`<button type="button" class="btn btn-recusa" disabled=${salvando} onClick=${() => setRecusa("")}>Cliente recusou</button>` : null}
+          ${!novo && temArq && orcArquivavel(o) ? html`<button type="button" class="btn" id="orc-arquivar" disabled=${salvando} onClick=${arquivar}>Arquivar orçamento</button>` : null}
           ${o.situacao === "elaboracao" && !novo ? html`<button type="button" class="btn" disabled=${salvando} onClick=${() => gravar({ situacao: "enviado" }, "Marcado como enviado ao cliente.")}>Marcar como enviado</button>` : null}
           ${o.situacao === "enviado" ? html`<button type="button" class="btn" disabled=${salvando} onClick=${() => gravar({ situacao: "elaboracao" }, "Voltou para em elaboração.")}>Voltar para elaboração</button>` : null}
           <button type="button" class=${"btn" + (novo || sujo ? " btn-pri" : "")} disabled=${salvando || (!sujo && !novo)} onClick=${() => gravar()}>${salvando ? "Salvando…" : "Salvar orçamento"}</button>
           ${!novo ? html`<button type="button" class=${"btn btn-aprovar" + (sujo ? "" : " btn-pri")} disabled=${salvando} onClick=${abrirAprovar}>Cliente aprovou: virar O.S.</button>` : null}`}
     </div>` : null}
+    ${o.situacao === "arquivado" && gestor && !o._local ? html`<div class="acoes orc-acoes">
+      ${pode(perfil, "excluir") ? html`<button type="button" class="btn btn-perigo" onClick=${excluir}>Excluir</button>` : null}<span class="espaco"></span>
+      ${temArq ? html`<button type="button" class="btn btn-pri" id="orc-desarquivar" onClick=${() => setDesarq(true)}>Desarquivar</button>` : null}</div>` : null}
+    ${desarq ? html`<${DesarquivarModal} o=${o} cfg=${cfg} onFechar=${() => setDesarq(false)} onFeito=${() => { setDesarq(false); avisar("Orçamento desarquivado: voltou para em elaboração."); carregar(); }} />` : null}
     ${aprovar ? html`<${AprovarModal} o=${o} itens=${itens} ver=${ver} onFechar=${() => setAprovar(false)} onFeito=${(r, faltou) => { setAprovar(false); avisar("Orçamento aprovado: virou a O.S. " + r.os_numero + "." + (faltou ? " Atenção: " + faltou : ""), !!faltou); recarregar(["ordens", "clientes", "veiculos", "produtos"]); ir("/os/" + r.ordem_id); }} />` : null}
 
     ${fichaAberta && vFicha ? html`<${LancarFicha} o=${o} v=${vFicha} itens=${itens} tabela=${o.tabela_preco} orcamento onFechar=${() => setFichaAberta(false)} onLancar=${lancarFicha} />` : null}

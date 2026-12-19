@@ -1605,7 +1605,21 @@ button.kpi{text-align:left;font:inherit;color:inherit;cursor:pointer}
 .orc-acoes{flex-wrap:wrap;margin:14px 0 6px}
 .btn-recusa{color:var(--bad);border-color:var(--bad)}
 .orc-etapa2{margin-top:6px}
-@media (max-width:640px){.orc-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.orcamento .orc-veic{grid-template-columns:repeat(2,minmax(0,1fr))}.orc-tabela{margin-left:0;max-width:none}.orc-totais{max-width:none}.linha-orc .cod{min-width:0}}
+/* arquivo de orçamentos (v88): seleção em lote na lista e botão Desarquivar; sem brilho, só as cores do :root */
+.orc-item{display:flex;align-items:center;gap:8px;border-top:1px solid var(--line)}
+.lista>.orc-item:first-child{border-top:0}
+.orc-item>.linha{border-top:0;flex:1;min-width:0}
+.orc-item.marcado{background:var(--brand-soft);border-radius:var(--r,8px)}
+.orc-sel{display:flex;align-items:center;justify-content:center;flex:none;width:34px;min-height:44px;cursor:pointer}
+.orc-sel input{width:20px;height:20px;accent-color:var(--brand)}
+.orc-sel.vazio{cursor:default}
+.orc-lote{display:flex;align-items:center;flex-wrap:wrap;gap:8px 14px;margin:10px 0 2px;padding:8px 12px;background:var(--surface-2);border:1px solid var(--line);border-radius:var(--r,8px)}
+.orc-lote-todos{display:flex;align-items:center;gap:8px;font-weight:600;cursor:pointer}
+.orc-lote-todos input{width:20px;height:20px;accent-color:var(--brand)}
+.orc-lote .btn{margin-left:auto}
+.orc-arq-dica{margin:8px 2px 0}
+.orc-desarq{flex:none}
+@media (max-width:640px){.orc-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.orcamento .orc-veic{grid-template-columns:repeat(2,minmax(0,1fr))}.orc-tabela{margin-left:0;max-width:none}.orc-totais{max-width:none}.linha-orc .cod{min-width:0}.orc-item{flex-wrap:wrap}.orc-item>.linha{flex-basis:calc(100% - 44px)}.orc-desarq{margin:0 0 10px 42px}.orc-lote .btn{margin-left:0;width:100%;min-height:44px}.orc-sel{min-height:56px}}
 
 /* ===================== ficha do salão (11/11/2026): A4, preto e branco, só contornos ===================== */
 .folha.salao{color:#000;gap:0;padding:12mm;font-family:var(--f-body)}

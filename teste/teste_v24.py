@@ -1,6 +1,10 @@
 # Teste do supabase/v24.sql (motor do WhatsApp no Android) num Postgres local com papéis ao estilo Supabase.
 # Rodar: PGHOST=... PGPORT=... PGUSER=postgres python3 teste/teste_v24.py <banco>
 # O banco precisa ter o esquema da oficina (perfis, e_admin) e o v22/v23; o teste roda o v24 e desfaz tudo no fim.
+# Como semear o banco "f1" (19/12/2026; Postgres local, PGHOST=127.0.0.1 PGUSER=postgres):
+#   bash teste/montar_banco.sh f1 23            # esquema da oficina até o v23
+#   psql -d f1 -f teste/semente_f1.sql          # login de teste (admin, via request.jwt.claim.sub do banco) e um cliente com telefone 27…
+#   python3 teste/teste_v24.py f1
 import subprocess, sys, os, json
 RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 BANCO = sys.argv[1] if len(sys.argv) > 1 else "f1"

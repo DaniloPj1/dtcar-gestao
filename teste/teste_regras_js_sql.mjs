@@ -1,5 +1,7 @@
 // Confere que a cópia em JS das regras da Central (js/zappessoal.js) dá o mesmo resultado que a do banco (v78).
 // Uso: node teste/teste_regras_js_sql.mjs <banco>   (PGHOST/PGUSER do ambiente)
+// Exige o banco montado antes (não roda sozinho): PGHOST=127.0.0.1 PGUSER=postgres bash teste/montar_banco.sh dtcar_teste_v78 78
+// — ou rode tudo de uma vez com bash teste/teste_v78.sh, que monta o banco e chama este teste.
 import { execFileSync } from "node:child_process";
 import { regraAchar, expandirTexto, perguntaDados } from "../js/zappessoal.js";
 

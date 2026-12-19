@@ -1,4 +1,4 @@
-// Teste dos horários da consulta automática da SEFAZ (8h e 16h). Rodar: node teste/teste_sefaz_horarios.mjs worker/sefaz.mjs js/telas/sefaz.js
+// Teste dos horários da consulta automática da SEFAZ (8h e 16h). Rodar (da raiz do repositório; os dois caminhos são obrigatórios): node teste/teste_sefaz_horarios.mjs worker/sefaz.mjs js/telas/sefaz.js
 import fs from "node:fs";
 const w = fs.readFileSync(process.argv[2], "utf8");
 const src = w.slice(w.indexOf("export const HORARIOS"), w.indexOf("export const EVENTOS")).replace(/export /g, "");

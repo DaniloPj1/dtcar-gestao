@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 # Testa o supabase/v92.sql (fim do espelho do OS Oficina) no banco INTEIRO da oficina num Postgres local:
-# monta schema.sql + v3…v90, confere que as duas funções existem, roda o v92 DUAS vezes e confere que saíram
+# monta schema.sql + v3…v91, confere que as duas funções existem, roda o v92 DUAS vezes e confere que saíram
 # sem levar dado nem a função de envio das alterações feitas sem internet (v15).
 # Uso: PGHOST=/caminho/do/socket PGUSER=postgres bash teste/teste_v92.sh
 set -euo pipefail
 cd "$(dirname "$0")/.."
 B=dtcar_teste_v92
 export PGOPTIONS="-c client_min_messages=warning"
-bash teste/montar_banco.sh $B 90 >/dev/null 2>&1 || { echo "montar_banco falhou"; exit 1; }
+bash teste/montar_banco.sh $B 91 >/dev/null 2>&1 || { echo "montar_banco falhou"; exit 1; }
 q() { psql -qtA -d $B -v ON_ERROR_STOP=1 -c "$1"; }
 falhou=0
 confere() { if [ "$2" = "$3" ]; then echo "ok  $1"; else echo "FALHOU $1: esperado [$3], veio [$2]"; falhou=1; fi; }

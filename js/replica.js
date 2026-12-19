@@ -20,9 +20,9 @@ export const TABELAS_REPLICA = ["perfis", "fornecedores", "clientes", "veiculos"
   "ordens", "os_itens", "eventos", "fotos", "recibos", "vendas", "venda_itens", "estoque_mov", "estoque_reserva", "contas", "nfe_recebidas",
   "nfe_os_vinculos", "funcionarios", "funcionario_lanc", "receber", "transferencias", "estornos_saldo",
   "pre_notas", "pre_notas_itens", "agente_regras", "agente_acoes", "boletos", "orcamentos", "orcamento_itens", "agendamentos",
-  "compras_fornecedores", "compras_precos", "compras_carrinho", "compras_pedidos", "compras_pedido_itens", "servico_apontamentos", "obd_leituras", "comissoes", "comissao_itens"];
+  "compras_fornecedores", "compras_precos", "compras_carrinho", "compras_pedidos", "compras_pedido_itens", "servico_apontamentos", "obd_leituras", "comissoes", "comissao_itens", "veiculo_figuras"];
 const OPCIONAL = t => t === "servicos" || t.startsWith("funcionario") || t === "receber" || t === "transferencias" || t === "estornos_saldo"
-  || t.startsWith("pre_notas") || t.startsWith("agente_") || t === "boletos" || t.startsWith("orcamento") || t === "agendamentos" || t.startsWith("compras_") || t === "servico_apontamentos" || t === "obd_leituras" || t.startsWith("comiss");
+  || t.startsWith("pre_notas") || t.startsWith("agente_") || t === "boletos" || t.startsWith("orcamento") || t === "agendamentos" || t.startsWith("compras_") || t === "servico_apontamentos" || t === "obd_leituras" || t.startsWith("comiss") || t === "veiculo_figuras";
 // antes do supabase/v13.sql, só estas têm "atualizado_em"; as demais são recarregadas inteiras de 30 em 30 min
 const COM_DATA_ANTIGA = ["ordens", "clientes", "veiculos", "produtos", "fornecedores", "contas", "funcionarios", "receber", "nfe_recebidas"];
 const MARGEM_MS = 60000; // folga: busca de novo o último minuto (transação demorada grava a data do início; gravar a mesma linha 2 vezes não faz mal)
@@ -134,6 +134,8 @@ export const leitorLocal = {
   meuPerfil: async uid => (await tabelaLocal("perfis")).find(p => p.id === uid) || null,
   perfis: async () => tabelaLocal("perfis"),
   config: async () => { try { return JSON.parse((await B.meta("config")) || "{}"); } catch (e) { return {}; } },
+  // fotos dos carros (v91): mesmo formato do online, { placa: foto }
+  figuras: async () => { const out = {}; for (const l of await tabelaLocal("veiculo_figuras")) if (l.placa && l.foto) out[l.placa] = l.foto; return out; },
   // mesma ordem do servidor: pela coluna pedida e depois pelo id
   listar: t => async (ordem = "criado_em") => ordena(await tabelaLocal(t), (a, b) => { const x = a[ordem], y = b[ordem];
     const c = x == null ? (y == null ? 0 : 1) : y == null ? -1 : typeof x === "string" ? x.localeCompare(y, "pt-BR") : x - y; return c || String(a.id).localeCompare(String(b.id)); }),

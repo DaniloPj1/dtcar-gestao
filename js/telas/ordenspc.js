@@ -7,6 +7,7 @@
 //  - clicar num cartão ou linha abre uma janela flutuante com a prévia (e o mecânico escolhido no rodapé).
 import { html, useState, useEffect, useMemo, useRef } from "../lib.js";
 import { api } from "../api.js";
+import { local } from "../local.js";
 import { useApp, Placa, TrocaVisao, Vazio } from "../ui.js";
 import { reais, numOS, numORC, fmtData, fmtTel, tempoDesde, linkWhats, totalItem, qtdFmt, norm, normPlaca, hojeISO } from "../util.js";
 import { ETAPAS, etapaOS, situacaoOS, SITUACOES_ORC, situacaoORC, pode } from "../regras.js";
@@ -19,9 +20,28 @@ const ESPECIAIS = ["atrasadas", "rec-vencido", "recusado", "cancelado", "herdada
 const ETAPAS_UNICAS = ["orcamento", "execucao", "pagamento"];
 
 /* ---------------- figura do carro (ou o link discreto para adicionar a foto) ----------------
-   A foto adicionada à mão fica em cfg.figurasVeiculo[placa] (tabela config, sem SQL novo; a gravação da config é do
-   administrador). Vale para todas as O.S. e orçamentos daquele carro. Reduzida para caber leve no cadastro. */
-const figuraDe = (v, cfg) => (v && cfg && cfg.figurasVeiculo && cfg.figurasVeiculo[normPlaca(v.placa)]) || figuraDoCarro(v);
+   A foto adicionada à mão vale para todas as O.S. e orçamentos daquele carro (reduzida para ficar leve). Desde o v91 ela mora na
+   tabela veiculo_figuras (placa → foto), lida só por esta tela e guardada no aparelho; antes ficava em cfg.figurasVeiculo, dentro da
+   config que o sistema baixa a cada abertura (450 KB com 19 fotos). Sem o v91 rodado (api.temV91() falso) continua tudo na config.
+   Na transição vale a junção: o que está na config e, por cima, o que está na tabela. */
+let figurasMem = null, figurasLendo = null, figurasEm = 0; const ouvintes = new Set();
+const avisarFiguras = m => { figurasMem = m; local.gravar("figuras", m); ouvintes.forEach(f => f(m)); };
+// uma leitura por vez e no máximo uma a cada 5 min (foto posta em outro computador aparece na próxima); antes, a cópia do aparelho
+function lerFiguras() {
+  if (figurasLendo || Date.now() - figurasEm < 300000) return figurasLendo;
+  figurasLendo = (async () => {
+    if (!figurasMem) { const c = await local.ler("figuras"); if (c && !figurasMem) { figurasMem = c; ouvintes.forEach(f => f(c)); } }
+    try { const m = api.figuras ? await api.figuras.listar() : null; if (m) avisarFiguras(m); figurasEm = Date.now(); } catch (e) { /* sem rede: fica a cópia do aparelho */ }
+  })().finally(() => { figurasLendo = null; });
+  return figurasLendo;
+}
+function useFiguras() {
+  const [m, setM] = useState(figurasMem);
+  useEffect(() => { ouvintes.add(setM); lerFiguras(); return () => ouvintes.delete(setM); }, []);
+  return m;
+}
+const figuraDe = (v, cfg, tab) => { const p = v && normPlaca(v.placa);
+  return (p && ((tab && tab[p]) || (cfg && cfg.figurasVeiculo && cfg.figurasVeiculo[p]))) || figuraDoCarro(v); };
 function reduzirFoto(arquivo) {
   return new Promise((ok, falha) => {
     const url = URL.createObjectURL(arquivo), img = new Image();
@@ -33,18 +53,19 @@ function reduzirFoto(arquivo) {
     img.src = url; });
 }
 function Figura({ v, grande }) {
-  const { cfg, perfil, avisar, recarregar } = useApp();
-  const src = figuraDe(v, cfg), [quebrou, setQuebrou] = useState(false), [salvando, setSalvando] = useState(false), campo = useRef(null);
+  const { cfg, perfil, avisar, recarregar } = useApp(), tab = useFiguras();
+  const src = figuraDe(v, cfg, tab), [quebrou, setQuebrou] = useState(false), [salvando, setSalvando] = useState(false), campo = useRef(null);
   useEffect(() => setQuebrou(false), [src]);
   const placa = normPlaca(v && v.placa);
   const escolheu = async e => { const f = e.target.files && e.target.files[0]; e.target.value = ""; if (!f) return;
     setSalvando(true);
     try { const foto = await reduzirFoto(f);
-      await api.salvarConfig({ ...cfg, figurasVeiculo: { ...(cfg.figurasVeiculo || {}), [placa]: foto } });
-      await recarregar(["config"]); avisar("Foto do carro salva: vale para todas as O.S. e orçamentos dele."); }
+      if (api.temV91 && api.temV91()) { await api.figuras.salvar(placa, foto); avisarFiguras({ ...(figurasMem || {}), [placa]: foto }); }
+      else { await api.salvarConfig({ ...cfg, figurasVeiculo: { ...(cfg.figurasVeiculo || {}), [placa]: foto } }); await recarregar(["config"]); }
+      avisar("Foto do carro salva: vale para todas as O.S. e orçamentos dele."); }
     catch (er) { avisar(er.message || "Não consegui salvar a foto.", true); } finally { setSalvando(false); } };
   if (src && !quebrou) return html`<span class=${"oc-carro" + (grande ? " g" : "")}><img src=${src} alt="" loading="lazy" onError=${() => setQuebrou(true)} /></span>`;
-  // sem figura: só o administrador grava na config; os demais veem o espaço vazio
+  // sem figura: só o administrador grava a foto (tabela veiculo_figuras ou, sem o v91, a config); os demais veem o espaço vazio
   if (!placa || !pode(perfil, "ajustes")) return html`<span class=${"oc-carro vazio" + (grande ? " g" : "")}></span>`;
   return html`<span class=${"oc-carro sem" + (grande ? " g" : "")}>
     <button type="button" class="oc-addimg" disabled=${salvando} title="Adicionar a foto deste carro (vale para todas as O.S. e orçamentos dele)" onClick=${e => { e.stopPropagation(); campo.current && campo.current.click(); }}>

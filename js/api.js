@@ -36,7 +36,9 @@ export function traduzErro(e) {
 
 const COLS_ORDENS = "id,numero,status,cliente,veiculo,cliente_id,veiculo_id,km_entrada,total,custo,desconto,criado_em,atualizado_em,entregue_em,consultor_nome,mecanico_id,mecanico_nome,previsao_entrega,previsao_hora,orcamento_enviado_em,validade_orcamento,reclamacao,forma_pagamento,garantia_dias,km_saida,box,situacao,contato,ck_feito:checkin->feito,legado:checkin->legado->numero,legado_receber:checkin->legado->a_receber";
 const COLS_V11 = ",recebido,finalizada_em,motivo_cancelamento"; // colunas do supabase/v11.sql
-let temV11 = true, temReceber = true, temV18 = null, temBoletos = null, semV60 = false;   // semV60: v60 (mecânico no agendamento, serviço pelo app) ainda não rodado, descoberto na 1ª gravação
+let temV11 = true, temReceber = true, temV18 = null, temBoletos = null, semV60 = false;
+let temV91 = null; // v91 (fotos dos carros em veiculo_figuras): descoberto na primeira leitura das fotos
+const semTabelaFiguras = e => /PGRST205/i.test((e && e.code) || "") || /veiculo_figuras[^\n]*(does not exist|schema cache)|(does not exist|schema cache)[^\n]*veiculo_figuras/i.test((e && e.message) || "");   // semV60: v60 (mecânico no agendamento, serviço pelo app) ainda não rodado, descoberto na 1ª gravação
 let temFixas = null, fixasGeradasEm = 0; // despesa fixa (supabase/v43.sql)
 /** grava sem a coluna nova da v18 (conta de origem/destino) se o banco ainda não tiver o supabase/v18.sql */
 async function semColunaV18(linha, coluna, gravar) {
@@ -155,7 +157,23 @@ function criarApiSupabase() {
     perfis: async () => ok(await sb.from("perfis").select("*").order("nome")),
     salvarPerfil: async (id, patch) => ok(await sb.from("perfis").update(patch).eq("id", id)),
     config: async () => { const r = ok(await sb.from("config").select("dados").eq("id", 1).maybeSingle()); return (r && r.dados) || {}; },
-    salvarConfig: async dados => ok(await sb.from("config").upsert({ id: 1, dados, atualizado_em: new Date().toISOString() })),
+    salvarConfig: async dados => {
+      // v91: as fotos dos carros moram em veiculo_figuras. Sobra delas na config (ajustes lidos antes da virada) vai para a tabela,
+      // sem passar por cima da que já está lá, e sai da config — senão os 450 KB voltariam a cada "Salvar" de qualquer ajuste.
+      if (temV91 === true && dados && dados.figurasVeiculo) { const { figurasVeiculo: fv, ...resto } = dados;
+        const linhas = Object.entries(fv || {}).filter(([placa, foto]) => placa && typeof foto === "string" && foto).map(([placa, foto]) => ({ placa, foto }));
+        if (linhas.length) ok(await sb.from("veiculo_figuras").upsert(linhas, { onConflict: "placa", ignoreDuplicates: true }));
+        dados = resto; }
+      return ok(await sb.from("config").upsert({ id: 1, dados, atualizado_em: new Date().toISOString() })); },
+    /** Fotos dos carros (v91, tabela veiculo_figuras): { placa: foto } ou null se o SQL ainda não rodou (aí a tela lê cfg.figurasVeiculo). */
+    figuras: {
+      listar: async () => { const r = await sb.from("veiculo_figuras").select("placa, foto");
+        if (r.error && semTabelaFiguras(r.error)) { temV91 = false; return null; }
+        const out = {}; for (const l of ok(r)) if (l.placa && l.foto) out[l.placa] = l.foto; temV91 = true; return out; },
+      salvar: async (placa, foto) => ok(await sb.from("veiculo_figuras").upsert({ placa, foto, atualizado_em: new Date().toISOString() }, { onConflict: "placa" })),
+    },
+    /** banco com o supabase/v91.sql (fotos dos carros fora da config); null = ainda não conferido */
+    temV91: () => temV91,
     // cadastros em letras maiúsculas (regra do Danilo, 15/11/2026): nome do cliente e descrição de produtos e serviços, o que quer que a tela mande
     clientes: { ...tabela("clientes"), salvar: async obj => tabela("clientes").salvar(typeof obj.nome === "string" ? { ...obj, nome: MAIUSC(obj.nome) } : obj) },
     veiculos: tabela("veiculos"), servicos: tabela("servicos"),
@@ -910,6 +928,7 @@ function comBancoDoPC(a) {
   return {
     ...a,
     meuPerfil: ler(a.meuPerfil, perfilDoPC), perfis: ler(a.perfis, L.perfis), config: ler(a.config, L.config),
+    figuras: { ...a.figuras, listar: ler(a.figuras.listar, L.figuras), salvar: soOnline(a.figuras.salvar, "Sem conexão com a internet: a foto do carro só pode ser salva com internet.") },
     clientes: t("clientes"), veiculos: t("veiculos"), produtos: t("produtos"), fornecedores: t("fornecedores"),
     ordens: ler(a.ordens, L.ordens), alterados: ler(a.alterados, L.alterados), itensDasOrdens: ler(a.itensDasOrdens, L.itensDasOrdens),
     avisosApp: async () => { if (semRede) return []; return a.avisosApp(); },

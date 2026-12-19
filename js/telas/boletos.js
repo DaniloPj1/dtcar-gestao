@@ -1,16 +1,13 @@
-// Financeiro › Boletos Sicredi — cobrança por arquivo (CNAB240 híbrido: boleto + QR Code Pix).
-// Fluxo: escolher parcelas "Boleto" em Contas a receber → gerar o arquivo de remessa → enviar no internet banking
-// (Cobrança › Transferir Arquivos) → no dia seguinte baixar o retorno (Cobrança › Arquivos de Retorno) e importar aqui.
-// O retorno confirma o registro, traz o QR Code Pix e avisa os pagamentos, que viram recibo e baixa da parcela.
-// Com a API do Sicredi (função "sicredi", cfg.cobranca.modo = "api"): o boleto é registrado na hora, já com o QR Code,
-// e "Atualizar pagamentos" consulta cada boleto em aberto no banco (pago vira recibo e baixa da parcela).
-// Tabelas boletos e boletos_arquivos do supabase/v28.sql.
+// Financeiro › Boletos Sicredi — boleto com QR Code Pix pela API do Sicredi (função "sicredi").
+// O boleto é registrado na hora, já com o QR Code, e "Atualizar pagamentos" consulta cada boleto em aberto no banco
+// (pago vira recibo e baixa da parcela). Tabela boletos do supabase/v28.sql.
+// A remessa e o retorno por arquivo (CNAB240) existiram até 19/12/2026: a cobrança é só pela API. Config antiga com
+// cfg.cobranca.modo = "arquivo" é tratada como API (carteira() força o modo).
 import { html, useState, useEffect, useMemo } from "../lib.js";
 import { api } from "../api.js";
 import { useApp, Campo, Texto, Modal, Abas, Vazio, FiltroVencimento, noVencimento } from "../ui.js";
-import { reais, fmtData, fmtDataHora, hojeISO, arred, soDig, norm, numOS, linkWhats, fmtDoc, lsGet, lsSet } from "../util.js";
-import { codigoBarras, linhaDigitavel, linhaFmt, nossoNumero, nossoNumeroFmt, conferirCarteira, conferirBoleto, montarRemessa, nomeRemessa,
-  lerRetorno, ehLiquidacao, pixCopiaCola, textoCnab } from "../cnab.js";
+import { reais, fmtData, fmtDataHora, hojeISO, soDig, norm, linkWhats, fmtDoc, lsGet, lsSet } from "../util.js";
+import { linhaFmt, nossoNumeroFmt, conferirCarteira, conferirBoleto, pixCopiaCola } from "../cnab.js";
 import { pdfBoletos, nomePdf, codigoBeneficiario, ESPECIES } from "../boletopdf.js";
 import { referenteOS } from "./recibos.js";
 import { baixarParcela } from "./receber.js";
@@ -28,10 +25,9 @@ export const refBoleto = (osNumero, parcela, parcelas, nf) => { const nfLimpa = 
 /** Parcela entra na emissão de boleto Sicredi? (criada a partir de cob.desde) */
 export const parcelaNova = (p, cob) => !cob.desde || String(p.criado_em || "").slice(0, 10) >= cob.desde;
 export const carteira = cfg => ({ cooperativa: "0523", posto: "16", beneficiario: "85453", conta: "85453", contaDv: "7", byte: 2,
-  jurosMes: 0, multa: 0, especie: "03", chavePix: "", contaEntrada: "Sicredi", mensagem: "", modo: "arquivo", ambiente: "sandbox", desde: DESDE_PADRAO, ...(cfg.cobranca || {}), cnpj: cfg.cnpj, nome: cfg.nome });
-/** Pela API, a chave Pix é do banco (não vai na remessa) */
-export const faltaNaCarteira = cob => conferirCarteira(cob).filter(x => cob.modo !== "api" || !/Chave Pix/.test(x));
-/** Pix copia e cola: a API devolve o código pronto; o arquivo de retorno traz só o endereço (URL) do QR Code */
+  jurosMes: 0, multa: 0, especie: "03", contaEntrada: "Sicredi", mensagem: "", ambiente: "sandbox", desde: DESDE_PADRAO, ...(cfg.cobranca || {}), modo: "api", cnpj: cfg.cnpj, nome: cfg.nome });
+export const faltaNaCarteira = cob => conferirCarteira(cob);
+/** Pix copia e cola: a API devolve o código pronto; boleto antigo do arquivo de retorno guardava só o endereço (URL) do QR Code */
 export const emvDoBoleto = (b, cfg) => !b.qr_url ? "" : /^000201/.test(b.qr_url) ? b.qr_url : pixCopiaCola(b.qr_url, cfg.nome, cfg.cidade || "COLATINA");
 /** Situação devolvida pela consulta da API → situação no sistema */
 export function situacaoDaApi(s) {
@@ -50,9 +46,6 @@ const ATIVOS = ["gerado", "enviado", "registrado", "baixa_pedida"];
 const pagadorDe = (c, o) => { c = c || {}; const oc = (o && o.cliente) || {};
   return { nome: c.nome || oc.nome || "", doc: soDig(c.doc || oc.doc), endereco: [c.rua, c.complemento].filter(Boolean).join(" ") || c.endereco || "",
     bairro: c.bairro || "", cep: soDig(c.cep), cidade: c.cidade || "", uf: (c.uf || "").toUpperCase() }; };
-const baixar = (nome, conteudo, tipo = "text/plain") => { const u = URL.createObjectURL(new Blob([conteudo], { type: tipo })); const a = document.createElement("a");
-  a.href = u; a.download = nome; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 4000); };
-async function sha256(texto) { const h = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(texto)); return [...new Uint8Array(h)].map(b => b.toString(16).padStart(2, "0")).join(""); }
 const empresa = cfg => ({ nome: cfg.nome, cnpj: cfg.cnpj, endereco: cfg.endereco, cidade: cfg.cidade || "COLATINA" });
 export const msgBoleto = (b, cfg) => `Olá, ${(b.pagador_nome || "").split(" ")[0]}! Aqui é da ${cfg.nome}.\n\nSegue o boleto ${b.descricao ? "(" + b.descricao + ") " : ""}no valor de *${reais(b.valor)}* com vencimento em *${fmtData(b.vencimento)}*.\n\n` +
   `Linha digitável:\n${linhaFmt(b.linha_digitavel)}` + (b.qr_url ? `\n\nOu pague com Pix (copia e cola):\n${emvDoBoleto(b, cfg)}` : "") + `\n\nQualquer dúvida, estamos à disposição.`;
@@ -60,14 +53,14 @@ export const msgBoleto = (b, cfg) => `Olá, ${(b.pagador_nome || "").split(" ")[
 const LS_VENC_BOL = "dtcar-boletos-venc";
 export function Boletos() {
   const { dados, cfg, perfil, avisar, confirmar, recarregar, ir } = useApp();
-  const [aba, setAba] = useState("painel"), [boletos, setBoletos] = useState(null), [arquivos, setArquivos] = useState([]), [erro, setErro] = useState("");
+  const [aba, setAba] = useState("painel"), [boletos, setBoletos] = useState(null), [erro, setErro] = useState("");
   const [nfs, setNfs] = useState({}), [diaLiq, setDiaLiq] = useState(hojeISO());
   const [marcadas, setMarcadas] = useState({}), [ocupado, setOcupado] = useState(""), [resultado, setResultado] = useState(null), [ajustes, setAjustes] = useState(false), [q, setQ] = useState("");
   // filtro por data de vencimento dos boletos, guardado no aparelho (pedido do Danilo em 25/11/2026)
   const [venc, setVenc] = useState(() => lsGet(LS_VENC_BOL) || { venc: "", de: "", ate: "" });
   const mudaVenc = v => { setVenc(v); lsSet(LS_VENC_BOL, v); };
-  const cob = carteira(cfg), faltaCarteira = faltaNaCarteira(cob), porApi = cob.modo === "api";
-  const ler = async () => { try { const [b, a] = await Promise.all([api.boletos.listar(), api.boletos.arquivos.listar().catch(() => [])]); setBoletos(b); setArquivos(a); } catch (e) { setErro(e.message); } };
+  const cob = carteira(cfg), faltaCarteira = faltaNaCarteira(cob);
+  const ler = async () => { try { setBoletos(await api.boletos.listar()); } catch (e) { setErro(e.message); } };
   useEffect(() => { recarregar(["receber", "clientes"]); ler(); }, []);
 
   const porParcela = useMemo(() => { const m = {}; (boletos || []).forEach(b => { if (b.receber_id && ATIVOS.concat("pago").includes(b.situacao)) m[b.receber_id] = b; }); return m; }, [boletos]);
@@ -82,47 +75,17 @@ export function Boletos() {
 
   if (api.temBoletos() === false) return html`<div class="pagina"><div class="aviso">O banco ainda não tem os boletos. Rode o arquivo <b>supabase/v28.sql</b> no SQL Editor do Supabase e recarregue a página.</div></div>`;
 
-  /** Gera os boletos (reais, gravados) ou o arquivo de teste para o Portal de Homologação (nada é gravado) */
-  const emitir = async teste => {
+  /** Registra no Sicredi, pela API, as parcelas marcadas */
+  const emitir = async () => {
     if (faltaCarteira.length) { setAjustes(true); return setErro("Complete os dados da carteira: " + faltaCarteira.join(" ")); }
     if (!escolhidas.length) return setErro("Marque as parcelas que vão virar boleto.");
-    if (!teste && !await confirmar({ titulo: "Registrar " + escolhidas.length + " boleto(s) no Sicredi", texto: (porApi ? "Os boletos são registrados no banco AGORA e aparecem no DDA do cliente." : "Os boletos ficam registrados no banco e aparecem no DDA do cliente assim que o arquivo for enviado.") + " Confira valores e vencimentos: " +
-      escolhidas.map(l => l.pg.nome + " " + reais(l.p.valor) + " em " + fmtData(l.p.vencimento)).join("; ") + ".", botao: porApi ? "Registrar" : "Gerar arquivo" })) return;
-    if (porApi && !teste) return emitirPelaApi();
-    setOcupado(teste ? "teste" : "emitir"); setErro("");
-    try {
-      const ano = new Date().getFullYear(), hoje = hojeISO(), linhas = [];
-      for (const [i, l] of escolhidas.entries()) {
-        const seq = teste ? 90001 + i : await api.boletos.proximo("nosso_numero:" + ano);
-        const nn = nossoNumero(cob, ano, seq), cb = codigoBarras(cob, nn, l.p.valor, l.p.vencimento);
-        linhas.push({ receber_id: l.p.id, ordem_id: l.p.ordem_id || null, os_numero: l.o ? String(l.o.numero) : "", cliente_id: l.c ? l.c.id : l.p.cliente_id || null,
-          pagador_nome: l.pg.nome, pagador_doc: l.pg.doc, pagador: l.pg, descricao: (l.o ? "O.S. " + l.o.numero : l.p.descricao) + (nfDe(l) ? " · NF " + nfDe(l) : "") + (l.p.parcelas > 1 ? " · parcela " + l.p.parcela + "/" + l.p.parcelas : ""),
-          valor: Number(l.p.valor), vencimento: l.p.vencimento, emissao: hoje, nosso_numero: nn, seu_numero: ((l.o ? l.o.numero : "P") + "-" + l.p.parcela).slice(0, 10),
-          codigo_barras: cb, linha_digitavel: linhaDigitavel(cb), situacao: "gerado", criado_por: perfil.nome });
-      }
-      const agora = new Date(), seqArq = teste ? 1 : await api.boletos.proximo("remessa");
-      const conteudo = montarRemessa(cob, linhas.map(b => ({ ...b, movimento: "01", uso_empresa: b.seu_numero })), { sequencia: seqArq, data: agora });
-      const noDia = arquivos.filter(a => a.tipo === "remessa" && (a.criado_em || "").slice(0, 10) === hoje).length + 1;
-      const nome = nomeRemessa(cob, agora, teste ? 900 + noDia : noDia);
-      if (teste) {
-        baixar(nome, conteudo); pdfBoletos(linhas, cob, empresa(cfg)).save("boletos-teste-homologacao.pdf");
-        avisar("Arquivo de teste e PDF baixados. Envie os dois no Portal de Homologação; nada foi registrado.");
-      } else {
-        // o arquivo fica guardado antes (dá para baixar de novo); os boletos entram ligados a ele numa só gravação
-        const arq = await api.boletos.arquivos.salvar({ tipo: "remessa", nome, sequencia: seqArq, conteudo, resumo: { boletos: linhas.length, total: arred(linhas.reduce((s, b) => s + Number(b.valor), 0)) }, criado_por: perfil.nome });
-        const gravados = await api.boletos.incluir(linhas.map(b => ({ ...b, remessa_id: arq.id })));
-        for (const b of gravados) if (b.ordem_id) await api.evento(b.ordem_id, "boleto", "Boleto Sicredi gerado: " + reais(b.valor) + " para " + fmtData(b.vencimento) + " (nosso número " + nossoNumeroFmt(b.nosso_numero) + ").", perfil.nome).catch(() => {});
-        baixar(nome, conteudo); setMarcadas({});
-        setResultado({ titulo: "Arquivo de remessa gerado", linhas: ["Arquivo " + nome + " salvo na pasta de downloads (" + gravados.length + " boleto(s), " + reais(gravados.reduce((s, b) => s + Number(b.valor), 0)) + ").",
-          "Agora entre no internet banking: Cobrança › Transferir Arquivos › Escolher arquivo › Avançar. Envie até as 19h30 para o banco ler no mesmo dia.",
-          "Amanhã, baixe o retorno em Cobrança › Arquivos de Retorno e importe aqui. O QR Code Pix chega no retorno; antes dele o PDF sai só com o código de barras."] });
-        await ler();
-      }
-    } catch (e) { setErro(e.message); } finally { setOcupado(""); }
+    if (!await confirmar({ titulo: "Registrar " + escolhidas.length + " boleto(s) no Sicredi", texto: "Os boletos são registrados no banco AGORA e aparecem no DDA do cliente. Confira valores e vencimentos: " +
+      escolhidas.map(l => l.pg.nome + " " + reais(l.p.valor) + " em " + fmtData(l.p.vencimento)).join("; ") + ".", botao: "Registrar" })) return;
+    return emitirPelaApi();
   };
 
   const nfDe = l => String(nfs[l.p.id] || "").trim();
-  /** Dados do boleto a partir da parcela marcada (os mesmos pela API e pelo arquivo) */
+  /** Dados do boleto a partir da parcela marcada */
   const dadosDaParcela = l => ({ receber_id: l.p.id, ordem_id: l.p.ordem_id || null, os_numero: l.o ? String(l.o.numero) : "", cliente_id: l.c ? l.c.id : l.p.cliente_id || null,
     pagador_nome: l.pg.nome, pagador_doc: l.pg.doc, pagador: l.pg, descricao: (l.o ? "O.S. " + l.o.numero : l.p.descricao) + (nfDe(l) ? " · NF " + nfDe(l) : "") + (l.p.parcelas > 1 ? " · parcela " + l.p.parcela + "/" + l.p.parcelas : ""),
     valor: Number(l.p.valor), vencimento: l.p.vencimento, emissao: hojeISO(), seu_numero: ((l.o ? l.o.numero : "P") + "-" + l.p.parcela).slice(0, 10), criado_por: perfil.nome });
@@ -151,7 +114,7 @@ export function Boletos() {
     setMarcadas({}); setResultado({ titulo: "Boletos pela API do Sicredi", linhas: log }); setOcupado(""); await ler();
   };
 
-  /** Pagamento confirmado pelo banco (retorno ou API): recibo na conta da carteira, baixa da parcela e histórico. Nunca duas vezes. */
+  /** Pagamento confirmado pelo banco (API): recibo na conta da carteira, baixa da parcela e histórico. Nunca duas vezes. */
   const registrarPagamento = async (b, { valorPago, valorLiquido, data, dataCredito, forma, ocorrencia, patch = {} }) => {
     const quem = b.pagador_nome + " " + reais(b.valor), conta = cob.contaEntrada || "Sicredi";
     const reservado = await api.boletos.reservarPagamento(b.id, { ...patch, valor_pago: valorPago, valor_liquido: valorLiquido || null, data_pagamento: data, data_credito: dataCredito || null, forma_pagamento: forma, ocorrencia });
@@ -246,61 +209,14 @@ export function Boletos() {
     if (sim) await baixarLiquidados(diaLiq, true);
   };
 
-  /** Lê o arquivo de retorno e aplica cada ocorrência */
-  const importar = async arquivo => {
-    if (!arquivo) return;
-    setOcupado("retorno"); setErro("");
-    try {
-      const texto = await arquivo.text(), hash = await sha256(texto), ja = await api.boletos.arquivos.porHash(hash);
-      if (ja) throw new Error("Este retorno já foi importado em " + fmtDataHora(ja.criado_em) + " (" + ja.nome + ").");
-      const ret = lerRetorno(texto);
-      if (soDig(ret.cabecalho.cnpj) && soDig(cfg.cnpj) && soDig(ret.cabecalho.cnpj).padStart(14, "0") !== soDig(cfg.cnpj).padStart(14, "0")) throw new Error("O retorno é de outro CNPJ (" + fmtDoc(ret.cabecalho.cnpj) + ").");
-      const meus = await api.boletos.porNossoNumero([...new Set(ret.titulos.map(t => t.nosso_numero))]);
-      const mapa = Object.fromEntries(meus.map(b => [b.nosso_numero, b])), log = [];
-      for (const t of ret.titulos) {
-        const b = mapa[t.nosso_numero];
-        if (!b) { log.push(["warn", nossoNumeroFmt(t.nosso_numero) + ": " + t.descricao + " — boleto não encontrado no sistema."]); continue; }
-        const quem = b.pagador_nome + " " + reais(b.valor);
-        const patch = {}; if (t.qr_url) patch.qr_url = t.qr_url; if (t.txid) patch.txid = t.txid; if (t.tarifa) patch.tarifa = arred(Number(b.tarifa || 0) + t.tarifa);
-        const msg = t.descricao + (t.motivos.length ? ": " + t.motivos.join(", ") : "") + (t.qr_situacao ? " (" + t.qr_situacao + ")" : "");
-        if (ehLiquidacao(t.movimento)) {
-          log.push(await registrarPagamento(b, { valorPago: t.valor_pago || b.valor, valorLiquido: t.valor_liquido, data: t.data_ocorrencia || hojeISO(), dataCredito: t.data_credito,
-            forma: t.movimento === "61" ? "Pix" : "Boleto", ocorrencia: msg, patch }));
-          continue;
-        }
-        if (t.movimento === "02") { if (["gerado", "enviado"].includes(b.situacao)) patch.situacao = "registrado"; }
-        else if (t.movimento === "03") { if (b.situacao !== "pago") patch.situacao = "rejeitado"; }
-        else if (t.movimento === "09") { if (b.situacao !== "pago") patch.situacao = "baixado"; }
-        else if (["P1", "P2"].includes(t.movimento) && ["gerado", "enviado"].includes(b.situacao)) patch.situacao = "registrado";
-        if (t.movimento !== "28") patch.ocorrencia = msg;
-        await api.boletos.atualizar(b.id, patch);
-        log.push([t.movimento === "03" || t.movimento === "26" || t.movimento === "30" ? "bad" : "ok", quem + ": " + msg + (t.movimento === "28" ? " (" + reais(t.tarifa) + ")" : "") + "."]);
-      }
-      await api.boletos.arquivos.salvar({ tipo: "retorno", nome: arquivo.name, sequencia: ret.cabecalho.sequencia, hash, conteudo: texto, resumo: { titulos: ret.titulos.length }, criado_por: perfil.nome });
-      setResultado({ titulo: "Retorno importado: " + arquivo.name, linhas: log.length ? log : [["muted", "O arquivo não tinha ocorrências."]] });
-      await recarregar(["receber", "ordens"]); await ler();
-    } catch (e) { setErro(e.message); } finally { setOcupado(""); }
-  };
-
+  /** Pede ao Sicredi, pela API, a baixa (cancelamento) do boleto */
   const pedirBaixa = async b => {
-    if (!b.remessa_id && cob.modo === "api") {
-      if (!await confirmar({ titulo: "Pedir baixa do boleto", texto: "Pede ao Sicredi, pela API, para cancelar o boleto de " + b.pagador_nome + " (" + reais(b.valor) + "). Depois disso ele não pode mais ser pago. A parcela continua em aberto em Contas a receber.", botao: "Pedir baixa", perigo: true })) return;
-      setOcupado("baixa"); setErro("");
-      try { await api.sicredi({ acao: "baixar", ambiente: "producao", nosso_numero: b.nosso_numero }); await api.boletos.atualizar(b.id, { situacao: "baixa_pedida", ocorrencia: "Baixa pedida pela API em " + fmtDataHora(new Date().toISOString()) });
-        avisar("Baixa pedida ao Sicredi. Em \"Atualizar pagamentos\" o boleto passa para Baixado."); await ler(); }
-      catch (e) { setErro(e.message); } finally { setOcupado(""); }
-      return;
-    }
-    if (!await confirmar({ titulo: "Pedir baixa do boleto", texto: "Gera um arquivo pedindo ao Sicredi para cancelar o boleto de " + b.pagador_nome + " (" + reais(b.valor) + "). Depois de enviar o arquivo, o boleto não pode mais ser pago. A parcela continua em aberto em Contas a receber.", botao: "Gerar arquivo de baixa", perigo: true })) return;
+    if (b.remessa_id) return setErro("Este boleto foi registrado por arquivo (remessa), que não existe mais no sistema: peça a baixa no internet banking do Sicredi.");
+    if (!await confirmar({ titulo: "Pedir baixa do boleto", texto: "Pede ao Sicredi, pela API, para cancelar o boleto de " + b.pagador_nome + " (" + reais(b.valor) + "). Depois disso ele não pode mais ser pago. A parcela continua em aberto em Contas a receber.", botao: "Pedir baixa", perigo: true })) return;
     setOcupado("baixa"); setErro("");
-    try {
-      const agora = new Date(), seq = await api.boletos.proximo("remessa");
-      const conteudo = montarRemessa(cob, [{ ...b, movimento: "02" }], { sequencia: seq, data: agora });
-      const noDia = arquivos.filter(a => a.tipo === "remessa" && (a.criado_em || "").slice(0, 10) === hojeISO()).length + 1, nome = nomeRemessa(cob, agora, noDia);
-      await api.boletos.arquivos.salvar({ tipo: "remessa", nome, sequencia: seq, conteudo, resumo: { baixa: 1 }, criado_por: perfil.nome });
-      await api.boletos.atualizar(b.id, { situacao: "baixa_pedida", ocorrencia: "Baixa pedida no arquivo " + nome });
-      baixar(nome, conteudo); avisar("Arquivo de baixa baixado. Envie no internet banking (Cobrança › Transferir Arquivos)."); await ler();
-    } catch (e) { setErro(e.message); } finally { setOcupado(""); }
+    try { await api.sicredi({ acao: "baixar", ambiente: "producao", nosso_numero: b.nosso_numero }); await api.boletos.atualizar(b.id, { situacao: "baixa_pedida", ocorrencia: "Baixa pedida pela API em " + fmtDataHora(new Date().toISOString()) });
+      avisar("Baixa pedida ao Sicredi. Em \"Atualizar pagamentos\" o boleto passa para Baixado."); await ler(); }
+    catch (e) { setErro(e.message); } finally { setOcupado(""); }
   };
   const tel = b => { const c = dados.clientes.find(x => x.id === b.cliente_id); return (c && c.telefone) || ""; };
 
@@ -334,12 +250,12 @@ export function Boletos() {
         ${b.ordem_id ? html`<button type="button" class="btn btn-sm" onClick=${() => ir("/os/" + b.ordem_id)}>O.S.</button>` : null}</span></div>`; };
 
   return html`<div class="pagina larga-media financeiro">
-    <div class="painel-topo"><div><h1>Boletos Sicredi</h1><span class="sub">Boleto com QR Code Pix · carteira ${codigoBeneficiario(cob)} · ${porApi ? "API do Sicredi (" + (cob.ambiente === "producao" ? "produção" : "ambiente de teste") + ")" : "arquivo de remessa e retorno"}</span></div>
-      <span class="rec-acoes acoes-bol">${porApi ? html`<button type="button" class="btn" disabled=${!!ocupado} onClick=${atualizarPelaApi}>${ocupado === "atualizar" ? "Consultando…" : "Atualizar pagamentos"}</button>
+    <div class="painel-topo"><div><h1>Boletos Sicredi</h1><span class="sub">Boleto com QR Code Pix · carteira ${codigoBeneficiario(cob)} · API do Sicredi (${cob.ambiente === "producao" ? "produção" : "ambiente de teste"})</span></div>
+      <span class="rec-acoes acoes-bol"><button type="button" class="btn" disabled=${!!ocupado} onClick=${atualizarPelaApi}>${ocupado === "atualizar" ? "Consultando…" : "Atualizar pagamentos"}</button>
         <label class="filtro dia-liq"><span>Pagos no dia</span><input class="inp" type="date" value=${diaLiq} onInput=${e => setDiaLiq(e.target.value || hojeISO())} /></label>
-        <button type="button" class="btn btn-pri" disabled=${!!ocupado || !diaLiq} onClick=${pedirLiquidados}>${ocupado === "liquidados" ? "Consultando…" : "Baixar os pagos do dia"}</button>` : null}
+        <button type="button" class="btn btn-pri" disabled=${!!ocupado || !diaLiq} onClick=${pedirLiquidados}>${ocupado === "liquidados" ? "Consultando…" : "Baixar os pagos do dia"}</button>
       <button type="button" class="btn" onClick=${() => setAjustes(true)}>Dados da carteira</button></span></div>
-    ${porApi && cob.ambiente !== "producao" ? html`<div class="aviso">A API está no <b>ambiente de teste do Sicredi (Sandbox)</b>: dá para testar a ligação, mas nenhum boleto de verdade é registrado. Troque para Produção em Dados da carteira quando o Sicredi liberar.</div>` : null}
+    ${cob.ambiente !== "producao" ? html`<div class="aviso">A API está no <b>ambiente de teste do Sicredi (Sandbox)</b>: dá para testar a ligação, mas nenhum boleto de verdade é registrado. Troque para Produção em Dados da carteira quando o Sicredi liberar.</div>` : null}
     ${faltaCarteira.length ? html`<div class="aviso">Falta completar a carteira: ${faltaCarteira.join(" ")} <button type="button" class="btn-link" onClick=${() => setAjustes(true)}>Completar</button></div>` : null}
     ${aba === "painel" ? null : html`<div class="kpis fin-kpis">
       <div class="kpi"><span>Para emitir</span><b class="kpi-din">${reais(candidatas.reduce((s, p) => s + Number(p.valor), 0))}</b><small>${candidatas.length} parcela(s) "Boleto"</small></div>
@@ -349,7 +265,7 @@ export function Boletos() {
     </div>`}
     ${erro ? html`<div class="erros">${erro}</div>` : null}
     <section class="card">
-      <${Abas} abas=${[["painel", "Painel"], ["emitir", "Emitir (" + candidatas.length + ")"], ["abertos", "Em aberto (" + grupos.abertos.length + ")"], ["pagos", "Pagos"], ["outros", "Rejeitados e baixados"], ["arquivos", "Retorno e arquivos"]]} ativa=${aba} onTroca=${setAba} />
+      <${Abas} abas=${[["painel", "Painel"], ["emitir", "Emitir (" + candidatas.length + ")"], ["abertos", "Em aberto (" + grupos.abertos.length + ")"], ["pagos", "Pagos"], ["outros", "Rejeitados e baixados"]]} ativa=${aba} onTroca=${setAba} />
       ${aba === "painel" ? html`<div>
         <div class="fin-sel" style=${{ margin: "12px 0" }}><label class="filtro fin-busca"><span>Buscar</span><input class="inp" type="search" placeholder="Cliente, O.S. ou nosso número" value=${q} onInput=${e => setQ(e.target.value)} /></label>
           <${FiltroVencimento} id="bol-venc" valor=${venc} onMuda=${mudaVenc} /></div>
@@ -364,18 +280,8 @@ export function Boletos() {
               ${l.problemas.length ? html`<span class="c-bad">Falta no cadastro: ${l.problemas.join(", ")}. ${l.c ? html`<button type="button" class="btn-link" onClick=${e => { e.preventDefault(); ir("/cliente/" + l.c.id); }}>Abrir cliente</button>` : null}</span>` : null}</span>
             <span class="dir"><b>${reais(l.p.valor)}</b></span></label>`)}</div>
           <div class="acoes"><span class="sub">${escolhidas.length} marcada(s) · ${reais(escolhidas.reduce((s, l) => s + Number(l.p.valor), 0))}</span><span class="espaco"></span>
-            ${porApi ? null : html`<button type="button" class="btn" disabled=${!!ocupado} onClick=${() => emitir(true)}>${ocupado === "teste" ? "Gerando…" : "Arquivo de teste (homologação)"}</button>`}
-            <button type="button" class="btn btn-pri" disabled=${!!ocupado || (porApi && cob.ambiente !== "producao")} onClick=${() => emitir(false)}>${ocupado === "emitir" ? (porApi ? "Registrando…" : "Gerando…") : porApi ? "Registrar no Sicredi" : "Gerar remessa"}</button></div>`
+            <button type="button" class="btn btn-pri" disabled=${!!ocupado || cob.ambiente !== "producao"} onClick=${emitir}>${ocupado === "emitir" ? "Registrando…" : "Registrar no Sicredi"}</button></div>`
           : html`<${Vazio}>Nenhuma parcela "Boleto" para emitir. Ao entregar uma O.S. com pagamento a prazo, escolha a forma Boleto.</${Vazio}>`}
-      </div>` : aba === "arquivos" ? html`<div>
-        <div class="card-sub" style=${{ margin: "12px 0" }}><h4>Importar retorno do banco</h4>
-          <p class="sub">No internet banking: Cobrança › Arquivos de Retorno › baixe o arquivo .CRT do dia. Depois escolha o arquivo aqui. O mesmo arquivo nunca é lido duas vezes.</p>
-          <input type="file" accept=".crt,.CRT,.r01,.R01,.txt,.ret" disabled=${!!ocupado} onChange=${e => { importar(e.target.files[0]); e.target.value = ""; }} />${ocupado === "retorno" ? html` <span class="sub">Lendo…</span>` : null}</div>
-        <h4>Arquivos</h4>
-        ${arquivos.length ? html`<div class="lista">${arquivos.map(a => html`<div class="linha conta-linha" key=${a.id}><span class="meio"><strong>${a.tipo === "remessa" ? "Remessa" : "Retorno"} ${a.nome}</strong>
-            <span>${fmtDataHora(a.criado_em)} · ${a.criado_por}${a.sequencia ? " · nº " + a.sequencia : ""}${a.resumo && a.resumo.boletos ? " · " + a.resumo.boletos + " boleto(s)" : ""}${a.resumo && a.resumo.titulos ? " · " + a.resumo.titulos + " ocorrência(s)" : ""}${a.resumo && a.resumo.baixa ? " · pedido de baixa" : ""}</span></span>
-            ${a.tipo === "remessa" ? html`<span class="rec-acoes"><button type="button" class="btn btn-sm" onClick=${async () => { const x = await api.boletos.arquivos.um(a.id); baixar(x.nome, x.conteudo); }}>Baixar de novo</button></span>` : null}</div>`)}</div>`
-          : html`<${Vazio}>Nenhum arquivo ainda.</${Vazio}>`}
       </div>` : html`<div>
         <div class="fin-sel" style=${{ margin: "12px 0" }}><label class="filtro fin-busca"><span>Buscar</span><input class="inp" type="search" placeholder="Cliente, O.S. ou nosso número" value=${q} onInput=${e => setQ(e.target.value)} /></label>
           <${FiltroVencimento} id="bol-venc" valor=${venc} onMuda=${mudaVenc} /></div>
@@ -418,17 +324,15 @@ function CarteiraModal({ cob, onFechar }) {
   return html`<${Modal} titulo="Carteira de cobrança Sicredi" onFechar=${onFechar}>
     <p class="sub">Conferido no internet banking em 03/11/2026: beneficiário 0523.16.85453, conta 85453-7. CNPJ e nome vêm de Sistema › Ajustes (${fmtDoc(cfg.cnpj)} · ${cfg.nome}).</p>
     <div class="grade">
-      <${Campo} id="cb-modo" rotulo="Como registrar os boletos"><select id="cb-modo" class="inp" value=${c.modo} onChange=${e => set({ modo: e.target.value })}>
-        <option value="arquivo">Arquivo de remessa e retorno (CNAB)</option><option value="api">API do Sicredi (na hora, com Pix)</option></select></${Campo}>
-      ${c.modo === "api" ? html`<${Campo} id="cb-amb" rotulo="Ambiente da API" dica="Teste = Sandbox do Sicredi (boletos de mentira). Produção = boletos de verdade."><select id="cb-amb" class="inp" value=${c.ambiente} onChange=${e => set({ ambiente: e.target.value })}>
-        <option value="sandbox">Teste (Sandbox)</option><option value="producao">Produção</option></select></${Campo}>` : null}
+      <${Campo} id="cb-amb" rotulo="Ambiente da API" dica="Teste = Sandbox do Sicredi (boletos de mentira). Produção = boletos de verdade."><select id="cb-amb" class="inp" value=${c.ambiente} onChange=${e => set({ ambiente: e.target.value })}>
+        <option value="sandbox">Teste (Sandbox)</option><option value="producao">Produção</option></select></${Campo}>
     </div>
-    ${c.modo === "api" ? html`<div class="card-sub">
+    <div class="card-sub">
       <p class="sub">A chave da API e o código de acesso ficam só no servidor (Supabase › Edge Functions › Secrets: SICREDI_API_KEY_SANDBOX, SICREDI_API_KEY e SICREDI_CODIGO_ACESSO). Esta tela nunca mostra nem guarda esses valores.</p>
       <div class="acoes"><button type="button" class="btn" disabled=${ocupado} onClick=${testarLigacao}>${ocupado ? "Testando…" : "Testar ligação (Sandbox)"}</button>
         <button type="button" class="btn" disabled=${ocupado} onClick=${testarProducao}>Conferir acesso de produção</button></div>
       ${teste ? html`<div class="lista">${teste.passos.map((p, i) => html`<div class="linha" key=${i}><span class=${"pill p-" + (p.ok ? "ok" : "bad")}>${p.ok ? "ok" : "falhou"}</span><span class="meio"><strong>${p.passo}</strong><span>${p.detalhe}</span></span></div>`)}</div>` : null}
-    </div>` : null}
+    </div>
     <div class="grade">
       <${Campo} id="cb-coop" rotulo="Cooperativa"><${Texto} id="cb-coop" valor=${c.cooperativa} onMuda=${v => set({ cooperativa: v })} /></${Campo}>
       <${Campo} id="cb-posto" rotulo="Posto"><${Texto} id="cb-posto" valor=${c.posto} onMuda=${v => set({ posto: v })} /></${Campo}>
@@ -437,7 +341,6 @@ function CarteiraModal({ cob, onFechar }) {
       <${Campo} id="cb-dv" rotulo="Dígito da conta"><${Texto} id="cb-dv" valor=${c.contaDv} onMuda=${v => set({ contaDv: v })} /></${Campo}>
       <${Campo} id="cb-byte" rotulo="Byte do Nosso Número" dica="2 a 9. Não mude depois do primeiro boleto."><${Texto} id="cb-byte" valor=${String(c.byte)} onMuda=${v => set({ byte: v })} /></${Campo}>
     </div>
-    ${c.modo === "api" ? null : html`<${Campo} id="cb-pix" rotulo="Chave Pix aleatória da conta Sicredi" dica="Copie em Pix › Minhas chaves. A DTCar tem duas chaves aleatórias ativas (cadastradas em 21/05/2026); use uma delas."><${Texto} id="cb-pix" valor=${c.chavePix} placeholder="ex.: 1a2b3c4d-…" onMuda=${v => set({ chavePix: v.trim() })} /></${Campo}>`}
     <div class="grade">
       <${Campo} id="cb-juros" rotulo="Juros ao mês (%)" dica="0 = sem juros. Começa no dia seguinte ao vencimento."><${Texto} id="cb-juros" valor=${String(c.jurosMes)} onMuda=${v => set({ jurosMes: v })} /></${Campo}>
       <${Campo} id="cb-multa" rotulo="Multa (%)" dica="0 = sem multa."><${Texto} id="cb-multa" valor=${String(c.multa)} onMuda=${v => set({ multa: v })} /></${Campo}>

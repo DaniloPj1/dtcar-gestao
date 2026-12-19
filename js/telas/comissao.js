@@ -27,7 +27,6 @@ const gravarRascunho = (ini, pcts, fora) => { try {
   localStorage.setItem(LS_RASCUNHO, JSON.stringify(t)); return true; } catch (e) { return false; } };
 const limpo = (pcts, fora) => ({ pcts: Object.fromEntries(Object.entries(pcts).filter(([, v]) => v !== undefined && v !== "")), fora: Object.fromEntries(Object.entries(fora).filter(([, v]) => v)) });
 const n2 = v => Math.round((Number(v) || 0) * 100) / 100;
-const pctFmt = p => (Math.round((Number(p) || 0) * 100) / 100).toString().replace(".", ",") + "%";
 
 /* =================== CABEÇALHO: mês, quinzena e mecânico =================== */
 function Topo({ ym, setYm, qz, setQz, qs }) {

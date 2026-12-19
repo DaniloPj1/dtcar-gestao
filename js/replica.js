@@ -150,7 +150,6 @@ export const leitorLocal = {
   // agenda (v54): consulta sem internet, na mesma ordem do online (dia, horário; sem horário no fim do dia)
   agenda: async ({ de, ate } = {}) => ordena((await tabelaLocal("agendamentos")).filter(x => (!de || x.data >= de) && (!ate || x.data <= ate)),
     (a, b) => a.data < b.data ? -1 : a.data > b.data ? 1 : (a.hora || "99") < (b.hora || "99") ? -1 : (a.hora || "99") > (b.hora || "99") ? 1 : 0),
-  agendaUm: async id => { const x = (await tabelaLocal("agendamentos")).find(y => y.id === id); return x ? { ...x, _local: true } : null; },
   // orçamentos (v52): consulta sem internet
   orcamentos: async () => ordena(await tabelaLocal("orcamentos"), (a, b) => (b.numero || 0) - (a.numero || 0)),
   orcamento: async id => { const o = (await tabelaLocal("orcamentos")).find(x => x.id === id); if (!o) return null;

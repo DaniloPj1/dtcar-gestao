@@ -22,7 +22,6 @@ import { SemanaJanela } from "./agenda.js";
 
 const DIA = 86400000;
 const diasDesde = iso => (Date.now() - new Date(iso)) / DIA;
-const pct = (a, b) => b ? Math.round(a / b * 100) : 0;
 const reaisCurto = v => v >= 10000 ? "R$ " + (v / 1000).toLocaleString("pt-BR", { maximumFractionDigits: 1 }) + " mil" : reais(v);
 
 /* ---------------- períodos ---------------- */
@@ -38,12 +37,6 @@ function intervalo(p) {
   else if (p === "ano") { ini = m(agora.getFullYear(), 0); iniA = m(agora.getFullYear() - 1, 0); fimA = new Date(agora.getFullYear() - 1, agora.getMonth(), agora.getDate(), 23, 59); grupo = "mes"; titulo = "mesmo período do ano passado"; }
   else { ini = m(agora.getFullYear(), agora.getMonth() - 11); iniA = m(agora.getFullYear(), agora.getMonth() - 23); fimA = ini; grupo = "mes"; titulo = "12 meses anteriores"; }
   return { ini, fim, iniA, fimA, grupo, titulo };
-}
-function Delta({ atual, anterior, inverso }) {
-  if (!anterior) return null;
-  const d = (atual - anterior) / anterior * 100; if (!isFinite(d)) return null;
-  const bom = inverso ? d < 0 : d > 0;
-  return html`<em class=${"delta " + (Math.abs(d) < 1 ? "" : bom ? "c-ok" : "c-bad")}>${d > 0 ? "▲" : d < 0 ? "▼" : "■"} ${Math.abs(d).toLocaleString("pt-BR", { maximumFractionDigits: 0 })}%</em>`;
 }
 
 /* ---------------- gráfico de barras (SVG) ---------------- */
@@ -108,22 +101,6 @@ const TAMANHOS = [[3, "¼"], [4, "⅓"], [6, "½"], [8, "⅔"], [12, "Inteira"]]
 // Regra do Danilo (29/11/2026): TODAS as janelas oferecem os mesmos tamanhos (¼, ⅓, ½, ⅔, inteira) e, no tamanho escolhido,
 // têm a mesma largura e a mesma altura das outras da linha (o CSS da grade estica as janelas da mesma linha).
 const tamDe = j => j.tam;
-/** Versão 11: quadro do tempo com mais de meia tela vira meia tela e o dólar vai para o lado dele; os Indicadores que
- *  estavam entre os dois em meia tela passam a linha inteira (senão ficaria meia linha vazia). Não mexe no resto. */
-/** Versão 12: o quadro do tempo vira a linha inteira e passa a trazer Oficina hoje e os atalhos; as janelas soltas saem do layout. */
-export function layoutV12(salvo) {
-  return salvo.filter(j => j.k !== "hoje" && j.k !== "atalhos" && j.k !== "patio").map(j => j.k === "clima" ? { ...j, tam: 12 } : j);
-}
-export function layoutV11(salvo) {
-  const c = salvo.find(j => j.k === "clima");
-  if (!c || c.tam <= 6) return salvo;
-  let l = salvo.map(j => j.k === "clima" ? { ...j, tam: 6 } : j);
-  const m = l.find(j => j.k === "moedas");
-  if (m) { l = l.filter(j => j.k !== "moedas"); const i = l.findIndex(j => j.k === "clima"); l = [...l.slice(0, i + 1), { ...m, tam: 6 }, ...l.slice(i + 1)];
-    const ind = l[i + 2]; if (ind && ind.k === "indicadores" && ind.tam === 6) l = l.map(j => j.k === "indicadores" ? { ...j, tam: 12 } : j); }
-  return l;
-}
-
 /** Contas a pagar no Painel (protótipo aprovado em 02/12/2026, sem o calendário): três totais que também filtram a lista,
  *  e a lista de todas as contas em aberto por vencimento, com "Vencida" / "Vence hoje" escritos. A janela tem a altura padrão do Painel. */
 function ContasJanela({ l }) {
@@ -247,46 +224,10 @@ export function Painel() {
 
   // layout: definido pelo administrador (Ajustes), igual para toda a equipe; mecânico não vê janelas de valores
   const fin = pode(perfil, "financeiro");
-  let salvo = Array.isArray(cfg.painel) && cfg.painel.length ? cfg.painel.filter(j => JANELAS[j.k]) : LAYOUT_PADRAO;
-  // janela nova da versão 5: entra uma vez no layout já salvo, logo depois do pátio
-  if (!cfg.painelV5 && !salvo.some(j => j.k === "contas")) { const i = salvo.findIndex(j => j.k === "patio"); salvo = [...salvo.slice(0, i + 1), { k: "contas", tam: 12 }, ...salvo.slice(i + 1)]; }
-  // janela nova da versão 6 (agenda da semana, v54): entra uma vez no layout já salvo, logo depois do pátio
-  if (!cfg.painelV6 && !salvo.some(j => j.k === "agenda")) { const i = salvo.findIndex(j => j.k === "patio"); salvo = [...salvo.slice(0, i + 1), { k: "agenda", tam: 12 }, ...salvo.slice(i + 1)]; }
-  // janela nova da versão 7 (ações do dia a dia, pedido do Danilo em 22/11/2026): entra uma vez, logo depois da busca
-  if (!cfg.painelV7 && !salvo.some(j => j.k === "acoes")) { const i = Math.max(0, salvo.findIndex(j => j.k === "busca")); salvo = [...salvo.slice(0, i + 1), { k: "acoes", tam: 12 }, ...salvo.slice(i + 1)]; }
-  // janelas novas da versão 9 (dinheiro no painel, pedido do Danilo em 23/11/2026): clima e notícias sobem para o
-  // topo e os seis blocos de dinheiro entram depois do pátio. Entra uma vez; depois o layout é de quem personalizar.
-  if (!cfg.painelV9) {
-    salvo = salvo.filter(j => j.k !== "clima" && j.k !== "noticias");
-    salvo = [{ k: "clima", tam: 4 }, { k: "noticias", tam: 8 }, ...salvo];
-    // o pátio e as ações do dia passam a viver dentro de "Oficina hoje" e das fichas de atalho:
-    // saem do layout salvo para não aparecer duas vezes (continuam na lista do Personalizar).
-    salvo = salvo.filter(j => j.k !== "patio" && j.k !== "acoes").map(j => j.k === "hoje" ? { ...j, tam: 12 } : j);
-    const novas = [["resultado", 12], ["caixames", 12], ["analise", 12], ["gastos", 12]]
-      .filter(([k]) => !salvo.some(j => j.k === k)).map(([k, tam]) => ({ k, tam }));
-    // as fichas de atalho ficam logo depois de "Oficina hoje", como no protótipo
-    const at = salvo.find(j => j.k === "atalhos");
-    if (at) { salvo = salvo.filter(j => j.k !== "atalhos"); const i = salvo.findIndex(j => j.k === "hoje");
-      const em = i < 0 ? salvo.length : i + 1; salvo = [...salvo.slice(0, em), at, ...salvo.slice(em)]; }
-    if (novas.length) { const i = salvo.findIndex(j => j.k === "atalhos"); const em = i < 0 ? salvo.length : i + 1;
-      salvo = [...salvo.slice(0, em), ...novas, ...salvo.slice(em)]; }
-  }
-  // janelas novas da versão 10 (dólar e e-mails no painel, pedido do Danilo em 25/11/2026): entram uma vez, ao lado do clima
-  if (!cfg.painelV10) {
-    const falta = [["moedas", 4], ["emails", 4]].filter(([k]) => !salvo.some(j => j.k === k)).map(([k, tam]) => ({ k, tam }));
-    if (falta.length) { const i = Math.max(0, salvo.findIndex(j => j.k === "noticias")); salvo = [...salvo.slice(0, i + 1), ...falta, ...salvo.slice(i + 1)]; }
-  }
-  // janelas novas da versão 8 (atalhos, notícias e previsão do tempo, pedido do Danilo em 22/11/2026): entram uma vez
-  if (!cfg.painelV8) {
-    if (!salvo.some(j => j.k === "atalhos")) { const i = Math.max(0, salvo.findIndex(j => j.k === "acoes")); salvo = [...salvo.slice(0, i + 1), { k: "atalhos", tam: 12 }, ...salvo.slice(i + 1)]; }
-    if (!salvo.some(j => j.k === "noticias")) { const i = Math.max(0, salvo.findIndex(j => j.k === "agenda")); salvo = [...salvo.slice(0, i + 1), { k: "noticias", tam: 8 }, { k: "clima", tam: 4 }, ...salvo.slice(i + 1)]; }
-  }
-  // versão 11 (pedido do Danilo em 29/11/2026: "quadro do tempo padrão como os outros"): o tempo fica em meia tela, ao lado
-  // do dólar, e os Indicadores, que ficavam sobrando meia linha, ocupam a linha inteira. Entra uma vez; depois vale o Personalizar.
-  if (!cfg.painelV11) salvo = layoutV11(salvo);
-  // versão 12 (pedido do Danilo em 02/12/2026): Oficina hoje e atalhos entram DENTRO do quadro do tempo, que ocupa a linha inteira.
-  // Entra uma vez; só mexe no layout de quem tem o quadro do tempo (sem ele, Oficina hoje e atalhos continuam onde estão).
-  if (!cfg.painelV12 && salvo.some(j => j.k === "clima")) salvo = layoutV12(salvo);
+  // as migrações de layout das versões 5 a 12 (flags painelV5…painelV12) saíram em 19/12/2026: o layout salvo da oficina já
+  // estava todo migrado. Quem nunca salvou o painel vê o padrão sem a janela solta "Ações do dia a dia", como já via antes
+  // (as ações ficam dentro do quadro do tempo); ela continua na lista do Personalizar e no "Restaurar painel padrão".
+  const salvo = Array.isArray(cfg.painel) && cfg.painel.length ? cfg.painel.filter(j => JANELAS[j.k]) : LAYOUT_PADRAO.filter(j => j.k !== "acoes");
   const layout = editar ? rascunho : salvo;
   let visiveis = layout.filter(j => (ver || !JANELAS[j.k].valores) && (fin || !JANELAS[j.k].fin));
   const [contasAb, setContasAb] = useState(null), [sefazNovas, setSefazNovas] = useState(0);
@@ -433,7 +374,7 @@ export function Painel() {
   const mover = (i, d) => setRascunho(l => { const n = [...l], j = i + d; if (j < 0 || j >= n.length) return l; [n[i], n[j]] = [n[j], n[i]]; return n; });
   const soltar = (alvo) => { if (arrastando === null || arrastando === alvo) return; setRascunho(l => { const n = [...l]; const [x] = n.splice(arrastando, 1); n.splice(alvo, 0, x); return n; }); setArrastando(null); };
   const salvarLayout = async () => { setSalvando(true);
-    try { await api.salvarConfig({ ...cfg, painel: rascunho, painelV5: true, painelV6: true, painelV7: true, painelV8: true, painelV9: true, painelV10: true, painelV11: true, painelV12: true }); await recarregar(["config"]); setEditar(false); avisar("Painel salvo para toda a equipe."); } catch (e) { avisar(e.message, true); } finally { setSalvando(false); } };
+    try { await api.salvarConfig({ ...cfg, painel: rascunho }); await recarregar(["config"]); setEditar(false); avisar("Painel salvo para toda a equipe."); } catch (e) { avisar(e.message, true); } finally { setSalvando(false); } };
   const restaurar = async () => { if (await confirmar({ titulo: "Restaurar painel padrão", texto: "As janelas voltam para a organização original.", botao: "Restaurar" })) setRascunho(LAYOUT_PADRAO.map(j => ({ ...j }))); };
   // com o quadro do tempo no painel, Oficina hoje, pátio e atalhos já vivem dentro dele: não aparecem de novo na lista de adicionar
   const ocultas = Object.keys(JANELAS).filter(k => !(rascunho || []).some(j => j.k === k) && !((rascunho || []).some(j => j.k === "clima") && ["hoje", "atalhos", "patio"].includes(k)));

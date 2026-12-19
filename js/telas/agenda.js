@@ -253,7 +253,6 @@ export function Agenda({ params = {} }) {
 /* ---------------- quadro da semana no Início (etapa 2) ---------------- */
 // Janela do painel: a semana atual (segunda a sábado; domingo só com agendamento), sem os cancelados. Clicar num agendamento abre
 // o mesmo quadro da tela Agenda. No celular, só hoje e os dias com agendamento, um embaixo do outro.
-const MAX_NO_DIA = 4;
 const MESES = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
 /** células do calendário do mês (domingo a sábado): 'AAAA-MM' → lista de datas ISO, com os dias dos meses vizinhos que completam as semanas */
 export function celulasDoMes(ym) {

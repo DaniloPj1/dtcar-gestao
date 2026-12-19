@@ -1,6 +1,6 @@
 // Documentos em PDF: checklist de entrada, orçamento e ordem de serviço
 import { exPlaca, fmtDoc, fmtTel, fmtKm, fmtDataHora, fmtData, reais, qtdFmt, totais, totalItem, numOS, somaDias, endCompleto } from "./util.js";
-import { secoesCheckin, achados, QUALIDADE, termoEntradaFinal, TERMO_GARANTIA, TERMO_ORCAMENTO, STATUS, situacaoOS, TABELAS_PRECO } from "./regras.js";
+import { secoesCheckin, achados, termoEntradaFinal, TERMO_GARANTIA, TERMO_ORCAMENTO, STATUS, situacaoOS, TABELAS_PRECO } from "./regras.js";
 
 const AZUL = [10, 75, 208], TINTA = [20, 26, 36], CINZA = [96, 106, 122], LINHA = [208, 214, 223], FUNDO = [243, 245, 248];
 const COR = { ok: [18, 122, 70], warn: [160, 95, 0], bad: [189, 49, 41], info: AZUL, na: CINZA };
@@ -111,21 +111,6 @@ function tabela(d, colunas, linhas) {
   d.y += 3;
 }
 
-function caixaTotais(d, t, comDesconto) {
-  const { doc } = d;
-  const linhas = [["Mão de obra", t.servicos], ["Peças", t.pecas]];
-  if (t.terceiros) linhas.push(["Serviços de terceiros", t.terceiros]);
-  if (comDesconto && t.desconto) linhas.push(["Desconto", -t.desconto]);
-  const alt = linhas.length * 5 + 11; d.espaco(alt);
-  const x = W - M - 80;
-  doc.setDrawColor(LINHA[0], LINHA[1], LINHA[2]); doc.setLineWidth(0.3); doc.roundedRect(x, d.y, 80, alt, 1.5, 1.5, "S");
-  let yy = d.y + 5.5;
-  for (const [k, v] of linhas) { d.fonte("normal", 8.6); d.cor(CINZA); doc.text(k, x + 4, yy); d.cor(TINTA); doc.text(reais(v), x + 76, yy, { align: "right" }); yy += 5; }
-  doc.setFillColor(AZUL[0], AZUL[1], AZUL[2]); doc.rect(x, yy - 2.5, 80, 8.5, "F");
-  d.fonte("bold", 10.5); doc.setTextColor(255, 255, 255); doc.text("TOTAL", x + 4, yy + 3.2); doc.text(reais(t.total), x + 76, yy + 3.2, { align: "right" });
-  d.y += alt + 4;
-}
-
 async function gradeFotos(d, fotos, rotuloSecao) {
   if (!fotos.length) return;
   const { doc } = d; d.espaco(60); titulo(d, rotuloSecao + " (" + fotos.length + ")");
@@ -166,23 +151,6 @@ async function termoEAssinaturas(d, termo, esq, dir) {
 function rodape(d, texto) {
   const { doc } = d, n = doc.getNumberOfPages();
   for (let i = 1; i <= n; i++) { doc.setPage(i); d.fonte("normal", 7); d.cor(CINZA); doc.text(texto, M, H - 8); doc.text("Página " + i + " de " + n, W - M, H - 8, { align: "right" }); }
-}
-
-function linhasItens(itens, tipo, opts = {}) {
-  return itens.filter(i => i.tipo === tipo).map(i => {
-    const recusado = i.aprovado === false;
-    const valor = recusado ? "não aprovado" : reais(totalItem(i));
-    const desc = i.descricao + (i.adicional ? " (adicional)" : "") + (i.fornecedor && opts.fornecedor ? " · " + i.fornecedor : "");
-    if (tipo === "servico") return { celulas: [desc, i.horas ? qtdFmt(i.horas) + " h" : qtdFmt(i.qtd), reais(i.valor_unit), valor], cor: recusado ? { 3: CINZA } : null };
-    if (tipo === "peca") return { celulas: [i.codigo || "—", desc, i.fornecida_cliente ? "Do cliente" : (QUALIDADE[i.qualidade] || "—"), qtdFmt(i.qtd), i.fornecida_cliente ? "—" : reais(i.valor_unit), i.fornecida_cliente ? "—" : valor], cor: recusado ? { 5: CINZA } : null };
-    return { celulas: [desc, qtdFmt(i.qtd), reais(i.valor_unit), valor], cor: recusado ? { 3: CINZA } : null };
-  });
-}
-function tabelasItens(d, itens) {
-  const s = linhasItens(itens, "servico"), p = linhasItens(itens, "peca"), t = linhasItens(itens, "terceiro", { fornecedor: true });
-  if (s.length) { titulo(d, "MÃO DE OBRA"); tabela(d, [{ t: "Serviço", w: 112 }, { t: "Qtd / tempo", w: 24, a: "right" }, { t: "Unitário", w: 25, a: "right" }, { t: "Total", w: 25, a: "right" }], s); }
-  if (p.length) { titulo(d, "PEÇAS E MATERIAIS"); tabela(d, [{ t: "Código", w: 24 }, { t: "Descrição", w: 62 }, { t: "Procedência", w: 34 }, { t: "Qtd", w: 14, a: "right" }, { t: "Unitário", w: 26, a: "right" }, { t: "Total", w: 26, a: "right" }], p); }
-  if (t.length) { titulo(d, "SERVIÇOS DE TERCEIROS"); tabela(d, [{ t: "Descrição", w: 112 }, { t: "Qtd", w: 24, a: "right" }, { t: "Unitário", w: 25, a: "right" }, { t: "Total", w: 25, a: "right" }], t); }
 }
 
 /* ---------------- Checklist de entrada ---------------- */

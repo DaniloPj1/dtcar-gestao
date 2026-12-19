@@ -21,8 +21,6 @@ export const situacaoParcela = p => {
   if (d <= 7) return { t: "Vence em " + d + (d === 1 ? " dia" : " dias"), cor: "info", g: "semana" };
   return { t: "Vence " + fmtData(p.vencimento), cor: "muted", g: "depois" };
 };
-/** Parcelas abertas por O.S. (para a lista e os alertas) */
-export const parcelasDaOrdem = (dados, oid) => (dados.receber || []).filter(p => p.ordem_id === oid && p.status === "aberta").sort((a, b) => a.vencimento.localeCompare(b.vencimento));
 
 /** Divide o saldo em n parcelas (centavos na última) */
 export function gerarParcelas(saldo, n, primeiro, intervalo) {

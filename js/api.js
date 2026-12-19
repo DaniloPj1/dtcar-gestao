@@ -234,24 +234,16 @@ function criarApiSupabase() {
       lancar: async linhas => ok(await sb.from("receber").insert(linhas).select()),
       atualizar: async (id, patch) => ok(await sb.from("receber").update(patch).eq("id", id).select().single()),
     },
-    /** boletos Sicredi por arquivo (CNAB240 híbrido) — supabase/v28.sql */
+    /** boletos Sicredi pela API (função sicredi) — tabela do supabase/v28.sql */
     boletos: {
       listar: async () => { try { const l = await todos(() => sb.from("boletos").select("*").order("criado_em", { ascending: false }).order("id")); temBoletos = true; return l; }
         catch (e) { if (/boletos|relation|does not exist|schema cache|404/i.test(e.message)) { temBoletos = false; return []; } throw e; } },
       daOrdem: async oid => ok(await sb.from("boletos").select("*").eq("ordem_id", oid).order("vencimento")),
-      porNossoNumero: async lista => lista.length ? ok(await sb.from("boletos").select("*").in("nosso_numero", lista)) : [],
       incluir: async linhas => ok(await sb.from("boletos").insert(linhas).select()),
       atualizar: async (id, patch) => ok(await sb.from("boletos").update(patch).eq("id", id).select().single()),
       /** marca como pago só se ainda não estava pago (o mesmo pagamento nunca vira dois recibos); devolve a linha ou null */
       reservarPagamento: async (id, patch) => { const r = ok(await sb.from("boletos").update({ ...patch, situacao: "pago" }).eq("id", id).neq("situacao", "pago").select()); return r[0] || null; },
       excluir: async id => ok(await sb.from("boletos").delete().eq("id", id)),
-      proximo: async chave => ok(await sb.rpc("cobranca_proximo", { p_chave: chave })),
-      arquivos: {
-        listar: async () => ok(await sb.from("boletos_arquivos").select("id,tipo,nome,sequencia,resumo,criado_por,criado_em").order("criado_em", { ascending: false }).limit(100)),
-        um: async id => ok(await sb.from("boletos_arquivos").select("*").eq("id", id).single()),
-        porHash: async hash => ok(await sb.from("boletos_arquivos").select("id,nome,criado_em").eq("hash", hash).maybeSingle()),
-        salvar: async a => { const { id, ...resto } = a; return id ? ok(await sb.from("boletos_arquivos").update(resto).eq("id", id).select().single()) : ok(await sb.from("boletos_arquivos").insert(resto).select().single()); },
-      },
     },
     temBoletos: () => temBoletos,
     semV60: () => semV60,

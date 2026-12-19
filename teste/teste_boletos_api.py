@@ -31,8 +31,12 @@ try:
     chk("parcela antiga (boleto já emitido fora) não aparece para emitir", "OS 01823" not in pg.inner_text(".lista") and "Emitir (2)" in corpo)
     chk("aviso das parcelas antigas", "1 parcela(s) de antes de 04/11/2026" in corpo and "PicPay" in corpo)
     chk("sem arquivo de teste no modo API", pg.query_selector("button:has-text('Arquivo de teste')") is None)
+    # remessa/retorno por arquivo (CNAB) saíram em 19/12/2026: sem aba, sem botão e sem texto de remessa/retorno
+    chk("sem aba de retorno e arquivos", pg.query_selector(".abas button:has-text('Retorno')") is None and "remessa" not in corpo.lower() and "retorno" not in corpo.lower())
+    chk("config antiga com modo arquivo vira API", pg.evaluate("import('/js/telas/boletos.js').then(m => m.carteira({ cobranca: { modo: 'arquivo' } }).modo)") == "api")
     # teste de ligação
     pg.click("button:has-text('Dados da carteira')"); pg.wait_for_timeout(400)
+    chk("carteira: sem escolha de modo (só API) e sem chave Pix", pg.query_selector("#cb-modo") is None and pg.query_selector("#cb-pix") is None and pg.query_selector("#cb-amb") is not None)
     pg.click("[role=dialog] button:has-text('Testar ligação (Sandbox)')"); pg.wait_for_timeout(600)
     t = pg.inner_text("[role=dialog]")
     chk("teste de ligação mostra os passos", "Token recebido" in t and "com QR Code Pix" in t)
@@ -146,6 +150,9 @@ try:
     chk("excedente: aviso no resultado e registrado no boleto", "excedente" in pg.inner_text("[role=dialog]") and "ATENÇÃO" in pg.evaluate("window.__DB.boletos.find(x => x.id === 'ld3').ocorrencia"))
     pg.click("[role=dialog] button:has-text('Fechar')"); pg.wait_for_timeout(300)
     pg.screenshot(path=SAIDA + "/ba3-liquidados.png")
+    # celular: a tela de boletos sem rolagem lateral (o teste do arquivo, teste_boletos.py, conferia isso até 19/12/2026)
+    pg.set_viewport_size({"width": 390, "height": 844}); pg.wait_for_timeout(500)
+    chk("celular: sem rolagem lateral", pg.evaluate("document.documentElement.scrollWidth <= window.innerWidth + 1"))
     b.close()
 finally:
   srv.terminate()

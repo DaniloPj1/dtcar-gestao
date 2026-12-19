@@ -33,7 +33,7 @@ export function Mais() {
       ${pode(perfil, "financeiro") ? it("/inteligencia", "Inteligência do Negócio", "Receita por serviço, gastos e o que vem pela frente", I.grafico) : null}
       ${pode(perfil, "verValores") ? it("/recibos", "Recibos de pagamento", "Consultar, reimprimir, cancelar e emitir recibo avulso", I.recibo) : null}
       ${pode(perfil, "verValores") ? it("/receber", "Contas a receber", "Parcelas das O.S. entregues para pagar depois, vencimentos e cobrança", I.dinheiro) : null}
-      ${pode(perfil, "financeiro") ? it("/boletos", "Boletos Sicredi", "Boleto com Pix: remessa para o banco, retorno e baixa automática", I.recibo) : null}
+      ${pode(perfil, "financeiro") ? it("/boletos", "Boletos Sicredi", "Boleto com Pix pela API do Sicredi: registro na hora e baixa dos pagos", I.recibo) : null}
       ${pode(perfil, "financeiro") ? it("/financeiro", "Contas a pagar", "Boletos, duplicatas das notas e despesas da oficina", I.dinheiro) : null}
       ${pode(perfil, "financeiro") ? it("/caixa", "Previsão de caixa", "Saldo previsto dia a dia até o fim do mês", I.grafico) : null}
       ${pode(perfil, "financeiro") ? it("/funcionarios", "Funcionários", "Cadastro, horário, folha de ponto, vales, comissão e custo da equipe", I.pessoas) : null}

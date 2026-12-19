@@ -1,7 +1,7 @@
-// Cobrança Sicredi por arquivo (CNAB240 híbrido: boleto + QR Code Pix).
-// Segue o "Manual CNAB 240" do Sicredi, versão 3.0 (maio/2026), e o arquivo-modelo
-// "COB Modelo CNAB240 híbrido" do Portal de Homologação. Este arquivo não fala com o
-// banco nem com a tela: só monta e lê os arquivos e calcula os números do boleto.
+// Contas do boleto Sicredi (boleto + QR Code Pix): Nosso Número e DV, código de barras, linha digitável,
+// Pix copia e cola, barras I25 e a conferência da carteira. Segue o "Manual CNAB 240" do Sicredi v3.0 (maio/2026).
+// Usado pela tela de boletos, pelo PDF (js/boletopdf.js) e pela função "email" (site.ts). Não fala com o banco nem com a tela.
+// A remessa e o retorno por arquivo (CNAB240) existiram até 19/12/2026; a cobrança é só pela API do Sicredi.
 
 /* ---------------------------------------------------------------- campos */
 const SEM_ACENTO = s => String(s == null ? "" : s).normalize("NFD").replace(/[̀-ͯ]/g, "");
@@ -12,19 +12,8 @@ const so = s => String(s == null ? "" : s).replace(/\D/g, "");
 export const N = (v, t) => { const d = so(v); if (d.length > t) throw new Error("Número maior que o campo (" + t + " posições): " + v); return d.padStart(t, "0"); };
 /** alfanumérico: alinhado à esquerda com brancos (corta o excesso) */
 export const A = (v, t) => textoCnab(v).slice(0, t).padEnd(t, " ");
-const B = t => " ".repeat(t);
-const Z = t => "0".repeat(t);
 /** valor em reais → centavos sem vírgula */
 export const V = (v, t) => N(Math.round(Number(v || 0) * 100), t);
-const dataDDMMAAAA = iso => { const [a, m, d] = String(iso).slice(0, 10).split("-"); return d + m + a; };
-const isoDeDDMMAAAA = s => /^\d{8}$/.test(s) && s !== "00000000" ? s.slice(4, 8) + "-" + s.slice(2, 4) + "-" + s.slice(0, 2) : null;
-const somaDiasISO = (iso, n) => { const d = new Date(iso + "T12:00:00"); d.setDate(d.getDate() + n); return d.toISOString().slice(0, 10); };
-
-function linha(partes, tipo) {
-  const l = partes.join("");
-  if (l.length !== 240) throw new Error("Registro " + tipo + " com " + l.length + " posições (deveria ter 240).");
-  return l;
-}
 
 /* ---------------------------------------------------------- dígitos */
 /** Módulo 11 do Sicredi (pesos 2 a 9 da direita para a esquerda; 10 ou 11 → 0). */
@@ -106,12 +95,11 @@ export function pixCopiaCola(url, nome = "PIX", cidade = "COLATINA") {
   return corpo + crc16(corpo);
 }
 
-/* ------------------------------------------------------------ remessa */
-/** Chave Pix aleatória como o banco entregou (minúsculas e hífens, como no arquivo-modelo). */
-const chavePix = c => { const k = String(c || "").trim(); if (!/^[0-9a-fA-F-]{32,36}$/.test(k)) throw new Error("A chave Pix precisa ser a chave aleatória (formato 1a2b3c4d-…)."); return k.toLowerCase().padEnd(77, " "); };
+/* ------------------------------------------------------------ carteira */
 /**
  * Confere a configuração da carteira de cobrança. Devolve a lista de problemas ("" = ok).
- * cob = { cooperativa, posto, beneficiario, conta, contaDv, cnpj, nome, byte, chavePix, jurosMes, multa, especie }
+ * cob = { cooperativa, posto, beneficiario, conta, contaDv, cnpj, nome, byte, jurosMes, multa, especie }
+ * (a chave Pix não é mais pedida: pela API o Sicredi devolve o Pix pronto)
  */
 export function conferirCarteira(cob) {
   const e = [];
@@ -124,11 +112,10 @@ export function conferirCarteira(cob) {
   if (![11, 14].includes(so(cob.cnpj).length)) e.push("CNPJ da empresa.");
   if (!textoCnab(cob.nome)) e.push("Nome da empresa.");
   if (!(Number(cob.byte) >= 2 && Number(cob.byte) <= 9)) e.push("Byte de geração do Nosso Número (2 a 9).");
-  if (!String(cob.chavePix || "").trim()) e.push("Chave Pix aleatória da conta Sicredi (obrigatória no boleto com QR Code).");
   return e;
 }
 
-/** Confere um boleto antes de entrar na remessa. Devolve a lista de problemas. */
+/** Confere os dados do cliente e do boleto antes de registrar. Devolve a lista de problemas. */
 export function conferirBoleto(b, hoje) {
   const e = [], p = b.pagador || {};
   if (!(Number(b.valor) > 0)) e.push("valor");
@@ -142,121 +129,6 @@ export function conferirBoleto(b, hoje) {
   if (!/^[A-Z]{2}$/.test(textoCnab(p.uf))) e.push("UF do cliente");
   if (!/^\d{9}$/.test(b.nosso_numero || "")) e.push("Nosso Número");
   return e;
-}
-
-/**
- * Monta o arquivo de remessa (texto com CRLF).
- * boletos: [{ movimento: "01" entrada | "02" pedido de baixa, nosso_numero, seu_numero, vencimento, valor, emissao, uso_empresa, pagador: {...} }]
- * opcoes: { sequencia, data (Date), especie }
- */
-export function montarRemessa(cob, boletos, opcoes) {
-  const erros = conferirCarteira(cob);
-  if (erros.length) throw new Error("Carteira de cobrança incompleta: " + erros.join(" "));
-  if (!boletos.length) throw new Error("Nenhum boleto para a remessa.");
-  const quando = opcoes.data || new Date(), seq = Number(opcoes.sequencia);
-  if (!(seq >= 1)) throw new Error("Número da remessa inválido.");
-  const dd = String(quando.getDate()).padStart(2, "0") + String(quando.getMonth() + 1).padStart(2, "0") + quando.getFullYear();
-  const hh = [quando.getHours(), quando.getMinutes(), quando.getSeconds()].map(x => String(x).padStart(2, "0")).join("");
-  const cnpj = so(cob.cnpj), tipo = cnpj.length === 14 ? "2" : "1";
-  const ag = N(cob.cooperativa, 5), conta = N(cob.conta, 12), dvc = N(cob.contaDv, 1), nome = A(cob.nome, 30);
-  const L = [];
-  // Header do arquivo (8.2)
-  L.push(linha(["748", "0000", "0", B(9), tipo, N(cnpj, 14), B(20), ag, B(1), conta, dvc, B(1), nome, A("SICREDI", 30), B(10), "1", dd, hh, N(seq, 6), "081", "01600", B(69)], "header do arquivo"));
-  // Header do lote (8.3)
-  L.push(linha(["748", "0001", "1", "R", "01", B(2), "040", B(1), tipo, N(cnpj, 15), B(20), ag, B(1), conta, dvc, B(1), nome, B(40), B(40), N(seq, 8), dd, Z(8), B(33)], "header do lote"));
-  let reg = 0;
-  const det = (seg, corpo) => { reg++; return linha(["748", "0001", "3", N(reg, 5), seg, B(1), ...corpo], "segmento " + seg); };
-  const juros = Number(cob.jurosMes || 0), multa = Number(cob.multa || 0);
-  for (const b of boletos) {
-    const mov = b.movimento || "01", p = b.pagador || {};
-    if (mov === "01") { const pr = conferirBoleto(b); if (pr.length) throw new Error("Boleto " + nossoNumeroFmt(b.nosso_numero) + ": falta " + pr.join(", ") + "."); }
-    const doc = so(p.doc), venc = b.vencimento, mais1 = venc ? dataDDMMAAAA(somaDiasISO(venc, 1)) : Z(8);
-    // Segmento P (8.4)
-    L.push(det("P", [mov, ag, B(1), conta, dvc, B(1), A(N(b.nosso_numero, 9), 20), "1", "1", "1", "2", "2",
-      A(String(b.seu_numero || "").replace(/\s/g, ""), 15), venc ? dataDDMMAAAA(venc) : Z(8), V(b.valor, 15), Z(5), B(1), N(opcoes.especie || cob.especie || "03", 2), "N",
-      dataDDMMAAAA(b.emissao), juros > 0 ? "2" : "3", juros > 0 ? mais1 : Z(8), juros > 0 ? V(juros, 15) : Z(15),
-      "0", Z(8), Z(15), Z(15), Z(15), A(b.uso_empresa || "", 25), "3", "00", "1", "000", "09", Z(10), B(1)]));
-    // Segmento Q (8.5)
-    L.push(det("Q", [mov, doc.length === 14 ? "2" : "1", N(doc, 15), A(p.nome, 40), A(p.endereco, 40), A(p.bairro, 15), N(so(p.cep) || 0, 8), A(p.cidade, 15), A(p.uf, 2),
-      "0", Z(15), B(40), "000", B(20), B(8)]));
-    // Segmento R (8.6): multa a partir do dia seguinte ao vencimento (data posterior tiraria o QR Code)
-    L.push(det("R", [mov, "0", Z(8), Z(15), "0", Z(8), Z(15), multa > 0 ? "2" : "0", multa > 0 ? mais1 : Z(8), multa > 0 ? V(multa, 15) : Z(15),
-      B(110), Z(8), "000", Z(5), B(1), Z(12), "0", B(1), "0", B(9)]));
-    // Segmento Y04 (8.9): obrigatório no boleto híbrido, só na entrada
-    if (mov === "01") L.push(det("Y", ["01", "04", B(50), B(2), B(9), B(1), chavePix(cob.chavePix), B(35), B(47)]));
-  }
-  // Trailer do lote (8.10): header do lote + detalhes + trailer
-  L.push(linha(["748", "0001", "5", B(9), N(reg + 2, 6), Z(6), Z(17), Z(6), Z(17), Z(6), Z(17), Z(6), Z(17), B(8), B(117)], "trailer do lote"));
-  // Trailer do arquivo (8.11): total de linhas
-  L.push(linha(["748", "9999", "9", B(9), "000001", N(L.length + 1, 6), "000000", B(205)], "trailer do arquivo"));
-  return L.join("\r\n") + "\r\n";
-}
-
-/** Nome do arquivo de remessa: CCCCCMDD.XXX (manual, item 6.1). */
-export function nomeRemessa(cob, data, numeroNoDia) {
-  const mes = "123456789OND"[data.getMonth()];
-  return N(cob.beneficiario, 5) + mes + String(data.getDate()).padStart(2, "0") + "." + String(numeroNoDia || 1).padStart(3, "0");
-}
-
-/* ------------------------------------------------------------ retorno */
-export const MOVIMENTOS = {
-  "02": "Entrada confirmada", "03": "Entrada rejeitada", "06": "Liquidação", "07": "Desconto confirmado", "08": "Cancelamento de desconto confirmado",
-  "09": "Baixa", "12": "Abatimento confirmado", "13": "Cancelamento de abatimento confirmado", "14": "Alteração de vencimento confirmada",
-  "17": "Liquidação após baixa", "19": "Protesto confirmado", "20": "Sustação de protesto confirmada", "23": "Remessa a cartório", "24": "Retirada de cartório",
-  "26": "Instrução rejeitada", "27": "Alteração de dados confirmada", "28": "Débito de tarifas", "30": "Alteração de dados rejeitada", "36": "Baixa rejeitada",
-  "51": "Título DDA reconhecido pelo pagador", "52": "Título DDA não reconhecido pelo pagador", "61": "Liquidação Pix", "91": "Intenção de pagamento",
-  P1: "Confirmado com QR Code", P2: "Confirmado sem QR Code", P3: "Chave Pix inválida", P6: "TXID em duplicidade ou inválido"
-};
-export const REJEICOES = {
-  "01": "Código do banco inválido", "02": "Código do registro inválido", "03": "Código do segmento inválido", "04": "Movimento não permitido para a carteira", "05": "Movimento inválido",
-  "06": "CPF/CNPJ do beneficiário inválido", "07": "Cooperativa/conta inválida", "08": "Nosso Número inválido", "09": "Nosso Número duplicado", "10": "Carteira inválida",
-  "11": "Forma de cadastramento inválida", "12": "Tipo de documento inválido", "13": "Emissão do boleto inválida", "14": "Distribuição do boleto inválida", "15": "Características da cobrança incompatíveis",
-  "16": "Vencimento inválido", "17": "Vencimento anterior à emissão", "18": "Vencimento fora do prazo", "20": "Valor inválido", "21": "Espécie inválida", "22": "Espécie não permitida",
-  "23": "Aceite inválido", "24": "Data de emissão inválida", "25": "Emissão posterior à entrada", "26": "Código de juros inválido", "27": "Juros inválidos", "28": "Código do desconto inválido",
-  "29": "Desconto maior ou igual ao valor", "33": "Abatimento inválido", "34": "Abatimento maior ou igual ao valor", "37": "Código de protesto inválido", "38": "Prazo de protesto inválido",
-  "44": "Moeda inválida", "45": "Nome do pagador não informado", "46": "CPF/CNPJ do pagador inválido", "47": "Endereço do pagador não informado", "48": "CEP inválido",
-  "57": "Código da multa inválido", "58": "Data da multa inválida", "59": "Multa inválida", "60": "Movimento para título não cadastrado", "61": "Liquidação Pix", "62": "Tipo de impressão inválido",
-  "63": "Entrada para título já cadastrado", "79": "Data de juros inválida", "86": "Seu Número inválido", A4: "Pagador DDA", CZ: "Instrução inválida"
-};
-const LIQUIDACAO = ["06", "17", "61"];
-export const ehLiquidacao = mov => LIQUIDACAO.includes(mov);
-const dinheiro = s => Number(so(s) || 0) / 100;
-const motivos = (mov, s) => { const c = (s || "").trim().match(/.{1,2}/g) || []; return c.filter(x => x && x !== "00").map(x => (["02", "03", "26", "30"].includes(mov) ? REJEICOES[x] : null) || x); };
-
-/**
- * Lê o arquivo de retorno (.CRT). Devolve { cabecalho, titulos: [...], avisos: [...] }.
- * Cada título: { nosso_numero, movimento, descricao, motivos, vencimento, valor, uso_empresa, seu_numero, tarifa,
- *                acrescimos, desconto, abatimento, valor_pago, valor_liquido, data_ocorrencia, data_credito, qr_url, txid }
- */
-export function lerRetorno(texto) {
-  const linhas = String(texto || "").split(/\r?\n/).map(l => l.replace(/\s+$/, "")).filter(l => l.length);
-  if (!linhas.length) throw new Error("Arquivo vazio.");
-  const h = linhas[0].padEnd(240, " ");
-  if (h.slice(0, 3) !== "748" || h[7] !== "0") throw new Error("Este não é um arquivo do Sicredi (o cabeçalho não começa com 748).");
-  if (h[142] !== "2") throw new Error("Este arquivo é de remessa, não de retorno.");
-  const cab = { cnpj: h.slice(18, 32).trim(), conta: h.slice(58, 70), data: isoDeDDMMAAAA(h.slice(143, 151)), hora: h.slice(151, 157), sequencia: Number(h.slice(157, 163)) || 0 };
-  const titulos = [], avisos = [];
-  let atual = null;
-  for (const bruta of linhas.slice(1)) {
-    const l = bruta.padEnd(240, " ");
-    if (l[7] !== "3") continue;
-    const seg = l[13], mov = l.slice(15, 17);
-    if (seg === "T") {
-      atual = { nosso_numero: so(l.slice(37, 46)), movimento: mov, descricao: MOVIMENTOS[mov] || "Movimento " + mov, seu_numero: l.slice(58, 73).trim(),
-        vencimento: isoDeDDMMAAAA(l.slice(73, 81)), valor: dinheiro(l.slice(81, 96)), uso_empresa: l.slice(105, 130).trim(),
-        pagador_doc: so(l.slice(133, 148)), pagador_nome: l.slice(148, 188).trim(), tarifa: dinheiro(l.slice(198, 213)), motivos: motivos(mov, l.slice(213, 223)) };
-      titulos.push(atual);
-    } else if (seg === "U" && atual) {
-      Object.assign(atual, { acrescimos: dinheiro(l.slice(17, 32)), desconto: dinheiro(l.slice(32, 47)), abatimento: dinheiro(l.slice(47, 62)),
-        valor_pago: dinheiro(l.slice(77, 92)), valor_liquido: dinheiro(l.slice(92, 107)), data_ocorrencia: isoDeDDMMAAAA(l.slice(137, 145)), data_credito: isoDeDDMMAAAA(l.slice(145, 153)) });
-    } else if (seg === "Y" && atual && l.slice(17, 19) === "03") {
-      const url = l.slice(81, 158).trim(), txid = l.slice(158, 193).trim();
-      if (url) atual.qr_url = url;
-      if (txid) atual.txid = txid;
-      if (["P1", "P2", "P3", "P6"].includes(mov)) atual.qr_situacao = MOVIMENTOS[mov];
-    } else if (seg !== "U" && seg !== "Y") avisos.push("Segmento " + seg + " ignorado.");
-  }
-  return { cabecalho: cab, titulos, avisos };
 }
 
 /* ------------------------------------------------------ código de barras I25 */

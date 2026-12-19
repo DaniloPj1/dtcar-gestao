@@ -217,7 +217,7 @@ function Orcamentos() {
 
 
 /* ---------------- SISTEMAS DO CARRO: marcar os itens do orçamento (o mesmo do app do mecânico; pedido do Danilo, 18/11/2026) ----------------
- * A lista vem de js/appmecanico.js (padrão + ajustes do administrador em Sistema › App do mecânico). Sem preço: os itens vão para o
+ * A lista vem de js/appmecanico.js (padrão + ajustes do administrador em Sistema › Equipe e app › App do sistema). Sem preço: os itens vão para o
  * orçamento com valor zero e o Danilo põe os valores no sistema. onMuda recebe [{ descricao, qtd }]. */
 const IcPeca = ({ nome, t = 30 }) => html`<svg width=${t} height=${t} viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d=${ICONE_D[nome] || ICONE_D.chave || ""} /></svg>`;
 function SistemasCarro({ onMuda }) {

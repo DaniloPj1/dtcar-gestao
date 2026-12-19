@@ -1,5 +1,5 @@
-// Lista de itens que o mecânico marca no app (/mecanico/) e a tela do administrador que a edita.
-// UMA fonte só: o app do mecânico e a tela "App do mecânico" do sistema leem este arquivo.
+// Lista de itens que se marca no App DTCar (app/) e a tela do administrador que a edita.
+// UMA fonte só: o App DTCar (app/telas.js) e a tela "App do sistema" (js/telas/appmecanico.js) leem este arquivo.
 // O padrão fica aqui; o que o administrador muda fica em cfg.appMecanico (tabela config, já no backup e no banco do PC):
 //   { sistemas: { <id>: { ocultos: [nome], renomes: { <nome original>: <novo nome> }, opcoes: { <nome original>: [opções] },
 //                         novos: [{ id, nome, icone, tipo, pos, opcoes }] } } }
@@ -101,12 +101,12 @@ export function pecasDoSistema(cfg, sis, incluirOcultos = false) {
   return base.concat(novos).filter(p => incluirOcultos || !p.oculto);
 }
 
-/** Todos os sistemas com as peças já ajustadas (o que o app do mecânico mostra). */
+/** Todos os sistemas com as peças já ajustadas (o que o App DTCar mostra). */
 export const catalogoDoApp = cfg => SISTEMAS_PADRAO.map(s => ({ id: s.id, nome: s.nome, icone: s.icone, pecas: pecasDoSistema(cfg, s) }));
 
 export const novoId = () => Math.random().toString(36).slice(2, 8);
 
-/** Nome do item no jeito da oficina, com a posição (o mesmo do app do mecânico: mecanico/app.js nomePeca). Sem a quantidade:
+/** Nome do item no jeito da oficina, com a posição (veio do nomePeca do app do mecânico antigo, aposentado em 19/12/2026). Sem a quantidade:
  *  ela vai na coluna qtd. v = { q, pos } (pos: "Diant." | "Tras." | "Os 2" | "Dianteira" | ... | "Interna, Externa"). */
 const SEM_PREFIXO = /^(alinhamento|fluido|oleo|óleo)/i;
 export function nomeItemApp(p, v) {

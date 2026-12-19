@@ -1,5 +1,5 @@
-// Segurar para falar — o MESMO ditado do app do mecânico (mecanico/app.js), como módulo para o App DTCar.
-// MUDOU AQUI? Mude também a cópia do mecanico/app.js. Ouve enquanto o botão está apertado (pointerdown/up):
+// Segurar para falar (veio do app do mecânico antigo, aposentado em 19/12/2026), como módulo para o App DTCar.
+// Ouve enquanto o botão está apertado (pointerdown/up):
 // aoMudar(parcial) mostra o que está ouvindo; aoTerminar(texto) entrega o final. O Chrome encerra sozinho no
 // silêncio: com o botão ainda apertado, volta a ouvir. A 1ª vez pede o microfone ao celular.
 export function criarDitado(avisar) {

@@ -49,7 +49,9 @@ try:
       pg.route("https://viacep.com.br/**", via); pg.route("https://opencep.com/**", lambda r: r.fulfill(status=404, body="{}"))
       pg.route("https://brasilapi.com.br/**", brasilapi); pg.route("https://minhareceita.org/**", minha); pg.route("https://publica.cnpj.ws/**", cnpjws); del chamadas_cnpj[:]; modo["brasilapi"] = "ok"
       fora = []
-      pg.on("request", lambda r: fora.append(r.url) if r.url.startswith("http") and not r.url.startswith(U) and not any(h in r.url for h in ("viacep.com.br", "opencep.com", "publica.cnpj.ws", "brasilapi.com.br", "minhareceita.org", "fonts.g")) else None)
+      pg.on("request", lambda r: fora.append(r.url) if r.url.startswith("http") and not r.url.startswith(U) and not any(h in r.url for h in ("viacep.com.br", "opencep.com", "publica.cnpj.ws", "brasilapi.com.br", "minhareceita.org", "fonts.g", "api.open-meteo.com", "apiprevmet3.inmet.gov.br")) else None)
+      # o clima do Início (02/12/2026) chama o Open-Meteo e os avisos do INMET: é do Painel, não do cadastro; responde vazio, sem sair para a internet
+      pg.route("https://api.open-meteo.com/**", lambda r: r.fulfill(status=200, content_type="application/json", body="{}")); pg.route("https://apiprevmet3.inmet.gov.br/**", lambda r: r.fulfill(status=200, content_type="application/json", body="[]"))
       pg.add_init_script(path=os.path.join(RAIZ, "teste", "mock.js"))
       T = lambda s: nome + ": " + s
       val = lambda sel: pg.input_value(sel)
@@ -253,7 +255,8 @@ try:
       pg.fill("#orc-nome", "cliente com cpf pela metade"); pg.fill("#orc-doc", "529.982.247"); pg.wait_for_timeout(300); n = pg.evaluate("(window.__DB.orcamentos || []).length")
       bt = pg.query_selector("button:has-text('Salvar orçamento'), button.btn-pri:has-text('Salvar')")
       if bt: bt.click(); pg.wait_for_timeout(900)
-      chk(T("orçamento: CPF pela metade não grava e a tela diz por quê"), pg.evaluate("(window.__DB.orcamentos || []).length") == n and "incompleto ou inválido" in pg.inner_text("main"), pg.inner_text("main")[:200])
+      # desde o v87 (15/12/2026) o CPF pela metade não trava o orçamento: grava, avisa e o número não vai para o cadastro do cliente
+      chk(T("orçamento: CPF pela metade grava com aviso de que não vai para o cadastro"), pg.evaluate("(window.__DB.orcamentos || []).length") == n + 1 and "incompleto ou inválido" in pg.inner_text("body"), pg.inner_text("body")[:300])
 
       # ================= agenda com cliente só digitado =================
       pg.goto(U + "#/agenda"); pg.wait_for_timeout(1500)
@@ -274,7 +277,8 @@ try:
           and ag1["cliente"]["nome"] == "MARIA APARECIDA DE SOUZA", ag1 and ag1["cliente"] or (pg.inner_text(".modal .erros") if pg.query_selector(".modal .erros") else "não gravou"))
       if ag1:
         if pg.query_selector(".modal"): pg.keyboard.press("Escape"); pg.wait_for_timeout(300)
-        alvo = pg.query_selector("main button:has-text('MARIA APARECIDA DE SOUZA')")
+        alvo = pg.locator("button.ag-item:has-text('MARIA APARECIDA DE SOUZA'):visible").first  # agenda nova (Semana/Mês): a linha é o botão .ag-item
+        alvo = alvo.element_handle() if alvo.count() else None
         if alvo:
           alvo.click(); pg.wait_for_timeout(600)
           ed = pg.query_selector(".modal button:has-text('Editar'), .modal button:has-text('Alterar')")

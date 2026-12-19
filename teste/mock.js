@@ -36,6 +36,13 @@
     auth: { sessao: async () => ({ user: { id: "p1", email: "d@x" } }), aoMudar: () => () => {}, sair: async () => {} },
     meuPerfil: async () => { net(); const eu = (window.__PERFIL_ID && db.perfis.find(p => p.id === window.__PERFIL_ID)) || db.perfis[0]; return window.__PAPEL ? { ...eu, papel: window.__PAPEL } : eu; }, perfis: async () => { net(); return window.__PERFIS_VAZIOS ? [] : db.perfis; },
     config: async () => { net(); return db.config; }, salvarConfig: async d => { db.config = d; },
+    // v91 (fotos dos carros em veiculo_figuras): sem db.veiculo_figuras é o banco sem o SQL (a tela lê cfg.figurasVeiculo);
+    // com ele, as leituras e gravações vão para a tabela e ficam contadas em window.__FIG_LEITURAS / __FIG_GRAVADAS
+    figuras: { listar: async () => { net(); window.__FIG_LEITURAS = (window.__FIG_LEITURAS || 0) + 1; if (!db.veiculo_figuras) return null;
+        const m = {}; for (const l of db.veiculo_figuras) m[l.placa] = l.foto; return m; },
+      salvar: async (placa, foto) => { net(); const l = db.veiculo_figuras.find(x => x.placa === placa); if (l) l.foto = foto; else db.veiculo_figuras.push({ id: uid(), placa, foto });
+        window.__FIG_GRAVADAS = (window.__FIG_GRAVADAS || 0) + 1; } },
+    temV91: () => !!db.veiculo_figuras,
     // função "equipe" de mentira: cria o acesso (como o gatilho + a função) e troca senha; window.__EQUIPE guarda o que foi pedido
     avisosApp: async () => { net(); const orcs = (db.orcamentos || []).filter(o => (o.situacao === "elaboracao" || o.situacao === "enviado") && /^Pedido pelo app/.test(o.obs_internas || ""));
       const evs = (db.eventos || []).filter(e => e.tipo === "a_orcar");

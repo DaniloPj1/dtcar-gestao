@@ -115,7 +115,8 @@ try:
     pg.fill(".busca-rapida-topo input", "QXN1E4"); pg.wait_for_timeout(400)
     res = pg.inner_text(".br-lista")
     chk("busca topo: placa acha a O.S. e o veículo", "01898" in res and "Hilux" in res, res[:160])
-    pg.fill("#busca-rapida", "Ministério"); pg.wait_for_timeout(400)
+    # a busca geral do topo também tem id="busca-rapida" (topo.js): aqui é a da janela "Busca rápida" do Painel
+    pg.fill(".busca-rapida:not(.busca-rapida-topo) input", "Ministério"); pg.wait_for_timeout(400)
     res = pg.inner_text(".busca-res")
     chk("busca do painel: nome do cliente acha a O.S.", "01898" in res, res[:160])
     pg.close()

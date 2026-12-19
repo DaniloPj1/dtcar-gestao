@@ -49,9 +49,11 @@ try:
       pg.route("https://viacep.com.br/**", via); pg.route("https://opencep.com/**", lambda r: r.fulfill(status=404, body="{}"))
       pg.route("https://brasilapi.com.br/**", brasilapi); pg.route("https://minhareceita.org/**", minha); pg.route("https://publica.cnpj.ws/**", cnpjws); del chamadas_cnpj[:]; modo["brasilapi"] = "ok"
       fora = []
-      pg.on("request", lambda r: fora.append(r.url) if r.url.startswith("http") and not r.url.startswith(U) and not any(h in r.url for h in ("viacep.com.br", "opencep.com", "publica.cnpj.ws", "brasilapi.com.br", "minhareceita.org", "fonts.g", "api.open-meteo.com", "apiprevmet3.inmet.gov.br")) else None)
+      pg.on("request", lambda r: fora.append(r.url) if r.url.startswith("http") and not r.url.startswith(U) and not any(h in r.url for h in ("viacep.com.br", "opencep.com", "publica.cnpj.ws", "brasilapi.com.br", "minhareceita.org", "fonts.g", "api.open-meteo.com", "apiprevmet3.inmet.gov.br", "corsproxy.io", "economia.awesomeapi.com.br")) else None)
       # o clima do Início (02/12/2026) chama o Open-Meteo e os avisos do INMET: é do Painel, não do cadastro; responde vazio, sem sair para a internet
       pg.route("https://api.open-meteo.com/**", lambda r: r.fulfill(status=200, content_type="application/json", body="{}")); pg.route("https://apiprevmet3.inmet.gov.br/**", lambda r: r.fulfill(status=200, content_type="application/json", body="[]"))
+      # notícias (corsproxy.io) e dólar (AwesomeAPI) também são janelas do Início
+      pg.route("https://corsproxy.io/**", lambda r: r.fulfill(status=200, content_type="text/xml", body="<rss/>")); pg.route("https://economia.awesomeapi.com.br/**", lambda r: r.fulfill(status=200, content_type="application/json", body="{}"))
       pg.add_init_script(path=os.path.join(RAIZ, "teste", "mock.js"))
       T = lambda s: nome + ": " + s
       val = lambda sel: pg.input_value(sel)
@@ -277,7 +279,10 @@ try:
           and ag1["cliente"]["nome"] == "MARIA APARECIDA DE SOUZA", ag1 and ag1["cliente"] or (pg.inner_text(".modal .erros") if pg.query_selector(".modal .erros") else "não gravou"))
       if ag1:
         if pg.query_selector(".modal"): pg.keyboard.press("Escape"); pg.wait_for_timeout(300)
-        alvo = pg.locator("button.ag-item:has-text('MARIA APARECIDA DE SOUZA'):visible").first  # agenda nova (Semana/Mês): a linha é o botão .ag-item
+        # agenda nova (Semana/Mês): a linha é o botão .ag-item; no PC, na visão do mês, abre-se o dia (quadro) e depois a linha
+        if not pg.locator("button.ag-item:has-text('MARIA APARECIDA DE SOUZA'):visible").count() and pg.locator("button.ag-cal-dia[aria-label^='" + "/".join(reversed(ag1["data"].split("-"))) + "']").count():
+          pg.click("button.ag-cal-dia[aria-label^='" + "/".join(reversed(ag1["data"].split("-"))) + "']"); pg.wait_for_timeout(400)
+        alvo = pg.locator("button.ag-item:has-text('MARIA APARECIDA DE SOUZA'):visible").first
         alvo = alvo.element_handle() if alvo.count() else None
         if alvo:
           alvo.click(); pg.wait_for_timeout(600)

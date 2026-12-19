@@ -46,7 +46,6 @@ export function Mais() {
       ${pode(perfil, "ajustes") ? it("/backup", "Backup", "Baixar uma cópia de todos os dados ou restaurar", I.nuvem) : null}
       ${pode(perfil, "ajustes") ? it("/whatsapp", "WhatsApp da oficina", "Testar a conexão e vincular o celular da oficina", I.whats) : null}
       ${pode(perfil, "ajustes") ? it("/email", "E-mail da oficina", "Conectar o Hotmail para o Claude ler e responder", I.email) : null}
-      ${pode(perfil, "ajustes") ? it("/importar", "Importar do OS Oficina 3.0", "Trazer cadastros completos, produtos e O.S. novas do sistema antigo", I.painel) : null}
       <button type="button" class="linha" onClick=${sair}><span class="ic">${I.sair}</span><span class="meio"><strong>Sair</strong><span>Encerrar a sessão neste aparelho</span></span></button>
     </div></section></div>`;
 }
@@ -237,7 +236,6 @@ export function Ajustes({ params }) {
       <div class="lista">
         <button type="button" class="linha" onClick=${() => ir("/equipe")}><span class="ic">${I.pessoas}</span><span class="meio"><strong>Equipe</strong><span>Liberar acessos e definir papéis</span></span></button>
         <button type="button" class="linha" onClick=${() => ir("/backup")}><span class="ic">${I.nuvem}</span><span class="meio"><strong>Backup</strong><span>Baixar uma cópia de todos os dados ou restaurar</span></span></button>
-        <button type="button" class="linha" onClick=${() => ir("/importar")}><span class="ic">${I.painel}</span><span class="meio"><strong>Importar do OS Oficina 3.0</strong><span>Trazer cadastros, produtos e O.S. novas do sistema antigo</span></span></button>
       </div></section>`}
     ${aba !== "oficina" ? null : html`<section class="card"><h2>Dados da oficina</h2><span class="sub">Aparecem no cabeçalho dos documentos.</span>
       <div class="grade">

@@ -15,11 +15,8 @@ try:
     pg.on("pageerror", lambda e: erros.append(str(e)))
     pg.add_init_script(path=os.path.join(RAIZ, "teste", "mock.js"))
     pg.goto(U + "#/ordens"); pg.wait_for_timeout(2000)
-    alt = pg.evaluate("document.querySelector('.faixa-transicao').getBoundingClientRect().height")
-    chk("celular: faixa de transição recolhida (uma frase)", alt < 70)
-    pg.click(".faixa-trans-mais"); pg.wait_for_timeout(300)
-    chk("celular: 'Ver detalhes' abre o texto inteiro", pg.evaluate("document.querySelector('.faixa-transicao').getBoundingClientRect().height") > alt + 60)
-    chk("celular: texto completo continua na faixa", "não lance testes" in pg.inner_text(".faixa-transicao"))
+    # fim do espelho (19/12/2026): a faixa do período de transição saiu, mesmo com a chave antiga ligada no mock
+    chk("celular: sem faixa do período de transição", pg.locator(".faixa-transicao").count() == 0 and "Período de transição" not in pg.inner_text("body"))
     larg = pg.evaluate("Math.min(...[...document.querySelectorAll('.linha-os-acoes .los-corpo .meio')].map(e => e.getBoundingClientRect().width))")
     chk("celular: veículo e cliente em largura total no cartão", larg > 280)
     chk("celular: placa visível na lista", pg.evaluate("getComputedStyle(document.querySelector('.linha-os-acoes .placa')).display") != "none")
@@ -36,8 +33,7 @@ try:
     pc = b.new_context(viewport={"width": 1366, "height": 768}).new_page()
     pc.add_init_script(path=os.path.join(RAIZ, "teste", "mock.js"))
     pc.goto(U + "#/ordens"); pc.wait_for_timeout(2000)
-    chk("PC: botão 'Ver detalhes' escondido", pc.evaluate("getComputedStyle(document.querySelector('.faixa-trans-mais')).display") == "none")
-    chk("PC: faixa de transição inteira", "não lance testes" in pc.inner_text(".faixa-transicao") and pc.evaluate("getComputedStyle(document.querySelector('.faixa-transicao')).fontSize") == "14px")
+    chk("PC: sem faixa do período de transição", pc.locator(".faixa-transicao").count() == 0 and "Período de transição" not in pc.inner_text("body"))
     pc.goto(U + "#/os/o4"); pc.wait_for_timeout(1800)
     chk("PC: 'Cliente recusou' sem destaque vermelho", pc.evaluate("getComputedStyle(document.querySelector('.cab-os .acoes')).display") == "flex")
     # ---- O.S. em cards (05/11/2026): terceira opção só no PC; o celular continua na lista
@@ -63,8 +59,8 @@ try:
     cel.click(".linha-cli .meio"); cel.wait_for_timeout(1200)
     chk("celular: clicar no cliente abre a ficha inteira", "#/cliente/" in cel.url)
     cel.goto(U + "#/ordens"); cel.wait_for_timeout(1500)
-    # faixa do período de transição (12/11/2026): só com o espelho ligado de verdade; desligado ou ainda sem os Ajustes, não aparece
-    for nome, cfgjs in [("espelho desligado", "{ espelhoLegado: false }"), ("Ajustes sem a informação", "{}")]:
+    # faixa do período de transição: saiu em 19/12/2026 (fim do espelho); não aparece com a chave desligada, ligada ou ausente
+    for nome, cfgjs in [("espelho desligado", "{ espelhoLegado: false }"), ("chave antiga ligada", "{ espelhoLegado: true }"), ("Ajustes sem a informação", "{}")]:
       sf = b.new_context(viewport={"width": 1366, "height": 768}).new_page()
       sf.add_init_script(path=os.path.join(RAIZ, "teste", "mock.js"))
       sf.add_init_script("window.__DB.config = " + cfgjs)

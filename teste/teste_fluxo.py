@@ -1,5 +1,5 @@
 # Teste de ponta a ponta com dados simulados (teste/mock.js): fluxo da O.S. em 4 etapas, prazo e parcelas,
-# contas a receber, previsão de caixa, modo espelho e abertura sem internet.
+# contas a receber, previsão de caixa, fim do espelho do OS Oficina e abertura sem internet.
 # Uso: python3 teste/teste_fluxo.py   (precisa de: pip install playwright && playwright install chromium)
 import subprocess, time, sys, re
 from playwright.sync_api import sync_playwright
@@ -571,9 +571,11 @@ try:
     chk("nf: PDF e XML anexados ao número da O.S.", len(notas) == 2 and all(n["numero_nf"] == "131" for n in notas) and "NF 131" in pg.inner_text("[role=dialog]"), notas)
     pg.click("[role=dialog] button:has-text('Fechar')"); pg.wait_for_timeout(300)
     chk("nf: botão mostra quantas", "NF (2)" in pg.inner_text(".docs"))
-    # importar: modo espelho visível
+    # fim do espelho do OS Oficina (19/12/2026): a tela Importar saiu, mesmo com a chave antiga ligada nos Ajustes
     pg.goto(U + "#/importar"); pg.wait_for_timeout(1000)
-    chk("importar: espelho ligado", "Modo espelho ligado" in pg.inner_text("main"))
+    chk("importar: tela do espelho não existe mais", all(t not in pg.inner_text("body") for t in ["Modo espelho", "Importar do OS Oficina", "Período de transição"]) and pg.locator("input[type=file][accept*='.dbf']").count() == 0)
+    pg.goto(U + "#/ajustes?aba=sistema"); pg.wait_for_timeout(800)
+    chk("ajustes: sem atalho para importar do sistema antigo", "Importar do OS Oficina" not in pg.inner_text("main"))
     # previsão de caixa
     # dia 10 do mês que vem (o teste clica em "Próximo mês"; data fixa quebrava quando o mês virava)
     pg.evaluate("(() => { const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() + 1); d.setDate(10); const v = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-10';"

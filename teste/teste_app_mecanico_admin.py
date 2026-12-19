@@ -22,7 +22,7 @@ try:
     grupos = pg.eval_on_selector_all(".fita .fita-nm", "l => l.map(e => e.textContent.trim())")
     chk("faixa em 4 grupos por departamento + Sistema à direita", len(grupos) >= 4 and all(any(g.startswith(n) for g in grupos) for n in ["Operação", "Cadastros", "Dinheiro", "Equipe"]), grupos)
     pg.goto("http://localhost:8768/#/ajustes?aba=sistema"); pg.wait_for_timeout(800)
-    chk("Ajustes guarda Equipe, Backup e Importar", all(pg.locator(".card:has-text('Mais do sistema') .linha:has-text('" + t + "')").count() == 1 for t in ["Equipe", "Backup", "Importar"]))
+    chk("Ajustes guarda Equipe e Backup (Importar do OS Oficina saiu em 19/12/2026)", all(pg.locator(".card:has-text('Mais do sistema') .linha:has-text('" + t + "')").count() == 1 for t in ["Equipe", "Backup"]) and pg.locator(".card:has-text('Mais do sistema') .linha:has-text('Importar')").count() == 0)
     pg.goto("http://localhost:8768/#/equipe"); pg.wait_for_timeout(800)
     # App do celular por pessoa (cfg.appAcessos): padrão do papel, ligar o mecânico com uma tela só, desligar o administrador não é possível para si? (é: só não desativa o próprio acesso)
     # criar o login e a senha do colaborador pelo sistema (função "equipe" de mentira)

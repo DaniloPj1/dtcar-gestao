@@ -24,7 +24,7 @@ LINHAS = [
   ("b7", "AUTO ELETRICA COLATINA", 1904, "NF 145", 395.50, D(-9), "pago"),
 ]
 PREP = """(() => { const d = window.__DB;
-  d.config = { nome: "DTCAR CENTRO AUTOMOTIVO LTDA", cnpj: "49016409000195", cidade: "Colatina", espelhoLegado: false, cobranca: { jurosMes: 2, multa: 2, modo: "api", ambiente: "producao" } };
+  d.config = { nome: "DTCAR CENTRO AUTOMOTIVO LTDA", cnpj: "49016409000195", cidade: "Colatina", espelhoLegado: true, cobranca: { jurosMes: 2, multa: 2, modo: "api", ambiente: "producao" } }; // chave antiga do espelho ligada: desde 19/12/2026 não trava mais a emissão
   const L = %s, HOJE = "%s";
   d.boletos = L.map((x, i) => ({ id: x[0], pagador_nome: x[1], os_numero: x[2], ordem_id: x[2] === 1897 ? "o3" : null, cliente_id: "c1", descricao: "O.S. " + x[2] + " · " + x[3], valor: x[4], vencimento: x[5], situacao: x[6],
     nosso_numero: String(260000100 + i), linha_digitavel: "74891123456789012345678901234567890123456789", codigo_barras: "74891234500000148000000100000000000000000000", qr_url: x[6] === "registrado" ? "pix-qrcode.sicredi.com.br/cobv/abc123" : "", ocorrencia: "",
@@ -116,6 +116,12 @@ try:
     # outras abas continuam (a régua antiga volta)
     pg.click(".abas button:has-text('Em aberto')"); pg.wait_for_timeout(500)
     chk("aba Em aberto continua com a lista e a régua antiga", pg.query_selector(".lista .linha") is not None and "Para emitir" in pg.inner_text("body"))
+    # fim do espelho (19/12/2026): sem aviso do período de transição e o "Registrar no Sicredi" não fica travado pela chave antiga
+    pg.evaluate("window.__DB.receber.push({ id: 'rb1', ordem_id: 'o3', cliente_id: 'c1', cliente_nome: 'Cliente Teste', descricao: 'OS 01897', forma: 'Boleto', parcela: 1, parcelas: 1, valor: 100, vencimento: '%s', status: 'aberta', criado_em: '%sT09:00:00-03:00' })" % (D(5), D(0)))
+    pg.evaluate("location.hash = '#/receber'"); pg.wait_for_timeout(800); pg.evaluate("location.hash = '#/boletos'"); pg.wait_for_timeout(1500)
+    pg.click(".abas button:has-text('Emitir')"); pg.wait_for_timeout(500)
+    chk("emitir: sem aviso do período de transição", "Período de transição" not in pg.inner_text("body"))
+    chk("emitir: Registrar no Sicredi liberado com a chave antiga ligada", pg.locator("button:has-text('Registrar no Sicredi')").count() == 1 and not pg.is_disabled("button:has-text('Registrar no Sicredi')"))
     # celular
     pg.click(".abas button:has-text('Painel')"); pg.wait_for_timeout(300)
     pg.set_viewport_size({"width": 390, "height": 844}); pg.wait_for_timeout(500)

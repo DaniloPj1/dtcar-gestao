@@ -36,7 +36,7 @@ try:
     pg.on("pageerror", lambda e: erros.append("PAGEERR " + str(e)))
     pg.add_init_script(path=os.path.join(RAIZ, "teste", "mock.js"))
     pg.add_init_script("""(() => { const d = window.__DB;
-      d.config = { nome: "DTCAR CENTRO AUTOMOTIVO LTDA", cnpj: "49016409000195", endereco: "Rod. Gether Lopes de Farias, 491", cidade: "Colatina", espelhoLegado: false,
+      d.config = { nome: "DTCAR CENTRO AUTOMOTIVO LTDA", cnpj: "49016409000195", endereco: "Rod. Gether Lopes de Farias, 491", cidade: "Colatina", espelhoLegado: true, // chave antiga do espelho ligada: desde 19/12/2026 não trava mais a remessa
         cobranca: { chavePix: "093a8b6a-6e9d-4ed1-922a-ebb1c4452963", jurosMes: 2, multa: 2 } };
       Object.assign(d.clientes[0], { doc: "52998224725", rua: "Rua das Flores, 100", bairro: "Centro", cep: "29700-000", cidade: "Colatina", uf: "ES" });
       d.clientes.push({ id: "c2", nome: "Sem Endereço Ltda", telefone: "27988887777", doc: "", situacao: "liberado" });
@@ -52,6 +52,7 @@ try:
     corpo = pg.inner_text("body")
     chk("tela de boletos abre", "Boletos Sicredi" in corpo and "0523.16.85453" in corpo)
     chk("só parcelas Boleto (promissória fora)", "Emitir (2)" in corpo)
+    chk("sem aviso do período de transição (fim do espelho)", "Período de transição" not in corpo)
     chk("cliente sem cadastro completo bloqueado", "Falta no cadastro" in corpo and "CPF/CNPJ do cliente" in corpo)
     caixas = pg.query_selector_all(".lista input[type=checkbox]")
     chk("checkbox do cliente sem endereço desabilitado", any(c.is_disabled() for c in caixas))
@@ -66,6 +67,7 @@ try:
     chk("arquivo de teste não grava boleto", pg.evaluate("(window.__DB.boletos || []).length") == 0)
     # remessa real
     pg.check(".lista label:has-text('Cliente Teste') input[type=checkbox]")
+    chk("Gerar remessa liberado mesmo com a chave antiga do espelho ligada", not pg.is_disabled("button:has-text('Gerar remessa')"))
     pg.click("button:has-text('Gerar remessa')"); pg.wait_for_timeout(500)
     chk("pede confirmação com valor", "450,50" in pg.inner_text("[role=dialog]"))
     with pg.expect_download() as d2:

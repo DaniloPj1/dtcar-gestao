@@ -137,7 +137,7 @@ Tudo o que aparece na tela, nos textos e nos comentários do código fica em **p
   (ação `anexar_os` em `email/acoes.ts`; a do WhatsApp não precisa da Microsoft). **Prévia sem número:** o `agente_fazer` marca a transação
   (`dtcar.agente_previa`, lida por `agente_em_previa()`); na prévia, venda de balcão e recibo avulso conferem tudo e devolvem a conta SEM gravar
   (a sequência dos números não volta atrás: senão cada prévia pularia um número de venda e de recibo); `boleto_pago` só grava.
-  **Fica de fora (só pela tela):** ObjetivaWeb, certificado, Importar OS Oficina, restaurar backup, pagar/transferir/aceitar no banco, chave
+  **Fica de fora (só pela tela):** ObjetivaWeb, certificado, restaurar backup, pagar/transferir/aceitar no banco, chave
   do motor e pareamento do WhatsApp, login da Microsoft, **o número dos avisos do WhatsApp** (as mensagens dele dão OK/CANCELAR/AGORA ao sistema)
   e **o backup de leitura** (para onde vão todos os dados) — proteção contra ordem falsa vinda de e-mail ou mensagem. Acesso (`equipe`),
   `ajustes` e qualquer exclusão: sempre prévia e "sim". A função "agente" importa o `js/folha.js` do GitHub **travado num commit**
@@ -757,16 +757,14 @@ Tudo o que aparece na tela, nos textos e nos comentários do código fica em **p
   (o Sicredi recusa "B - PERCENTUAL", formato que só aparece na consulta); a baixa (PATCH) vai com corpo `{}`. Conferido no Sandbox em 04/11/2026. Publicar: colar o `index.ts` no painel do
   Supabase (Edge Functions) e o Danilo clica em Deploy. Testes: `deno run -A teste/teste_sicredi.ts` (Sicredi falso) e
   `python3 teste/teste_boletos_api.py` (tela).
-- **Numeração**: vale a do sistema antigo (OS Oficina 3.0). Enquanto o **modo espelho** estiver ligado (Sistema › Importar), cada carga do
-  backup antigo apaga e recarrega clientes, veículos, produtos, O.S., recibos, vendas, estoque e contas a receber. Não "proteger" esses dados contra o espelho.
-- **Período de transição (dois sistemas em paralelo):** enquanto `cfg.espelhoLegado` não for `false`, o OS Oficina é o sistema oficial e o
-  DTCar Gestão é só consulta e treino. **A virada foi em 02/11/2026 (espelho desligado).** A faixa amarela "Período de transição" só aparece
-  com o espelho ligado de verdade (`cfg.espelhoLegado === true`, 12/11/2026): sem os Ajustes carregados ela não aparece mais. Toda programação nova respeita isso:
-  (a) dado operacional novo (tabela ou coluna com O.S., dinheiro, cadastro ou estoque) entra em `espelho_legado_zerar()` ou é declarado
-  preservado, com o motivo, no SQL e no PR; (b) nada pode levar a equipe a achar que um lançamento aqui é oficial nesse período;
-  (c) o PR diz em uma linha como a mudança se comporta antes e depois da virada.
-- Carga do sistema antigo: código de produto repetido no OS Oficina é resolvido em `js/legado.js` (o mais antigo fica com o número;
-  os outros ganham números acima do maior código e a observação "Código no OS Oficina: N"). Nunca depender da sequência do banco, que o espelho zera.
+- **Numeração**: vale a do sistema antigo (OS Oficina 3.0); as O.S., recibos e códigos de produto seguem a partir dela.
+- **Espelho do OS Oficina (histórico):** o espelho do sistema antigo (tela Sistema › Importar, que apagava e recarregava cadastros, O.S.,
+  recibos, vendas, estoque e contas a receber a cada carga) existiu de 27/10 a 02/11/2026 e foi removido em 19/12/2026 (tela, conversor
+  `legado.js`/`dbf.js`, faixa "Período de transição", trava do boleto e as funções `espelho_legado_zerar`/`importar_legado`, `supabase/v92.sql`).
+  `cfg.espelhoLegado`/`cfg.ultimoEspelho` ficam na config só como registro; o site não os lê. O campo `legado` das O.S. herdadas
+  (`checkin.legado`, `legado_receber`) continua: é dado real (filtro "herdadas", "antigas > 60 dias", recibo, `osQuitada`). A
+  `sincronizar_alteracao_os` (v15) ainda confere o campo `espelho` se uma alteração antiga da fila do PC o trouxer; o site não o manda mais.
+  Menções a "preservada pelo espelho" no resto deste arquivo são históricas.
 - Estoque: a peça sai quando entra na O.S. e volta se for removida, recusada ou cancelada.
 - Garantia de serviço e responsabilidade por peça trazida pelo cliente ficam separadas; nada de cláusula contra o CDC.
 - Não inventar preço, torque, pinagem, código de peça ou regra fiscal.
@@ -780,7 +778,7 @@ Tudo o que aparece na tela, nos textos e nos comentários do código fica em **p
 - Etapa 2a (feita): banco SQLite no PC (`desktop/banco.js`, node:sqlite, sem módulo nativo) com réplica de todas as tabelas
   (`js/replica.js`: carga completa, depois só o que mudou por `atualizado_em` + tabela `exclusoes` do `supabase/v13.sql`).
   Sem internet, `js/api.js` (`comBancoDoPC`) lê do banco do PC. Cópia diária do banco em Documentos\DTCar Gestão\banco.
-  Espelho do sistema antigo: quando muda `cfg.ultimoEspelho.em`, o banco do PC é zerado e recarregado.
+  (Até 19/12/2026 o banco do PC também era recarregado a cada carga do espelho do OS Oficina; isso saiu com o espelho.)
   O banco do PC só vale para leitura depois da 1ª carga completa (`replicaPronta()`, meta `completa:em`); antes disso as leituras
   respondem "sem conexão" e as telas usam a cópia do navegador. Sem internet, falta de perfil nunca vira "aguardando liberação".
 - Etapa 3 (alterar O.S. sem internet): `js/alteracoes.js` + `supabase/v15.sql` (função `sincronizar_alteracao_os`).

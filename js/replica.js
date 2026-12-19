@@ -1,7 +1,6 @@
 // Banco do PC (etapa 2a): réplica de todas as tabelas do online no banco SQLite do programa para Windows.
 // Com internet, mantém o banco do PC igual ao online (carga completa na 1ª vez, depois só o que mudou + exclusões);
 // sem internet, as leituras do sistema vêm daqui (js/api.js usa "leitorLocal").
-// Período de transição: cada carga do sistema antigo (espelho) zera e recarrega o banco do PC.
 
 const B = typeof window !== "undefined" && window.dtcarDesktop && window.dtcarDesktop.banco ? window.dtcarDesktop.banco : null;
 export const replicaDisponivel = () => !!B;
@@ -59,17 +58,13 @@ export async function trocarOrdemLocal(o) {
 export async function porOrdemLocal(t, ordemId) { if (!B) return []; return JSON.parse((await B.porOrdem(t, ordemId)) || "[]"); }
 const maior = (linhas, campo) => linhas.reduce((m, l) => (l[campo] && (!m || l[campo] > m) ? l[campo] : m), null);
 
-/** Atualiza o banco do PC a partir do online. completo: recarrega tudo. espelho: data da última carga do sistema antigo (zera se mudou). */
-export async function replicar(api, { completo = false, espelho = null, config = null } = {}) {
+/** Atualiza o banco do PC a partir do online. completo: recarrega tudo. */
+export async function replicar(api, { completo = false, config = null } = {}) {
   if (!B || !api.replica || estado.rodando) return estado;
   // só com login feito com internet: sem ele o servidor devolve listas vazias e elas apagariam o banco do PC
   try { if (api.auth && api.auth.sessao && !(await api.auth.sessao())) return estado; } catch (e) { return estado; }
   estado = { ...estado, rodando: true, erro: "" }; avisa();
   try {
-    // carga nova do sistema antigo: recarrega TUDO, tabela por tabela (cada uma troca inteira numa transação).
-    // Não zera antes: sem internet no meio, o banco do PC continua com o que tinha; a marca só muda no fim.
-    const espelhoNovo = espelho && (await B.meta("espelho")) !== espelho;
-    if (espelhoNovo) { completo = true; await B.meta("exclusoes:seq", null); }
     const v13 = await api.replica.temV13();
     // etapa 3: alterar O.S. sem internet só com a função de envio do servidor (supabase/v15.sql)
     if (api.replica.temV15) await B.meta("v15", String(await api.replica.temV15()));
@@ -104,7 +99,6 @@ export async function replicar(api, { completo = false, espelho = null, config =
       for (const [t, ids] of Object.entries(por)) { await B.remover(t, ids); limpar(t); }
       await B.meta("exclusoes:seq", l.length ? l[l.length - 1].seq : seqInicio);
     }
-    if (espelhoNovo) await B.meta("espelho", espelho);
     if (config) await B.meta("config", JSON.stringify(config));
     if (cicloCompleto) { await B.meta("completa:em", String(agora)); pronta = true; }
     const info = await B.info();

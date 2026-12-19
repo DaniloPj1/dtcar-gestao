@@ -772,9 +772,6 @@ function criarApiSupabase() {
     },
     relatorioVendidos: async (ini, fim) => ok(await sb.rpc("relatorio_vendidos", { p_ini: ini, p_fim: fim })),
     painel: async (ini, fim, grupo) => ok(await sb.rpc("painel_resumo", { p_ini: ini, p_fim: fim, p_grupo: grupo })),
-    /** modo espelho: apaga cadastros, O.S., recibos, vendas e estoque antes de carregar o backup do sistema antigo (supabase/v12.sql) */
-    espelhoZerar: async () => ok(await sb.rpc("espelho_legado_zerar")),
-    importarLegado: async (tipo, linhas, atualizar) => ok(await sb.rpc("importar_legado", { p_tipo: tipo, p_linhas: linhas, p_atualizar: !!atualizar })),
     ordem: async id => {
       const pend = await local.ler("os:" + id); if (pend && pend._pendente) return pend; // aberta sem internet, ainda não enviada
       if (semRede) { if (pend) return { ...pend, _local: true }; throw new Error("Sem conexão com a internet: esta O.S. não está guardada neste computador. Ela abre quando a conexão voltar."); }

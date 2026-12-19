@@ -4,7 +4,7 @@ import { replicar, replicaDisponivel } from "./replica.js";
 import { local, erroDeRede, pedirPersistencia, sessaoGuardada } from "./local.js";
 import { fmtDataHora, lsGet, lsSet, hojeISO } from "./util.js";
 import { fila } from "./fila.js";
-import { ehAlteracao, replicarComFila, definirGeracaoEspelho } from "./alteracoes.js";
+import { ehAlteracao, replicarComFila } from "./alteracoes.js";
 import { sessaoDoPC, sairDoPC, temAcessoGuardado } from "./acesso.js";
 import { iniciarPasta, gravarDadosNaPasta, lerDaPasta, ouvirPasta, pastaSuportada, gravarBackupNaPasta, backupDaPasta } from "./pasta.js";
 import { AssistentePasta } from "./telas/dadoslocais.js";
@@ -27,7 +27,6 @@ import { DRE } from "./telas/dre.js";
 import { FluxoDiario } from "./telas/fluxodiario.js";
 import { Inteligencia } from "./telas/inteligencia.js";
 import { Imprimir } from "./telas/imprimir.js";
-import { Importar } from "./telas/importar.js";
 import { Balcao } from "./telas/balcao.js";
 import { EntradaNFe } from "./telas/compras.js";
 import { Relatorios } from "./telas/relatorios.js";
@@ -55,13 +54,10 @@ import { modoApp, voltarAoApp } from "./modoapp.js";
 
 try { localStorage.removeItem("dtcar-modo"); } catch (e) {} // o visual "modo balcão" foi substituído pela interface única
 
-// Faixa amarela "Período de transição": só aparece com o espelho LIGADO de verdade nos Ajustes (espelhoLegado === true).
-// Pedido do Danilo em 12/11/2026: a virada foi em 02/11 e a faixa ainda piscava a cada abertura (antes de os Ajustes carregarem)
-// e ficava na tela quando os Ajustes não podiam ser lidos. Sem a informação, não mostra.
 const lerRota = () => { const h = (location.hash || "").replace(/^#/, "") || "/painel"; return h.startsWith("/") ? h : "/" + h; };
 // A tela antiga "Meu número" virou a Central (v78): quem abrir o endereço antigo cai na nova.
 function VaiParaCentral() { useEffect(() => { location.replace("#/central"); }, []); return null; }
-const TITULOS = { compras: "Compras", pecas: "Peças por catálogo", historico: "Histórico de serviços", "app-mecanico": "Equipe e app", "oleo-filtros": "Óleo e filtros", agenda: "Agenda", orcamentos: "Orçamentos", orcamento: "Orçamento", painel: "Painel", entrada: "Nova O.S.", ordens: "Ordens de serviço", os: "Ordem de serviço", cadastros: "Cadastros", cliente: "Cliente", veiculo: "Veículo", mais: "Mais", equipe: "Equipe e app", ajustes: "Ajustes", recibos: "Recibos", importar: "Importar do OS Oficina", balcao: "Venda de balcão", nfe: "Entrada de nota fiscal", relatorios: "Relatórios", financeiro: "Contas a pagar", pedidos: "Pedidos de compra", receber: "Contas a receber", boletos: "Boletos Sicredi", caixa: "Previsão de caixa", "painel-financeiro": "Painel Financeiro", dre: "DRE gerencial", "fluxo-diario": "Fluxo de Caixa Diário", inteligencia: "Inteligência do Negócio", backup: "Backup", sefaz: "Notas da SEFAZ", funcionarios: "Funcionários", funcionario: "Funcionário", comissao: "Comissão", rh: "Documentos do RH", "dados-locais": "Dados neste computador", whatsapp: "WhatsApp", "meu-numero": "Meu número no WhatsApp", central: "Central do número", email: "E-mail da oficina", robo: "Robô do e-mail" };
+const TITULOS = { compras: "Compras", pecas: "Peças por catálogo", historico: "Histórico de serviços", "app-mecanico": "Equipe e app", "oleo-filtros": "Óleo e filtros", agenda: "Agenda", orcamentos: "Orçamentos", orcamento: "Orçamento", painel: "Painel", entrada: "Nova O.S.", ordens: "Ordens de serviço", os: "Ordem de serviço", cadastros: "Cadastros", cliente: "Cliente", veiculo: "Veículo", mais: "Mais", equipe: "Equipe e app", ajustes: "Ajustes", recibos: "Recibos", balcao: "Venda de balcão", nfe: "Entrada de nota fiscal", relatorios: "Relatórios", financeiro: "Contas a pagar", pedidos: "Pedidos de compra", receber: "Contas a receber", boletos: "Boletos Sicredi", caixa: "Previsão de caixa", "painel-financeiro": "Painel Financeiro", dre: "DRE gerencial", "fluxo-diario": "Fluxo de Caixa Diário", inteligencia: "Inteligência do Negócio", backup: "Backup", sefaz: "Notas da SEFAZ", funcionarios: "Funcionários", funcionario: "Funcionário", comissao: "Comissão", rh: "Documentos do RH", "dados-locais": "Dados neste computador", whatsapp: "WhatsApp", "meu-numero": "Meu número no WhatsApp", central: "Central do número", email: "E-mail da oficina", robo: "Robô do e-mail" };
 const SINC = ["ordens", "clientes", "veiculos", "produtos", "fornecedores"];
 // menu do celular (barra inferior) e menu lateral do computador
 // no programa com banco no PC, estas telas leem do banco do PC sem internet (consulta)
@@ -70,7 +66,7 @@ const LE_DO_BANCO = ["agenda", "orcamentos", "orcamento", "financeiro", "caixa",
 const SO_ONLINE = { compras: "Os preços dos fornecedores, o carrinho e os pedidos ficam no servidor.", agenda: "A agenda fica no servidor.", orcamentos: "Os orçamentos ficam no servidor.", orcamento: "Os orçamentos ficam no servidor.", boletos: "Os boletos são registrados no banco e ficam no servidor.", financeiro: "As contas a pagar ficam no servidor.", pedidos: "Os pedidos de compra ficam no servidor.", caixa: "A previsão de caixa usa contas, recibos e parcelas do servidor.", "painel-financeiro": "O painel financeiro usa O.S., recibos e contas do servidor.", dre: "A DRE usa O.S., vendas e contas do servidor.", "fluxo-diario": "O fluxo diário usa recibos, vendas e contas do servidor.", inteligencia: "A análise usa O.S., recibos e contas do servidor.", recibos: "Os recibos ficam no servidor.",
   sefaz: "As notas da SEFAZ chegam pelo servidor.", nfe: "A entrada de nota grava estoque e custos no servidor.", relatorios: "Os relatórios são calculados no servidor.",
   comissao: "A comissão lê os apontamentos do app e lança na O.S. e na folha, tudo no servidor.", funcionarios: "Funcionários e lançamentos ficam no servidor.", funcionario: "Funcionários e lançamentos ficam no servidor.", rh: "Os documentos do RH ficam no servidor.", backup: "O backup lê tudo do servidor.",
-  importar: "A carga do sistema antigo grava no servidor.", whatsapp: "A conexão do WhatsApp fica no servidor.", "meu-numero": "O robô do seu número fica no servidor.", central: "As conversas do seu número ficam no servidor.", email: "O e-mail da oficina fica no servidor.", robo: "O robô lê o e-mail no servidor.", equipe: "A equipe e os acessos ficam no servidor." };
+  whatsapp: "A conexão do WhatsApp fica no servidor.", "meu-numero": "O robô do seu número fica no servidor.", central: "As conversas do seu número ficam no servidor.", email: "O e-mail da oficina fica no servidor.", robo: "O robô lê o e-mail no servidor.", equipe: "A equipe e os acessos ficam no servidor." };
 const NAV = [["/painel", "Painel", "painel"], ["/ordens", "O.S.", "lista"], ["+", "Novo", "mais"], ["/cadastros", "Cadastros", "pessoas"], ["/mais", "Mais", "menu"]];
 // Selo do menu "Contas a pagar" (v45, pedido do Danilo em 08/11/2026): vencidas, vencem hoje e vencem amanhã.
 // Na sexta (e no fim de semana) "amanhã" vai até a segunda, como o aviso do WhatsApp (contas_aviso_ate no v45).
@@ -98,7 +94,6 @@ function App() {
   const [modoSenha, setModoSenha] = useState(/type=recovery/.test(location.hash));
   const [dados, setDados] = useState({ clientes: [], veiculos: [], produtos: [], fornecedores: [], ordens: [], perfis: [], receber: [], carregado: false });
   const [novoMenu, setNovoMenu] = useState(false);
-  const [transAberta, setTransAberta] = useState(false);
   // grupo "Sistema" do menu lateral: recolhido por padrão (o menu cabe na tela sem barra de rolagem); a escolha fica guardada no aparelho
   const [sistemaAberto, setSistemaAberto] = useState(() => lsGet("dtcar-menu-sistema") === true); // faixa do período de transição: no celular fica recolhida em uma linha
   const [cfg, setCfg] = useState(cfgCompleta({}));
@@ -303,8 +298,6 @@ function App() {
     }, 1500);
     return () => { vivo = false; clearTimeout(t); };
   }, [dados.ordens, offline]);
-  // geração da carga do sistema antigo que a tela está usando (marca as alterações feitas sem internet)
-  useEffect(() => { if (dados.carregado) definirGeracaoEspelho(cfg.ultimoEspelho && cfg.ultimoEspelho.em); }, [dados.carregado, cfg.ultimoEspelho && cfg.ultimoEspelho.em]);
   // banco do PC (programa para Windows): mantém a réplica de todas as tabelas igual ao online (3 s após carregar, depois a cada 5 min)
   useEffect(() => {
     if (!replicaDisponivel() || !dados.carregado || !doServidor.current || offline) return;
@@ -313,11 +306,11 @@ function App() {
       // alterações feitas sem internet ainda na fila: envia primeiro; o que sobrar (conflito) é aplicado de novo no banco do PC
       // depois da réplica, que traz a versão do online (a tela continua mostrando o trabalho pendente)
       if ((await fila.listar()).some(ehAlteracao)) await enviarFila();
-      await replicarComFila(() => replicar(api, { espelho: cfg.espelhoLegado !== false && cfg.ultimoEspelho ? cfg.ultimoEspelho.em : null, config: cfg }));
+      await replicarComFila(() => replicar(api, { config: cfg }));
     };
     const t = setTimeout(rodar, 3000), i = setInterval(rodar, 5 * 60000);
     return () => { clearTimeout(t); clearInterval(i); };
-  }, [dados.carregado, offline, cfg.ultimoEspelho && cfg.ultimoEspelho.em]);
+  }, [dados.carregado, offline]);
   // v32: alertas do WhatsApp (motor sem sinal, desvinculado, fila parada) — só o administrador, a cada 5 min
   const [zapAlertas, setZapAlertas] = useState(null);
   useEffect(() => {
@@ -436,7 +429,7 @@ function App() {
   const [caminho, qs] = rota.split("?");
   const [, base, param, sub] = caminho.split("/");
   const params = Object.fromEntries(new URLSearchParams(qs || ""));
-  const restrito = { compras: "verValores", orcamentos: "orcar", orcamento: "orcar", whatsapp: "ajustes", "meu-numero": "ajustes", central: "ajustes", email: "ajustes", robo: "ajustes", ajustes: "ajustes", "app-mecanico": "ajustes", equipe: "ajustes", importar: "ajustes", entrada: "entrada", recibos: "verValores", balcao: "verValores", nfe: "cadastrar", relatorios: "verValores", financeiro: "financeiro", pedidos: "financeiro", receber: "verValores", boletos: "financeiro", caixa: "financeiro", "painel-financeiro": "financeiro", dre: "financeiro", "fluxo-diario": "financeiro", inteligencia: "financeiro", backup: "ajustes", sefaz: "cadastrar", funcionarios: "financeiro", funcionario: "financeiro", comissao: "financeiro", rh: "financeiro" };
+  const restrito = { compras: "verValores", orcamentos: "orcar", orcamento: "orcar", whatsapp: "ajustes", "meu-numero": "ajustes", central: "ajustes", email: "ajustes", robo: "ajustes", ajustes: "ajustes", "app-mecanico": "ajustes", equipe: "ajustes", entrada: "entrada", recibos: "verValores", balcao: "verValores", nfe: "cadastrar", relatorios: "verValores", financeiro: "financeiro", pedidos: "financeiro", receber: "verValores", boletos: "financeiro", caixa: "financeiro", "painel-financeiro": "financeiro", dre: "financeiro", "fluxo-diario": "financeiro", inteligencia: "financeiro", backup: "ajustes", sefaz: "cadastrar", funcionarios: "financeiro", funcionario: "financeiro", comissao: "financeiro", rh: "financeiro" };
   const pendOS = pend.filter(op => op.tipo === "abrir_os");
   const pendAlt = pend.filter(ehAlteracao), conflitos = pendAlt.filter(op => op.conflito || (op.erro && op.tentativas >= 3));
   const dadosVis = !pendOS.length ? dados : {
@@ -469,7 +462,7 @@ function App() {
     cadastros: () => html`<${Cadastros} params=${params} key=${qs || ""} />`, catalogo: () => html`<${Cadastros} params=${{ aba: "produtos" }} />`,
     "dados-locais": () => html`<${DadosLocais} />`, "oleo-filtros": () => html`<${OleoFiltros} />`, pecas: () => html`<${PecasCatalogo} />`, historico: () => html`<${Historico} />`, compras: () => html`<${Compras} params=${params} key=${qs || ""} />`,
     mais: () => html`<${Mais} />`, equipe: () => html`<${EquipeEApp} aba="pessoas"><${Equipe} /></${EquipeEApp}>`, ajustes: () => html`<${Ajustes} params=${params} key=${qs || ""} />`, "app-mecanico": () => html`<${EquipeEApp} aba="app"><${AppMecanico} /></${EquipeEApp}>`,
-    recibos: () => html`<${Recibos} />`, importar: () => html`<${Importar} />`,
+    recibos: () => html`<${Recibos} />`,
     balcao: () => html`<${Balcao} params=${params} key=${qs || ""} />`, nfe: () => html`<${EntradaNFe} params=${params} key=${qs || ""} />`, sefaz: () => html`<${NotasSefaz} />`, whatsapp: () => html`<${WhatsApp} />`, "meu-numero": () => html`<${VaiParaCentral} />`, central: () => html`<${Central} />`, email: () => html`<${Email} params=${params} key=${qs || ""} />`, robo: () => html`<${Robo} />`, relatorios: () => html`<${Relatorios} params=${params} key=${qs || ""} />`,
     financeiro: () => html`<${Financeiro} params=${params} key=${qs || ""} />`, pedidos: () => html`<${PedidosCompra} />`, agenda: () => html`<${Agenda} params=${params} key=${qs || ""} />`, orcamentos: () => html`<${Orcamentos} />`, orcamento: () => html`<${Orcamento} id=${param} key=${param} />`, receber: () => html`<${ContasReceber} />`, boletos: () => html`<${Boletos} />`, caixa: () => html`<${PrevisaoCaixa} />`, "painel-financeiro": () => html`<${PainelFinanceiro} />`, dre: () => html`<${DRE} />`, "fluxo-diario": () => html`<${FluxoDiario} />`, inteligencia: () => html`<${Inteligencia} />`, backup: () => html`<${Backup} />`,
     funcionarios: () => html`<${Funcionarios} params=${params} key=${qs || ""} />`, comissao: () => html`<${Comissao} key=${qs || ""} />`, rh: () => html`<${DocumentosRH} />`, funcionario: () => html`<${FuncionarioTela} id=${param} params=${params} key=${param + (qs || "")} />`,
@@ -492,7 +485,7 @@ function App() {
     <header class="topo"><div class="topo-in">${modoApp() ? html`<button type="button" class="app-voltar" onClick=${voltarAoApp} aria-label="Voltar ao início do app">‹ Início</button>` : html`<button type="button" class="marca marca-logo" onClick=${() => ir("/painel")} aria-label="DTCar Centro Automotivo · Painel"><img src="icons/logo-branco-sm.png" alt="DTCar Centro Automotivo" /></button>`}
       <div class="titulo">${TITULOS[base] || ""}</div>${modoApp() ? null : html`<${Sino} classe="sino-cel" />`}</div></header>
     ${modoApp() ? null : html`<${BarraTopo} titulo=${TITULOS[base] || "Painel"} />`}
-    <main>${cfg.espelhoLegado === true ? html`<div class=${"faixa-transicao" + (transAberta ? " aberta" : "")} role="note"><b>Período de transição: o sistema oficial ainda é o OS Oficina.</b> Lance O.S., recibos e cadastros reais no OS Oficina; aqui é consulta e treino. A próxima carga substitui clientes, veículos, produtos, O.S., recibos, vendas, estoque e contas a receber. Contas a pagar, fornecedores e funcionários <b>não</b> são limpos: não lance testes nessas áreas.${pode(perfil, "ajustes") ? html` <button type="button" class="btn-link" onClick=${() => ir("/importar")}>Carga e virada</button>` : null}<button type="button" class="faixa-trans-mais" aria-expanded=${transAberta ? "true" : "false"} onClick=${() => setTransAberta(!transAberta)}>${transAberta ? "Recolher" : "Ver detalhes"}</button></div>` : null}${novaVersao ? html`<div class="faixa-versao" role="status"><b>Nova versão do DTCar Gestão disponível.</b> Salve o que estiver fazendo e clique em atualizar. <button type="button" class="btn btn-sm btn-pri" onClick=${() => location.reload()}>Atualizar agora</button></div>` : null}${!offline && pendOS.length ? html`<div class="faixa-offline" role="status"><b>${pendOS.length} O.S. aberta(s) sem internet aguardando envio</b> (${pendOS.map(x => x.provisorio).join(", ")}). <button type="button" class="btn-link" onClick=${enviarFila}>Enviar agora</button></div>` : null}${!offline && pendAlt.length ? html`<div class="faixa-offline" role="status">${conflitos.length
+    <main>${novaVersao ? html`<div class="faixa-versao" role="status"><b>Nova versão do DTCar Gestão disponível.</b> Salve o que estiver fazendo e clique em atualizar. <button type="button" class="btn btn-sm btn-pri" onClick=${() => location.reload()}>Atualizar agora</button></div>` : null}${!offline && pendOS.length ? html`<div class="faixa-offline" role="status"><b>${pendOS.length} O.S. aberta(s) sem internet aguardando envio</b> (${pendOS.map(x => x.provisorio).join(", ")}). <button type="button" class="btn-link" onClick=${enviarFila}>Enviar agora</button></div>` : null}${!offline && pendAlt.length ? html`<div class="faixa-offline" role="status">${conflitos.length
       ? html`<b>${conflitos.length} alteração(ões) feita(s) sem internet com conflito</b>: alguém mudou a mesma O.S. no online. <button type="button" class="btn-link" onClick=${() => ir("/dados-locais")}>Resolver</button>`
       : html`<b>${pendAlt.length} alteração(ões) feita(s) sem internet aguardando envio.</b> <button type="button" class="btn-link" onClick=${enviarFila}>Enviar agora</button>`}</div>` : null}
     ${zapAlertas && Object.keys(zapAlertas).length && base !== "whatsapp" ? html`<div class="faixa-zap" role="alert"><b>WhatsApp da oficina:</b> ${Object.values(zapAlertas)[0].texto}${Object.keys(zapAlertas).length > 1 ? " (e mais " + (Object.keys(zapAlertas).length - 1) + ")" : ""} <button type="button" class="btn-link" onClick=${() => ir("/whatsapp")}>Ver</button></div>` : null}

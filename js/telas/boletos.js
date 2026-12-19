@@ -339,7 +339,6 @@ export function Boletos() {
         <label class="filtro dia-liq"><span>Pagos no dia</span><input class="inp" type="date" value=${diaLiq} onInput=${e => setDiaLiq(e.target.value || hojeISO())} /></label>
         <button type="button" class="btn btn-pri" disabled=${!!ocupado || !diaLiq} onClick=${pedirLiquidados}>${ocupado === "liquidados" ? "Consultando…" : "Baixar os pagos do dia"}</button>` : null}
       <button type="button" class="btn" onClick=${() => setAjustes(true)}>Dados da carteira</button></span></div>
-    ${cfg.espelhoLegado !== false ? html`<div class="aviso">Período de transição: só gere boletos reais depois da virada. Até lá, use ${porApi ? html`o <b>Testar ligação</b> (Dados da carteira)` : html`o <b>arquivo de teste</b>`} para os testes.</div>` : null}
     ${porApi && cob.ambiente !== "producao" ? html`<div class="aviso">A API está no <b>ambiente de teste do Sicredi (Sandbox)</b>: dá para testar a ligação, mas nenhum boleto de verdade é registrado. Troque para Produção em Dados da carteira quando o Sicredi liberar.</div>` : null}
     ${faltaCarteira.length ? html`<div class="aviso">Falta completar a carteira: ${faltaCarteira.join(" ")} <button type="button" class="btn-link" onClick=${() => setAjustes(true)}>Completar</button></div>` : null}
     ${aba === "painel" ? null : html`<div class="kpis fin-kpis">
@@ -366,7 +365,7 @@ export function Boletos() {
             <span class="dir"><b>${reais(l.p.valor)}</b></span></label>`)}</div>
           <div class="acoes"><span class="sub">${escolhidas.length} marcada(s) · ${reais(escolhidas.reduce((s, l) => s + Number(l.p.valor), 0))}</span><span class="espaco"></span>
             ${porApi ? null : html`<button type="button" class="btn" disabled=${!!ocupado} onClick=${() => emitir(true)}>${ocupado === "teste" ? "Gerando…" : "Arquivo de teste (homologação)"}</button>`}
-            <button type="button" class="btn btn-pri" disabled=${!!ocupado || cfg.espelhoLegado !== false || (porApi && cob.ambiente !== "producao")} onClick=${() => emitir(false)}>${ocupado === "emitir" ? (porApi ? "Registrando…" : "Gerando…") : porApi ? "Registrar no Sicredi" : "Gerar remessa"}</button></div>`
+            <button type="button" class="btn btn-pri" disabled=${!!ocupado || (porApi && cob.ambiente !== "producao")} onClick=${() => emitir(false)}>${ocupado === "emitir" ? (porApi ? "Registrando…" : "Gerando…") : porApi ? "Registrar no Sicredi" : "Gerar remessa"}</button></div>`
           : html`<${Vazio}>Nenhuma parcela "Boleto" para emitir. Ao entregar uma O.S. com pagamento a prazo, escolha a forma Boleto.</${Vazio}>`}
       </div>` : aba === "arquivos" ? html`<div>
         <div class="card-sub" style=${{ margin: "12px 0" }}><h4>Importar retorno do banco</h4>

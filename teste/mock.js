@@ -22,7 +22,7 @@
       { id: "i4", ordem_id: "o2", tipo: "servico", descricao: "TROCA DE AMORTECEDORES DIANTEIROS", qtd: 1, valor_unit: 350, desconto: 0, aprovado: true, executado: true, posicao: 1 },
       { id: "i5", ordem_id: "o2", tipo: "peca", codigo: "PST-11", descricao: "PASTILHA DE FREIO DIANT", qtd: 1, valor_unit: 260, desconto: 20, aprovado: null, posicao: 2 },{ id: "i1", ordem_id: "o1", tipo: "servico", qtd: 1, valor_unit: 600, desconto: 0, aprovado: true }, { id: "i2", ordem_id: "o1", tipo: "peca", qtd: 1, valor_unit: 300, desconto: 0, aprovado: true }],
     funcionarios: [],
-    funcionario_lanc: [], comissoes: [], receber: [], config: { espelhoLegado: true }, // espelho ligado: os testes conferem a faixa do período de transição
+    funcionario_lanc: [], comissoes: [], receber: [], config: { espelhoLegado: true }, // chave antiga do espelho LIGADA de propósito: desde 19/12/2026 o site não a lê mais (os testes conferem que nada volta a aparecer nem a travar)
     // pedidos de compra por fornecedor (pre_notas, v19/v31)
     pre_notas: [{ id: "pn1", data: "2026-10-20", fornecedor_id: "f1", fornecedor_nome: "AutoPeças", documento: "PV 100", total: 500, os_numero: 1898, ordem_id: "o2", placa: "QXN1E49", situacao: "aberta", obs: "" },
       { id: "pn2", data: "2026-10-22", fornecedor_id: "f1", fornecedor_nome: "AutoPeças", documento: "PV 101", total: 350, os_numero: null, ordem_id: null, placa: "", situacao: "aberta", obs: "" },
@@ -317,7 +317,6 @@
       if (body.acao === "liquidados") return { itens: S.liquidados || Object.keys(S.situacao).filter(k => /^LIQUIDADO/.test(S.situacao[k])).map(k => ({ nossoNumero: k })) };
       if (body.acao === "baixar") { S.situacao[body.nosso_numero] = "BAIXADO POR SOLICITACAO"; return { statusComando: "MOVIMENTO_ENVIADO" }; }
       throw new Error("Ação desconhecida."); },
-    espelhoZerar: async () => ({}),
     ordemNoAparelho: async id => (window.__GUARD = window.__GUARD || {})[id] || null,
     guardarOrdem: async id => { net(); const o = db.ordens.find(x => x.id === id); (window.__GUARD = window.__GUARD || {})[id] = { ...o }; return o; },
     testarConexao: async () => navigator.onLine,

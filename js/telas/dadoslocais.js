@@ -99,7 +99,7 @@ export function DadosLocais() {
           ${Object.entries(NOMES).filter(([t]) => rep.tabelas && rep.tabelas[t] != null).map(([t, n]) => html`<div key=${t}><span>${n}</span><b>${rep.tabelas[t].toLocaleString("pt-BR")}</b></div>`)}</div>
         ${rep.erro ? html`<div class="erros">${rep.erro}</div>` : null}
         ${rep.v13 === false ? html`<div class="aviso">Para o banco do PC buscar só o que mudou (mais rápido), rode o <b>supabase/v13.sql</b> no Supabase. Até lá, as tabelas sem data de alteração são recarregadas inteiras a cada 30 minutos.</div>` : null}` : html`<span class="sub">Lendo…</span>`}
-      <div class="acoes"><button type="button" class="btn" disabled=${(rep && rep.rodando) || estaSemRede()} onClick=${() => replicarComFila(() => replicar(api, { completo: true, espelho: cfg.espelhoLegado !== false && cfg.ultimoEspelho ? cfg.ultimoEspelho.em : null, config: cfg }))}>Recarregar tudo agora</button></div>
+      <div class="acoes"><button type="button" class="btn" disabled=${(rep && rep.rodando) || estaSemRede()} onClick=${() => replicarComFila(() => replicar(api, { completo: true, config: cfg }))}>Recarregar tudo agora</button></div>
     </section>` : null}
     <section class="card"><h2>Cópia interna do navegador</h2>
       ${copia === null ? html`<span class="sub">Lendo…</span>` : !copia ? html`<div class="aviso">Ainda não há cópia neste computador. Abra o sistema com internet e aguarde alguns segundos.</div>`

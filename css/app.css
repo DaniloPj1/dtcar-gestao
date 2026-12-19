@@ -480,9 +480,6 @@ ol.ranking li::before{counter-increment:r;content:counter(r);font-weight:700;col
 .busca-res{position:absolute;left:0;right:0;top:calc(100% + 4px);z-index:15;background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:0 12px;box-shadow:0 10px 30px rgba(0,0,0,.15)}
 .esqueleto{min-height:86px;background:linear-gradient(90deg,var(--surface-2),var(--surface),var(--surface-2));background-size:200% 100%;animation:brilho 1.2s infinite}
 @keyframes brilho{to{background-position:-200% 0}}
-.barra-prog{height:12px;border-radius:6px;background:var(--surface-2);overflow:hidden;border:1px solid var(--line)}
-.barra-prog i{display:block;height:100%;background:var(--brand);transition:width .3s}
-.passos-imp{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:4px}
 .ranking li .btn-whats{min-height:30px;padding:0 8px}
 .ranking li .btn-whats svg{width:16px;height:16px}
 
@@ -1384,23 +1381,10 @@ button.kpi{text-align:left;font:inherit;color:inherit;cursor:pointer}
 .caixa-listas{display:grid;grid-template-columns:1fr 1fr;gap:16px}.caixa-listas h4{margin:12px 0 6px}
 @media (max-width:800px){.caixa-listas,.caixa-saldo{grid-template-columns:1fr}}
 .carregando.falha{max-width:520px;margin:60px auto;text-align:center;line-height:1.5}.carregando.falha .btn{margin-top:12px}
-/* período de transição (dois sistemas em paralelo) */
-.faixa-transicao{background:#fff4d6;color:#5c4400;border-bottom:1px solid #f0d58a;padding:8px 16px;font-size:14px;line-height:1.4}
-@media (prefers-color-scheme:dark){:root:not([data-tema="claro"]) .faixa-transicao{background:#3a2f0f;color:#f5dc9b;border-color:#5c4a17}}
-:root[data-tema="escuro"] .faixa-transicao{background:#3a2f0f;color:#f5dc9b;border-color:#5c4a17}
-.regra-transicao{margin:8px 0}.regra-transicao ol{margin:6px 0 0 18px;padding:0}.regra-transicao li{margin:3px 0}
 .so-online{max-width:640px;margin:24px auto}.so-online h2{margin-top:0}
 .acoes-inline{display:inline-flex;gap:6px;margin-left:6px;vertical-align:middle}
 /* ===== Celular (até 640px). Tudo aqui vale só em tela estreita: no PC e no programa para Windows nada muda. ===== */
-.faixa-trans-mais{display:none}
 @media (max-width:640px){
-  /* faixa do período de transição: recolhida mostra só a frase principal; "Ver detalhes" abre o texto inteiro */
-  .faixa-transicao{padding:8px 12px}
-  .faixa-transicao:not(.aberta){font-size:0}
-  .faixa-transicao:not(.aberta) > b:first-child{font-size:13.5px}
-  .faixa-transicao:not(.aberta) > .btn-link{display:none}
-  .faixa-trans-mais{display:inline;border:0;background:none;padding:0 0 0 6px;font:inherit;font-size:13.5px;font-weight:700;color:var(--brand);text-decoration:underline;cursor:pointer}
-  .faixa-transicao.aberta .faixa-trans-mais{display:block;padding:4px 0 0}
   /* lista de O.S.: cartão empilhado (veículo e cliente em largura total; placa, valor e etapa na linha de baixo; botões no rodapé) */
   .linha-os-acoes{flex-wrap:wrap;gap:0}
   .linha-os-acoes .los-corpo{flex:1 1 100%;flex-wrap:wrap;align-items:center;gap:8px 10px;padding:12px 12px 8px}

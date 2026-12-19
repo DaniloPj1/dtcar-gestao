@@ -10,7 +10,7 @@
 //   - O.S. com número provisório (PROV-NN) continua com a tela própria até ser numerada.
 // Enquanto uma O.S. tem alteração na fila, TUDO dela passa pela fila (mesmo com internet), para nada ser gravado fora de ordem.
 import { fila } from "./fila.js";
-import { gravarLocal, removerLocal, umLocal, porOrdemLocal, leitorLocal, metaLocal } from "./replica.js";
+import { gravarLocal, removerLocal, umLocal, porOrdemLocal, metaLocal } from "./replica.js";
 import { uuid } from "./util.js";
 
 const FECHADAS = ["entregue", "cancelado"];
@@ -41,14 +41,8 @@ fila.definirTrava(comTrava); // o envio da fila também espera a vez
 /** o servidor tem a função de envio (supabase/v15.sql)? Sem ela, sem internet o programa só consulta */
 export async function podeAlterarSemInternet() { try { return (await metaLocal("v15")) === "true"; } catch (e) { return false; } }
 
-// geração da carga do sistema antigo (espelho) em que a alteração foi feita: outra carga recria as O.S. com os mesmos ids.
-// Vale a dos ajustes que a tela está usando (vêm do online quando há internet); sem eles, a do banco do PC.
-let geracaoTela;
-export const definirGeracaoEspelho = g => { geracaoTela = g || null; };
-async function geracaoEspelho() {
-  if (geracaoTela !== undefined) return geracaoTela;
-  try { const c = await leitorLocal.config(); return (c && c.ultimoEspelho && c.ultimoEspelho.em) || null; } catch (e) { return null; }
-}
+// O campo "espelho" (carga do OS Oficina em que a alteração foi feita) deixou de ir na fila em 19/12/2026, com o fim do espelho.
+// Alteração antiga ainda na fila do PC pode tê-lo: vai como está e o servidor (v15) confere com a última carga, que não muda mais.
 
 async function ordemAberta(id) {
   const o = await umLocal("ordens", id);
@@ -65,7 +59,7 @@ async function alterarOrdem(id, patch, { sempre = false } = {}) {
   const o = await ordemAberta(id);
   const antes = Object.fromEntries(Object.keys(patch).map(k => [k, o[k] ?? null]));
   if (!sempre && Object.keys(patch).every(k => iguais(o[k], patch[k]))) return; // nada mudou
-  await fila.adicionar({ id: uuid(), tipo: "alterar_os", ordem_id: id, numero: o.numero, criado_em: agora(), espelho: await geracaoEspelho(), status_base: o.status, patch, antes });
+  await fila.adicionar({ id: uuid(), tipo: "alterar_os", ordem_id: id, numero: o.numero, criado_em: agora(), status_base: o.status, patch, antes });
   await gravarLocal("ordens", [{ ...o, ...patch }]);
 }
 
@@ -84,7 +78,7 @@ async function salvarItens(ordemId, itens, removidos = [], { sempre = false } = 
   if (!mudaram.length && !rem.length) return;
   // base de cada item: o conteúdo como estava aqui ("novo" = criado aqui; null = não estava no banco do PC)
   const base = Object.fromEntries([...mudaram.map(l => String(l.id)), ...rem].map(id => { const a = atuais.get(id); return [id, a ? conteudoItem(a) : (rem.includes(id) ? null : "novo")]; }));
-  await fila.adicionar({ id: uuid(), tipo: "itens_os", ordem_id: ordemId, numero: o.numero, criado_em: agora(), espelho: await geracaoEspelho(), itens: mudaram, removidos: rem, antes: { status: o.status, itens: base } });
+  await fila.adicionar({ id: uuid(), tipo: "itens_os", ordem_id: ordemId, numero: o.numero, criado_em: agora(), itens: mudaram, removidos: rem, antes: { status: o.status, itens: base } });
   await gravarLocal("os_itens", mudaram.map(l => ({ ...(atuais.get(String(l.id)) || {}), ...l })));
   await removerLocal("os_itens", rem);
 }
@@ -94,7 +88,7 @@ export const eventoOffline = (ordem_id, tipo, texto, usuario_nome, criado_em) =>
 async function evento(ordem_id, tipo, texto, usuario_nome, criado_em) {
   const o = await umLocal("ordens", ordem_id);
   const local_id = "local-" + uuid();
-  await fila.adicionar({ id: uuid(), tipo: "evento_os", ordem_id, numero: o ? o.numero : "", criado_em, espelho: await geracaoEspelho(), local_id, evento: { ordem_id, tipo, texto, usuario_nome, criado_em } });
+  await fila.adicionar({ id: uuid(), tipo: "evento_os", ordem_id, numero: o ? o.numero : "", criado_em, local_id, evento: { ordem_id, tipo, texto, usuario_nome, criado_em } });
   if (o) await gravarLocal("eventos", [{ id: local_id, ordem_id, tipo, texto, usuario_nome, criado_em }]);
 }
 

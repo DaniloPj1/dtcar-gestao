@@ -257,7 +257,7 @@ try:
 
       # ================= agenda com cliente só digitado =================
       pg.goto(U + "#/agenda"); pg.wait_for_timeout(1500)
-      pg.click(".painel-topo button:has-text('+ Agendar')"); pg.wait_for_timeout(500)
+      pg.locator("button:has-text('+ Agendar'):visible").first.click(); pg.wait_for_timeout(500)  # o do topo some no celular (agenda nova)
       pg.click(".modal .seg button:has-text('Sem cadastro')"); pg.wait_for_timeout(300)
       o = ordem(["ag-doc", "ag-nome", "ag-tel", "ag-cep", "ag-end", "ag-bairro"])
       chk(T("agenda: cliente digitado começa pelo CPF, depois nome e telefone; endereço começa pelo CEP"), crescente(o), o)

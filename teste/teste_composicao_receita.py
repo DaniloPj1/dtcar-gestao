@@ -1,5 +1,5 @@
 # Janela "Composição da receita" do Painel (03/12/2026, protótipo aprovado): rosca, sobrou por fatia, comparação com o período anterior,
-# itens que mais pesam (clique abre as últimas O.S.), meses, abas por largura, fundo de card, altura nos 5 tamanhos (PC e celular). Supabase de mentira.
+# itens que mais pesam (clique abre as últimas O.S.), meses, abas por largura, fundo de card, altura padrão nos 5 tamanhos, inteira inclusive (PC e celular). Supabase de mentira.
 # Uso: python3 teste/teste_composicao_receita.py
 import subprocess, sys, os, time, json, datetime
 from playwright.sync_api import sync_playwright
@@ -62,8 +62,8 @@ with sync_playwright() as p:
             abas("Resumo", "O que pesa")
             chk(T("tem fundo de card"), pg.evaluate("getComputedStyle(document.querySelector('%s')).backgroundColor" % J) not in ("rgba(0, 0, 0, 0)", "transparent"))
             chk(T("nada cortado para o lado"), pg.evaluate(cortado) == 0)
-            if tam == 12 and nome == "pc": chk(T("inteira segue o conteúdo e não passa de 340 px"), pg.evaluate("document.querySelector('.j-composicao').getBoundingClientRect().height") <= 340, pg.evaluate("document.querySelector('.j-composicao').getBoundingClientRect().height"))
-            else: chk(T("altura padrão do Painel"), round(pg.evaluate("document.querySelector('.j-composicao').getBoundingClientRect().height")) == (420 if nome == "pc" else 460), pg.evaluate("document.querySelector('.j-composicao').getBoundingClientRect().height"))
+            # desde 19/12/2026 a inteira também segue a altura padrão (regra "todo card do Painel tem o mesmo tamanho")
+            chk(T("altura padrão do Painel"), round(pg.evaluate("document.querySelector('.j-composicao').getBoundingClientRect().height")) == (420 if nome == "pc" else 460), pg.evaluate("document.querySelector('.j-composicao').getBoundingClientRect().height"))
             chk(T("conteúdo cabe sem rolar"), pg.evaluate("(()=>{const c=document.querySelector('.j-composicao .janela-corpo');return c.scrollHeight<=c.clientHeight+1})()"))
             pg.context.close()
     pg = abre(1366, {"servico": 0, "peca": 0, "terceiro": 0}, 4)

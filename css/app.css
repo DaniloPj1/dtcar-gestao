@@ -2958,8 +2958,6 @@ button.kpi{text-align:left;font:inherit;color:inherit;cursor:pointer}
 .cr-s .cr-rec{flex-direction:row}
 @container (max-width:459px){.cr-s .cr-rec svg{width:96px;height:96px}.cr-s .cr-rec{gap:10px}}
 @container (max-width:340px){.cr-s .cr-rec{flex-direction:column;align-items:stretch}.cr-s .cr-rec svg{align-self:center;width:84px;height:84px}.cr-s .cr-rot em{display:none}.cr-s .cr-fat button{padding:2px 8px}}
-/* tamanho inteira: a janela segue o conteúdo (sem altura fixa) para não sobrar espaço vazio */
-@media (min-width:641px){.grade-painel:not(.editando)>.janela.j-composicao.t12{height:auto!important}}
 
 /* Peças, estoque e pagamentos (03/12/2026, protótipo aprovado): três janelas antigas numa só, com fundo de card; muda pela largura da janela */
 .painel .janela.j-pecas:not(.sem-moldura){background:var(--surface);border:1px solid var(--line);padding:16px 18px;gap:10px}

@@ -44,7 +44,7 @@ try:
     pg.fill("#ag-modelo", "Gol 1.0"); pg.fill("#ag-hora", "08:00"); pg.fill("#ag-serv", "Troca de óleo")
     pg.click(".modal .btn-pri:has-text('Agendar')"); pg.wait_for_timeout(600)
     a = pg.evaluate(AG)
-    chk("agenda livre: dois no mesmo horário", len(a) == 2 and a[1]["cliente"]["nome"] == "Maria por telefone" and not a[1]["cliente_id"] and a[1]["veiculo"]["modelo"] == "Gol 1.0", a)
+    chk("agenda livre: dois no mesmo horário", len(a) == 2 and a[1]["cliente"]["nome"] == "MARIA POR TELEFONE" and not a[1]["cliente_id"] and a[1]["veiculo"]["modelo"] == "Gol 1.0", a)
     pg.click(".painel-topo button:has-text('+ Agendar')"); pg.wait_for_timeout(400)
     pg.click(".modal .seg button:has-text('Sem cadastro')"); pg.fill("#ag-placa", "QXN1E49"); pg.wait_for_timeout(300)
     chk("placa do cadastro puxa o dono e o veículo", "Ministério" in pg.inner_text(".modal") or "Cliente Teste" in pg.inner_text(".modal"), pg.inner_text(".modal")[:300])
@@ -223,7 +223,8 @@ try:
       { id: 'i5', data: '%(h)s', hora: '11:00:00', situacao: 'agendado', cliente: { nome: 'Quatro' }, veiculo: {}, servico: 'B', remarcacoes: 0, mensagens: {} },
       { id: 'i6', data: '%(h)s', hora: '12:00:00', situacao: 'agendado', cliente: { nome: 'Cinco Escondido' }, veiculo: {}, servico: 'C', remarcacoes: 0, mensagens: {} }];""" % {"h": HOJE})
     ini.goto(U + "#/painel"); ini.wait_for_timeout(2500)
-    chk("Início: janela 'Agenda da semana' logo depois do pátio", ini.evaluate("(() => { const j = [...document.querySelectorAll('.grade-painel .janela')].map(e => e.className.match(/j-(\\w+)/)[1]); return j.indexOf('agenda') === j.indexOf('patio') + 1; })()"), ini.evaluate("[...document.querySelectorAll('.grade-painel .janela')].map(e => e.className)"))
+    # desde o topo unificado (02/12/2026) o pátio vive dentro do quadro do clima; no layout padrão a Agenda vem logo depois de "Para onde foi o dinheiro" (gastos)
+    chk("Início: janela 'Agenda da semana' no lugar do layout padrão (depois de gastos, sem pátio solto)", ini.evaluate("(() => { const j = [...document.querySelectorAll('.grade-painel .janela')].map(e => e.className.match(/j-(\\w+)/)[1]); return j.includes('agenda') && !j.includes('patio') && j.indexOf('agenda') === j.indexOf('gastos') + 1; })()"), ini.evaluate("[...document.querySelectorAll('.grade-painel .janela')].map(e => e.className)"))
     t = ini.inner_text(".j-agenda")
     chk("Início: semana com hoje, horário, cliente e situação escrita", "Agenda" in t and "08:00" in t and "Cliente Teste" in t and "Confirmado" in t, t[:500])
     chk("Início: calendário do mês, cancelado não aparece e o dia mostra todos os serviços", "Cancelado Some" not in t and "Sem hora" in t and "Cinco Escondido" in t and "5 serviço(s)" in t and "5 a atender" in t, t[:700])

@@ -151,7 +151,7 @@ try:
     pg.evaluate("window.onbeforeunload = null"); pg.goto(U + "#/painel"); pg.wait_for_timeout(600)
     if pg.query_selector("button:has-text('Sair sem salvar')"): pg.click("button:has-text('Sair sem salvar')"); pg.wait_for_timeout(400)
     pg.goto(U + "#/agenda"); pg.wait_for_timeout(1500); n = len(ch())
-    pg.click("button:has-text('Agendar'), button:has-text('Novo agendamento')"); pg.wait_for_timeout(600)
+    pg.locator("button:has-text('+ Agendar'):visible, button:has-text('Novo agendamento'):visible").first.click(); pg.wait_for_timeout(600)  # agenda nova tem botões escondidos
     if pg.query_selector("#ag-placa"):
       pg.fill("#ag-placa", "PQR4S56"); pg.wait_for_timeout(1600)
       chk("agenda: placa nova preenche o veículo", len(ch()) == n + 1 and val("#ag-modelo") == "Volkswagen CROSSFOX", [len(ch()) - n, val("#ag-modelo")])

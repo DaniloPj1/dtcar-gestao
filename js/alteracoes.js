@@ -30,7 +30,6 @@ export const iguais = (a, b) => JSON.stringify(canon(a)) === JSON.stringify(cano
 // várias alterações seguidas do mesmo item feitas aqui não entram em conflito entre si)
 const SEM_DATA = ["atualizado_em", "criado_em"];
 export const conteudoItem = i => Object.fromEntries(Object.entries(i || {}).filter(([k]) => !SEM_DATA.includes(k) && !k.startsWith("_")));
-export const mesmoConteudo = (base, atual) => Object.keys(base).every(k => iguais(base[k], atual[k]));
 
 // trava única para o banco do PC: gravações daqui, troca de uma O.S. pela versão do online, réplica + reaplicação da fila e a
 // leitura da O.S. com pendência acontecem uma de cada vez (nunca a tela lê ou grava no meio de uma troca)
@@ -98,8 +97,6 @@ async function evento(ordem_id, tipo, texto, usuario_nome, criado_em) {
   if (o) await gravarLocal("eventos", [{ id: local_id, ordem_id, tipo, texto, usuario_nome, criado_em }]);
 }
 
-/** a réplica trouxe a versão do online: aplica de novo no banco do PC o que ainda está na fila (a tela continua mostrando o trabalho pendente) */
-export const reaplicarPendentes = () => comTrava(reaplicar);
 /** réplica do online + reaplicação da fila, sem ninguém ler ou gravar a O.S. no meio */
 export const replicarComFila = fn => comTrava(async () => { try { return await fn(); } finally { await reaplicar(); } });
 async function reaplicar() {

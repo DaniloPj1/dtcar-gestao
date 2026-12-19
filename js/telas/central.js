@@ -19,7 +19,6 @@ const dia = iso => new Date(iso).toLocaleDateString("pt-BR", { day: "2-digit", m
 const hojeStr = () => dia(new Date().toISOString());
 const quando = iso => (dia(iso) === hojeStr() ? hora(iso) : dia(iso));
 const inicial = n => (String(n || "?").trim()[0] || "?").toUpperCase();
-const soDigitos = v => String(v || "").replace(/\D/g, "");
 const durTxt = s => { s = Math.max(0, Math.round(Number(s) || 0)); return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0"); };
 
 /** Mistura as mensagens guardadas com a fila do robô: o que o Danilo escreveu na Central e o que o robô respondeu

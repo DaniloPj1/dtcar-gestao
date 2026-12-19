@@ -72,7 +72,6 @@ export function ultimoAparelho() {
   try { const c = cofreLocal(); const v = c && JSON.parse(c.getItem(CHAVE_ULTIMO) || "null"); return v && v.endereco ? v : null; } catch (e) { return null; }
 }
 function lembrarAparelho(ap) { try { const c = cofreLocal(); if (c && ap && ap.endereco) c.setItem(CHAVE_ULTIMO, JSON.stringify({ endereco: ap.endereco, nome: ap.nome || "" })); } catch (e) { /* sem espaço */ } }
-export function esquecerAparelho() { try { const c = cofreLocal(); if (c) c.removeItem(CHAVE_ULTIMO); } catch (e) { /* segue */ } }
 
 export async function ligar({ endereco, nome } = {}) {
   if (st.ligando) return st;
@@ -104,7 +103,6 @@ export async function ligar({ endereco, nome } = {}) {
  * da tela não derruba a conexão. É trava, não sugestão: quem acionou é quem devolve.
  */
 let emAcao = 0;
-export const temAcaoCorrendo = () => emAcao > 0;
 
 /**
  * Envolve uma ação que age no carro: pega a vez, para a leitura de fundo, trava o desligamento

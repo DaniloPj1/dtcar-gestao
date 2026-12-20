@@ -3,11 +3,12 @@ name: DTCar Scanner (gerar APK)
 # Gera o APK do DTCar Scanner (pasta scanner/) — o app de diagnóstico por OBD do tablet da oficina.
 # Como usar (só o Danilo): GitHub > Actions > "DTCar Scanner (gerar APK)" > Run workflow.
 # O APK sai no fim da execução, em "Artifacts" (DTCar-scanner-apk). Vale por 30 dias.
-# É um APK de teste (assinatura de depuração): instala no tablet sem Play Store. Cada geração usa chave nova,
-# então versão nova exige desinstalar a anterior.
-# As TELAS não dependem do APK: o app abre /scanner/ do site (server.url). Só precisa de APK novo quando
-# mudar algo nativo (ícone, permissões, plugin do Bluetooth).
-# Não usa nenhum segredo. Não cria release nem etiqueta.
+# Assinatura: com os segredos APK_KEYSTORE_BASE64, APK_KEYSTORE_SENHA, APK_KEY_ALIAS e APK_KEY_SENHA cadastrados no repositório
+# (Settings > Secrets and variables > Actions) o APK sai ASSINADO COM CHAVE FIXA (release): a versão nova instala por cima
+# da anterior, sem desinstalar. Sem os segredos, gera o APK de depuração (chave nova a cada geração: exige desinstalar a anterior).
+# A primeira instalação com a chave fixa ainda exige desinstalar a versão de depuração. O keystore NÃO fica no repositório.
+# As TELAS não dependem do APK: ele abre o app direto do site (server.url), então só precisa de APK novo quando
+# mudar algo nativo (ícone, permissões, plugins). Não cria release nem etiqueta.
 on:
   workflow_dispatch:
 
@@ -48,6 +49,27 @@ jobs:
         working-directory: scanner
         run: npx cap add android
 
+      # Decodifica o keystore para fora do repositório. Sem os segredos, segue com o APK de depuração.
+      - name: Chave fixa de assinatura
+        env:
+          KS_BASE64: ${{ secrets.APK_KEYSTORE_BASE64 }}
+          KS_SENHA: ${{ secrets.APK_KEYSTORE_SENHA }}
+          KS_ALIAS: ${{ secrets.APK_KEY_ALIAS }}
+          KS_KEY_SENHA: ${{ secrets.APK_KEY_SENHA }}
+        run: |
+          set +x
+          if [ -n "$KS_BASE64" ] && [ -n "$KS_SENHA" ] && [ -n "$KS_ALIAS" ] && [ -n "$KS_KEY_SENHA" ]; then
+            printf '%s' "$KS_BASE64" | base64 -d > "$RUNNER_TEMP/dtcar.jks"
+            echo "APK_ASSINADO=1" >> "$GITHUB_ENV"
+            echo "APK_KEYSTORE_ARQUIVO=$RUNNER_TEMP/dtcar.jks" >> "$GITHUB_ENV"
+            echo "APK_KEY_ALIAS=$KS_ALIAS" >> "$GITHUB_ENV"
+            echo "APK_KEYSTORE_SENHA=$KS_SENHA" >> "$GITHUB_ENV"
+            echo "APK_KEY_SENHA=$KS_KEY_SENHA" >> "$GITHUB_ENV"
+            echo "Chave fixa encontrada: APK de release assinado"
+          else
+            echo "sem chave fixa: APK de depuração"
+          fi
+
       - name: Ajusta ícone, versão e segurança
         run: |
           python3 -m pip install pillow
@@ -59,18 +81,39 @@ jobs:
 
       - name: Gera o APK
         working-directory: scanner/android
-        run: ./gradlew assembleDebug --no-daemon
+        run: |
+          set +x
+          if [ "$APK_ASSINADO" = "1" ]; then
+            ./gradlew assembleRelease --no-daemon
+          else
+            ./gradlew assembleDebug --no-daemon
+          fi
 
       - name: Confere o APK
         run: |
-          APK=scanner/android/app/build/outputs/apk/debug/app-debug.apk
+          set +x
+          SAIDA=scanner/android/app/build/outputs/apk
+          mkdir -p "$RUNNER_TEMP/saida"
+          if [ "$APK_ASSINADO" = "1" ]; then
+            cp "$SAIDA/release/app-release.apk" "$RUNNER_TEMP/saida/DTCar-scanner.apk"
+          else
+            cp "$SAIDA/debug/app-debug.apk" "$RUNNER_TEMP/saida/DTCar-scanner.apk"
+          fi
+          APK="$RUNNER_TEMP/saida/DTCar-scanner.apk"
           ls -l "$APK"
           unzip -p "$APK" assets/capacitor.config.json | grep -q "gestao.dtcarcentroautomotivo.com.br/scanner/"
           unzip -p "$APK" assets/public/index.html | grep -q "Sem internet"
+          if [ "$APK_ASSINADO" = "1" ]; then
+            "$ANDROID_HOME/build-tools/34.0.0/apksigner" verify --print-certs "$APK" | grep -v -i "warning"
+            echo "APK de release assinado com a chave fixa"
+          else
+            echo "sem chave fixa: APK de depuração"
+          fi
+          echo "APK_ARQUIVO=$APK" >> "$GITHUB_ENV"
 
       - uses: actions/upload-artifact@v4
         with:
           name: DTCar-scanner-apk
-          path: scanner/android/app/build/outputs/apk/debug/app-debug.apk
+          path: ${{ env.APK_ARQUIVO }}
           if-no-files-found: error
           retention-days: 30

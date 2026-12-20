@@ -6,18 +6,16 @@
 // só na tela em que foi digitada (sair da tela sem gravar limpa tudo); o botão Voltar do celular volta de tela em tela e só sai do app no Início;
 // NENHUMA tela do sistema abre dentro do app: tudo (O.S., histórico, orçamento) é desenhado aqui, no leiaute do app, e sem preço para o mecânico.
 import { html, render, useState, useEffect, useRef, useMemo } from "../js/lib.js";
-import { useLayoutEffect } from "../vendor/preact-htm.js";
 import { api } from "../js/api.js";
 import { soDig, norm, normPlaca, exPlaca, fmtTel, fmtData, fmtKm, hojeISO, numOS, numORC, reais, fmtDoc, lsGet, lsSet, linkWhats } from "../js/util.js";
 import { carregarCatalogo, pesquisar, pesquisarVeiculo, indiceEstoque, filtroParaMostrar, resumoOleo, periodoTexto, TIPOS_FILTRO, MARCAS_PRINCIPAIS } from "../js/catalogo.js";
-import { carregarPecas, pecasDoVeiculo, filtrarPecas, agruparEquivalentes, conversaoDoItem, chaveDaPeca } from "../js/pecas.js";
 import { copiaClienteDig } from "../js/clientedig.js";
 import { pode, STATUS, situacaoOS, cfgCompleta } from "../js/regras.js";
 import { ICONE_D, catalogoDoApp, nomeItemApp, opcoesPosicao } from "../js/appmecanico.js";
 import { acessoApp, foraDoHorario, ehPrime } from "../js/appacesso.js";
 import { MAIUSC } from "../js/maiusculas.js";
 import { novoVocabulario, corrigirFrase } from "../js/corretor.js";
-import { Ctx, useApp, Ic, GRUPOS, TELAS, ROTAS_RE, ir, rotaAtual, Cabecalho, Cartao, KV, Campo, Rodape, Quadro, nomeVeic, usarPlaca, BuscaPlaca, Veiculo, ModeloAMao, SairBotao, Tela, quadros, usarPasso, limparPlacaGuardada } from "./comum.js";
+import { Ctx, useApp, Ic, TELAS, ROTAS_RE, ir, rotaAtual, Cabecalho, Cartao, KV, Campo, Rodape, Quadro, nomeVeic, usarPlaca, BuscaPlaca, PlacaMercosul, levarCarro, definirVoltar, ModeloAMao, Tela, quadros, usarPasso, limparPlacaGuardada } from "./comum.js";
 import { Obd, Modulos, Atuadores, Aprendizados, Bico } from "./diag.js";
 export { limparPlacaGuardada };
 
@@ -28,57 +26,135 @@ const ORC_ABERTO = o => o.situacao === "elaboracao" || o.situacao === "enviado";
 const ORC_MEU = (o, perfil) => perfil.papel !== "mecanico" || o.consultor_id === perfil.id || o.criado_por === perfil.id;
 const etapaTexto = o => (situacaoOS(o) || STATUS[o.status] || {}).t || o.status;
 const SIT_ORC = { elaboracao: "Em elaboração no sistema", enviado: "Enviado ao cliente", aprovado: "Aprovado · virou O.S.", recusado: "Recusado" };
+/* ---------------- LINHAS DE O.S. (etapa sempre escrita, cor de um significado só) ---------------- */
+const classeEtapa = o => o.status === "recusado" || o.status === "cancelado" ? "rec" : o.status === "entregue" ? "fec" : o.status === "pronto" || o.status === "aguardando" ? "pag" : o.status === "execucao" ? "exec" : "orc";
+function LinhaOS({ o, onAbrir, extra }) {
+  return html`<button type="button" class="os" key=${o.id} data-os=${o.id} onClick=${() => onAbrir(o)}><span class="n">${o.numero}</span>
+    <span class="m"><b>${o.reclamacao ? String(o.reclamacao).split("\n")[0].slice(0, 60) : etapaTexto(o)}</b><span>${fmtData((o.criado_em || "").slice(0, 10))}${o.mecanico_nome ? " · " + o.mecanico_nome : ""}${o.km_entrada ? " · " + fmtKm(o.km_entrada) : ""}${extra || ""}</span></span>
+    <span class=${"et " + classeEtapa(o)}>${etapaTexto(o)}</span></button>`;
+}
+/** gancho do termo de motor (etapa seguinte): por ora só marca o pedido com SERVIÇO DE MOTOR */
+function BlocoMotor({ ligado, onMuda }) {
+  return html`<section class="cartao" id="bloco-motor"><div class="chave"><span>Serviço de motor</span><button type="button" role="switch" aria-checked=${ligado ? "true" : "false"} aria-label="Serviço de motor" data-acao="chave-motor" onClick=${() => onMuda(!ligado)}></button></div>
+    ${ligado ? html`<div class="nota motor-nota" style="margin-top:4px">O pedido segue marcado como SERVIÇO DE MOTOR. O termo de autorização, assinado na tela, chega na próxima atualização do app.</div>` : null}</section>`;
+}
+const comMotor = (texto, motor) => [String(texto || "").trim(), motor ? "SERVIÇO DE MOTOR" : ""].filter(Boolean).join("\n");
+
+/* ---------------- ENTRADA NO PÁTIO ----------------
+ * O app NÃO abre O.S. A entrada cadastra o dono e o carro (se ainda não existem) e manda o pedido para o sistema, que monta o orçamento:
+ * é o mesmo pedido da tela Orçamentos, com a marca "ENTRADA PELO APP" e o KM. Nome vazio grava DIVERSOS; KM vazio grava 0; tudo em CAIXA ALTA. */
+function usarEntrada(v, depois) {
+  const { dados, avisar, recarregar } = useApp();
+  const [e, setE] = useState({ nome: "", whats: "", rec: "", km: "", motor: false });
+  const [salvando, setSalvando] = useState(false), trava = useRef(false);
+  const feitos = useRef({ placa: "", cli: null, vei: null });   // o que já foi criado nesta entrada: se a tentativa falhar no meio, a próxima reaproveita (não duplica cliente nem bate na placa única)
+  const set = p => setE(o => ({ ...o, ...p }));
+  const cli = v ? v.cliente : null;
+  const abertas = useMemo(() => v ? ordensDoVeiculo(dados, v).filter(ABERTA) : [], [dados.ordens, v]);
+  const enviar = async () => {
+    if (trava.current || !v) return;
+    const tel = soDig(e.whats); if (!cli && tel && (tel.length < 10 || tel.length > 11)) return avisar("Informe o WhatsApp com DDD (10 ou 11 números).", true);
+    trava.current = true; setSalvando(true);
+    try {
+      const km = parseInt(soDig(e.km), 10) || 0;
+      if (feitos.current.placa !== v.placa) feitos.current = { placa: v.placa, cli: null, vei: null };
+      const nomeC = MAIUSC((e.nome || "").trim() || "DIVERSOS");
+      // cliente: o do carro; senão o que esta entrada já criou; senão um DIVERSOS que já exista no cadastro (só sem telefone); senão cria
+      const c = cli || feitos.current.cli || (nomeC === "DIVERSOS" && !tel && (dados.clientes || []).find(x => x.nome === "DIVERSOS")) || (feitos.current.cli = await api.clientes.salvar({ nome: nomeC, telefone: tel }));
+      let vei = v;
+      if (!v.id && feitos.current.vei) vei = feitos.current.vei;
+      else if (!v.id) vei = feitos.current.vei = await api.veiculos.salvar({ placa: v.placa, marca: (v.marca || "").toUpperCase(), modelo: (v.modelo || "").toUpperCase(), ano: v.ano || "", ano_fab: +v.ano_fab || null, ano_mod: +v.ano_mod || null,
+        ...(v.chassi ? { chassi: v.chassi } : {}), ...(v.renavam ? { renavam: v.renavam } : {}), cor: (v.cor || "").toUpperCase(), motor: (v.motor || "").toUpperCase(), combustivel: (v.combustivel || "").toUpperCase(), cliente_id: c.id, km_atual: km });
+      else if (!cli || km > (v.km_atual || 0)) vei = { ...v, ...(await api.veiculos.salvar({ id: v.id, cliente_id: c.id, km_atual: Math.max(km, v.km_atual || 0) })) };
+      const texto = [e.rec.trim(), "ENTRADA PELO APP · KM " + km, e.motor ? "SERVIÇO DE MOTOR" : ""].filter(Boolean).join("\n").toUpperCase();
+      const r = await api.pedido.novo({ texto, placa: v.placa, veiculo_id: vei.id || "", cliente_id: c.id,
+        veiculo: { marca: v.marca || "", modelo: v.modelo || "", ano: String(v.ano || "") }, cliente: { nome: c.nome, telefone: c.telefone || tel || "" }, itens: [] });
+      avisar("Entrada registrada: " + exPlaca(v.placa) + " · " + c.nome + (r && r.numero ? " · " + numORC(r.numero) + " no sistema" : "") + ".");
+      setE({ nome: "", whats: "", rec: "", km: "", motor: false }); feitos.current = { placa: "", cli: null, vei: null };
+      await recarregar();
+      depois({ ...v, id: vei.id || v.id, cliente: { id: c.id, nome: c.nome, telefone: c.telefone || tel || "" }, origem: "cadastro" });
+    } catch (x) { avisar("Não foi possível registrar a entrada: " + (x.message || x), true); }
+    finally { trava.current = false; setSalvando(false); }
+  };
+  return { e, set, salvando, enviar, abertas, cli };
+}
+/** campos da entrada: dono (se o carro ainda não tem), o que o cliente pediu, KM e a chave do motor */
+function CamposEntrada({ v, en, onAbrirOS }) {
+  const { e, set, cli, abertas } = en;
+  return html`${abertas.length ? html`<div class="aviso-orc" id="ent-aviso"><div><b>Este carro já tem ${numOS(abertas[0].numero)} aberta.</b><br /><span class="nota">${etapaTexto(abertas[0])}. Se for outra entrada, siga mesmo assim.</span></div><button type="button" onClick=${() => onAbrirOS(abertas[0])}>Ver O.S.</button></div>` : null}
+    <${Cartao} titulo="Dono do carro" id="ent-dono">${cli ? html`<${KV} a="Nome" b=${cli.nome} p />${cli.telefone ? html`<${KV} a="WhatsApp" b=${fmtTel(cli.telefone)} p />` : null}`
+      : html`<div class="grade2"><${Campo} id="ent-nome" rotulo="Nome"><input id="ent-nome" class="inp" autocomplete="off" placeholder="Vazio = DIVERSOS" value=${e.nome} onInput=${x => set({ nome: x.target.value })} /></${Campo}>
+        <${Campo} id="ent-whats" rotulo="WhatsApp"><input id="ent-whats" class="inp livre" inputmode="tel" autocomplete="off" placeholder="(27) 90000-0000" value=${e.whats} onInput=${x => set({ whats: x.target.value })} onBlur=${() => { const d = soDig(e.whats); if (d.length >= 10) set({ whats: fmtTel(d) }); }} /></${Campo}></div>`}</${Cartao}>
+    <${Cartao} titulo="Entrada" id="ent-entrada"><div class="grade-cep"><${Campo} id="ent-rec" rotulo="Reclamação / o que fazer"><input id="ent-rec" class="inp" autocomplete="off" placeholder="Ex.: motor falhando, fumaça" value=${e.rec} onInput=${x => set({ rec: x.target.value })} /></${Campo}>
+      <${Campo} id="ent-km" rotulo="KM"><input id="ent-km" class="inp livre" inputmode="numeric" placeholder="0" value=${e.km} onInput=${x => set({ km: x.target.value.replace(/\D/g, "").slice(0, 7) })} /></${Campo}></div></${Cartao}>
+    <${BlocoMotor} ligado=${e.motor} onMuda=${m => set({ motor: m })} />`;
+}
+function Entrada() {
+  const pl = usarPlaca();
+  const v = pl.veic;
+  const [osAberta, setOsAberta] = useState(null);
+  const en = usarEntrada(v, () => { pl.limpar(); ir("inicio"); });
+  const acao = v ? html`<div class="acao"><button type="button" class="btn-acao" id="ent-registrar" disabled=${en.salvando} onClick=${en.enviar}>${en.salvando ? "Registrando…" : v.id ? "Registrar entrada" : "Cadastrar e dar entrada"}</button></div>` : null;
+  return html`<${Tela} tela="entrada" acao=${acao} ajuda="Digite a placa do carro que está entrando. O app cadastra o dono e o carro (se ainda não existem) e manda a entrada para o sistema, que monta o orçamento. Nome vazio grava DIVERSOS e KM vazio grava 0. Serviço de motor fica marcado no pedido.">
+    <${BuscaPlaca} id="ent-placa" pl=${pl} />
+    ${v ? html`<${CamposEntrada} v=${v} en=${en} onAbrirOS=${setOsAberta} />` : null}
+    ${osAberta ? html`<${OSDetalhe} o=${osAberta} onFechar=${() => setOsAberta(null)} />` : null}
+  </${Tela}>`;
+}
+
 function Inicio() {
   const { perfil, telas, dados, avisos, indicacoes, recarregarServicos } = useApp();
-  const { placa, buscar, limpar } = usarPlaca(true);
+  const { placa, buscar, limpar, usar } = usarPlaca(true);
   useEffect(() => { recarregarServicos(); }, []);   // ao voltar ao Início, atualiza serviços abertos e indicações (a bolinha)
   const [t, setT] = useState(placa.texto || "");
-  const [ajuda, setAjuda] = useState(false), [osAberta, setOsAberta] = useState(null);
+  useEffect(() => { setT(placa.texto || ""); }, [placa.texto]);
+  const [osAberta, setOsAberta] = useState(null), [ajuda, setAjuda] = useState(false);
   const v = placa.veic;
   // consulta rápida da placa (pedido do Danilo, 16/11/2026): O.S. e orçamentos em aberto do carro e o histórico, tudo sem preço
   const ordens = useMemo(() => v ? ordensDoVeiculo(dados, v) : [], [dados.ordens, v]);
   const abertas = ordens.filter(ABERTA), fechadas = ordens.filter(o => !ABERTA(o));
   const orcs = useMemo(() => v ? (dados.orcamentos || []).filter(o => ORC_ABERTO(o) && ORC_MEU(o, perfil) && (o.veiculo_id && o.veiculo_id === v.id || normPlaca((o.veiculo || {}).placa) === v.placa)) : [], [dados.orcamentos, v]);
-  const papel = { admin: "Administrador", consultor: "Consultor", mecanico: "Mecânico" }[perfil.papel] || "";
+  const novo = v && !v.id;   // placa que o sistema ainda não conhece (veio da consulta)
+  const en = usarEntrada(novo ? v : null, usar);
+  const rodape = placa.buscando ? "Consultando a placa…" : placa.erro || placa.motivo || (v ? (v.id ? "Placa do cadastro · sem custo" : "Placa consultada · sem cadastro no sistema") : "Digite a placa: o carro aparece aqui");
+  const botoes = TELAS.filter(b => b.g === "oficina" && telas.includes(b.r));
+  const obd = TELAS.find(b => b.r === "obd" && telas.includes("obd"));
+  const bola = r => r === "orcamento" ? avisos.length : r === "servico" ? indicacoes.length : r === "meus" ? (dados.meusAbertos || []).length : 0;
+  const tile = (b, cheio) => html`<button type="button" key=${b.r} class=${"tile" + (cheio ? " cheio" : "")} data-tela=${b.r} onClick=${() => levarCarro(b.r)}><${Ic} n=${b.ic} t=${cheio ? 28 : 26} sw=${1.8} />
+    <span><b>${b.barra}</b>${cheio && b.sub ? html`<small>${b.sub}</small>` : null}</span>${bola(b.r) ? html`<span class="bol" aria-label=${bola(b.r) + " aviso(s)"}>${bola(b.r)}</span>` : null}</button>`;
   return html`<div class="app">
-    <header class="cab"><div class="cab-linha"><img src="../icons/logo-branco-sm.png" alt="DTCar Centro Automotivo" /><${SairBotao} /></div>
-      <div class="cab-busca"><div class="rotulo">Placa<${Ic} n="down" t=${16} /></div>
-        <div class="caixa"><input id="ini-placa" type="text" placeholder="Digite aqui a placa" aria-label="Placa" autocomplete="off" autocapitalize="characters" maxlength="8" value=${t} onInput=${e => setT(e.target.value)} onKeyDown=${e => { if (e.key === "Enter") buscar(e.target.value); }} />
-          <button type="button" class="limpar" aria-label="Limpar" onClick=${() => { setT(""); limpar(); }}><${Ic} n="trash" t=${20} /></button>
-          <button type="button" class="btn-busca" aria-label="Buscar placa" onClick=${() => buscar((document.getElementById("ini-placa") || {}).value || t)}><${Ic} n="search" t=${20} /></button></div>
-        <button type="button" class="ajuda" aria-label="Ajuda" onClick=${() => setAjuda(true)}><${Ic} n="help" t=${30} sw=${1.7} /></button></div>
-      <div class="cab-texto">${placa.buscando ? "Consultando a placa…" : placa.erro || placa.motivo || "Digite a placa para consultar o veículo. Toda placa buscada fica gravada no banco da DTCar."}</div></header>
+    <${Cabecalho} inicio perfil=${perfil} ajuda=${() => setAjuda(true)} />
     <main class="folha inicio">
-      ${v ? html`<${Veiculo} v=${v} />
+      <${PlacaMercosul} id="ini-placa" valor=${t} onMuda=${setT} onBuscar=${buscar} rodape=${rodape} limpar=${t || v ? () => { setT(""); limpar(); } : null} />
+      ${v && v.id ? html`<section class="cartao" id="ini-carro"><div class="linha" style="align-items:flex-start;gap:12px"><${Ic} n="car" t=${40} sw=${1.5} />
+          <div style="flex:1;line-height:1.3;min-width:0"><b style="font-size:17px" id="veic">${nomeVeic(v) || "Carro sem modelo"}</b><div class="nota">${[v.ano, v.cor, v.km_atual ? fmtKm(v.km_atual) : ""].filter(Boolean).join(" · ")}</div>
+            <div style="font-size:15px;margin-top:2px">${v.cliente ? v.cliente.nome + (v.cliente.telefone ? " · " + fmtTel(v.cliente.telefone) : "") : "Sem dono no cadastro"}</div></div></div>
+        <div class="grade2" style="margin-top:10px">${telas.includes("entrada") ? html`<button type="button" class="btn-barra" data-ini="entrada" onClick=${() => levarCarro("entrada")}><${Ic} n="car" t=${20} />Dar entrada</button>` : null}
+          ${telas.includes("orcamento") ? html`<button type="button" class="btn-barra claro" data-ini="orcamento" onClick=${() => levarCarro("orcamento")}><${Ic} n="orc" t=${20} />Abrir orçamento</button>` : null}
+          ${telas.includes("historico") ? html`<button type="button" class="btn-barra claro" style="grid-column:1/-1" data-ini="historico" onClick=${() => levarCarro("historico")}><${Ic} n="hist" t=${20} />Ver histórico</button>` : null}</div></section>
         <${Cartao} titulo="Situação do carro" id="ini-situacao">
           ${!abertas.length && !orcs.length ? html`<div class="nota">Nenhuma O.S. nem orçamento em aberto para esta placa.</div>` : null}
-          ${abertas.map(o => html`<button type="button" key=${o.id} class="item-linha toque" onClick=${() => setOsAberta(o)}><span><b>${numOS(o.numero)}</b> · ${etapaTexto(o)}<br /><span class="nota">${fmtData((o.criado_em || "").slice(0, 10))}${o.mecanico_nome ? " · " + o.mecanico_nome : ""}${o.reclamacao ? " · " + String(o.reclamacao).slice(0, 60) : ""}</span></span><${Ic} n="down" t=${18} /></button>`)}
-          ${orcs.map(o => html`<button type="button" key=${o.id} class="item-linha toque" onClick=${() => ir("orcamento")}><span><b>${numORC(o.numero)}</b> · ${SIT_ORC[o.situacao] || o.situacao}<br /><span class="nota">${fmtData((o.criado_em || "").slice(0, 10))} · ${String(o.reclamacao || "").split("\n")[0].slice(0, 60)}</span></span><${Ic} n="down" t=${18} /></button>`)}
-          ${fechadas.length ? html`<div class="sec"><h3>Histórico de serviços</h3>${fechadas.slice(0, 5).map(o => html`<button type="button" key=${o.id} class="item-linha toque" onClick=${() => setOsAberta(o)}><span><b>${fmtData((o.criado_em || "").slice(0, 10))}</b>${o.km_entrada ? " · " + fmtKm(o.km_entrada) : ""}<br /><span class="nota">${numOS(o.numero)} · ${o.reclamacao ? String(o.reclamacao).slice(0, 70) : etapaTexto(o)}</span></span><${Ic} n="down" t=${18} /></button>`)}
-            ${fechadas.length > 5 ? html`<button type="button" class="link" onClick=${() => ir("historico")}>Ver todo o histórico</button>` : null}</div>` : null}</${Cartao}>` : null}
-      <div class="nota" style="padding:0 6px">Olá, <b>${perfil.nome.split(" ")[0]}</b> · ${papel}</div>
-      ${GRUPOS.map(gr => {
-        // Do carro, o Início mostra só LER O CARRO: Módulos, Atuadores, Aprendizados, Programar bico e
-        // Parâmetros ficam DENTRO dele (botões Outros módulos e Serviços avançados) — pedido do Danilo, 21/11/2026.
-        const botoes = TELAS.filter(b => b.g === gr.g && telas.includes(b.r) && (b.g !== "diagnostico" || b.r === "obd" || !telas.includes("obd")));
-        if (!botoes.length) return null;
-        return html`<div key=${gr.g} class="grupo">
-          ${GRUPOS.filter(x => TELAS.some(b => b.g === x.g && telas.includes(b.r))).length > 1 ? html`<h3 class="grupo-t">${gr.t}</h3>` : null}
-          ${botoes.map(b => html`<button type="button" key=${b.r} class=${"barra" + (b.r === "meus" ? " meu" : "")} onClick=${() => ir(b.r)}><span class="bola"><${Ic} n=${b.ic} t=${20} sw=${1.9} /></span><span>${b.barra}</span>${b.r === "orcamento" && avisos.length ? html`<span class="bolinha" aria-label=${avisos.length + " aviso(s)"}>${avisos.length}</span>` : b.r === "servico" && indicacoes.length ? html`<span class="bolinha" aria-label=${indicacoes.length + " indicação(ões)"}>${indicacoes.length}</span>` : b.r === "meus" && (dados.meusAbertos || []).length ? html`<span class="bolinha" aria-label=${(dados.meusAbertos || []).length + " serviço(s) em aberto"}>${(dados.meusAbertos || []).length}</span>` : null}</button>`)}
-        </div>`;
-      })}
+          ${abertas.map(o => html`<${LinhaOS} key=${o.id} o=${o} onAbrir=${setOsAberta} />`)}
+          ${orcs.map(o => html`<button type="button" key=${o.id} class="os" onClick=${() => ir("orcamento")}><span class="n" style="font-size:16px">${numORC(o.numero)}</span><span class="m"><b>${String(o.reclamacao || "").split("\n")[0].slice(0, 60)}</b><span>${fmtData((o.criado_em || "").slice(0, 10))}</span></span><span class="et orc">${SIT_ORC[o.situacao] || o.situacao}</span></button>`)}</${Cartao}>
+        ${fechadas.length ? html`<${Cartao} titulo="Últimos serviços" id="ini-ultimos">${fechadas.slice(0, 2).map(o => html`<${LinhaOS} key=${o.id} o=${o} onAbrir=${setOsAberta} />`)}
+          ${fechadas.length > 2 ? html`<button type="button" class="link" style="text-align:left;padding:0" onClick=${() => levarCarro("historico")}>Ver todo o histórico</button>` : null}</${Cartao}>` : null}` : null}
+      ${novo ? html`<section class="cartao" id="ini-novo"><div class="linha" style="align-items:flex-start;gap:12px"><${Ic} n="car" t=${40} sw=${1.5} />
+          <div style="flex:1;line-height:1.3;min-width:0"><b style="font-size:17px" id="veic">${nomeVeic(v) || "Carro sem modelo"}</b><div class="nota">${[v.ano, v.cor, "pela consulta da placa"].filter(Boolean).join(" · ")}</div><span class="et orc" style="margin-top:4px">Sem cadastro no sistema</span></div></div></section>
+        ${telas.includes("entrada") ? html`<${CamposEntrada} v=${v} en=${en} onAbrirOS=${setOsAberta} />
+        <button type="button" class="btn-acao" id="ini-cadastrar" disabled=${en.salvando} onClick=${en.enviar}>${en.salvando ? "Cadastrando…" : "Cadastrar e dar entrada"}</button>` : null}` : null}
+      ${botoes.length ? html`<div class="grp-t">Na oficina</div><div class="grade">${botoes.map(b => tile(b, b.r === "entrada" || b.r === "servico"))}</div>` : null}
+      ${obd ? html`<div class="grp-t">No carro</div><div class="grade">${tile(obd, true)}</div>` : null}
       ${osAberta ? html`<${OSDetalhe} o=${osAberta} onFechar=${() => setOsAberta(null)} />` : null}
-      ${!telas.length ? html`<div class="vazio">Nenhuma tela liberada para o seu login. Peça ao administrador (Sistema › Equipe).</div>` : null}
+      ${!botoes.length && !obd ? html`<div class="vazio">Nenhuma tela liberada para o seu login. Peça ao administrador (Sistema › Equipe).</div>` : null}
     </main>
     <${Rodape} tela="inicio" />
     ${ajuda ? html`<${Quadro} titulo="Como usar o Início" onFechar=${() => setAjuda(false)}>
-      <p>Digite a placa e toque na lupa: aparecem as O.S. e os orçamentos em aberto do carro e o histórico de serviços (sem preço). Toque em uma O.S. para ver. Depois escolha o que fazer nos botões azuis: cada tela tem a própria busca de placa.</p>
-      <p class="nota">Placa que está no cadastro não custa nada. Placa nova é consultada uma vez e fica gravada no banco da DTCar.</p>
+      <p>Digite a placa: o carro aparece aqui com as O.S. e os orçamentos em aberto e os últimos serviços (sem preço). Carro cadastrado: Dar entrada, Abrir orçamento ou Ver histórico. Placa sem cadastro: o carro é consultado e você cadastra o dono e dá a entrada aqui mesmo.</p>
+      <p class="nota">Placa que está no cadastro não custa nada. Placa nova é consultada uma vez e fica gravada no banco da DTCar. Tocando num botão com o carro buscado, o carro vai junto para a tela.</p>
       <button type="button" class="btn-acao" onClick=${() => setAjuda(false)}>Entendi</button></${Quadro}>` : null}
   </div>`;
 }
 
-/* ---------------- CLIENTE: busca no cadastro (nome, telefone, CPF ou placa) ---------------- */
 function BuscaClienteQuadro({ onEscolha, onFechar }) {
   const { dados } = useApp(); const [q, setQ] = useState("");
   const n = norm(q), d = soDig(q), p = normPlaca(q);
@@ -117,82 +193,79 @@ const marcarVisto = id => { const ids = Array.isArray(id) ? id : [id]; lsSet(LS_
 /** o pedido do orçamento com as linhas acrescentadas ("— Nome, data: texto") */
 const Pedido = ({ texto }) => html`<div class="pedido">${String(texto || "").split("\n").filter(Boolean).map((l, i) => html`<div key=${i} class=${l.startsWith("— ") ? "acrescimo" : ""}>${l}</div>`)}</div>`;
 
-function PedidoNovo({ onFeito, onCancelar }) {
+function PedidoForm({ onFeito }) {
   const { avisar } = useApp(); const pl = usarPlaca();
   // veio de "Iniciar serviço" (carro sem O.S.): a placa já chega buscada; contato continua opcional
   useEffect(() => { let p = ""; try { p = sessionStorage.getItem(CH_PLACA_PEDIDO) || ""; sessionStorage.removeItem(CH_PLACA_PEDIDO); } catch (e) { /* nada */ } if (p) pl.buscar(p); }, []);
   const [mao, setMao] = useState({ modelo: "", ano: "" }), [nome, setNome] = useState(""), [whats, setWhats] = useState(""), [texto, setTexto] = useState(""), [erro, setErro] = useState(""), [salvando, setSalvando] = useState(false), [itens, setItens] = useState([]);
+  const [motor, setMotor] = useState(false), [sis, setSis] = useState(false);
   const v = pl.veic, trava = useRef(false);
   // Corretor do app do mecânico, agora aqui (22/11/2026: o App DTCar absorve o app antigo).
   // O vocabulário vem das descrições já lançadas; sem internet ou sem resposta, vale o glossário fixo.
-  // 23/11/2026: o "Segurar para falar" saiu a pedido do Danilo — quem quiser ditar usa o microfone do teclado.
   const vocRef = useRef(novoVocabulario([]));
   useEffect(() => { let vivo = true; api.descricoesItens && api.descricoesItens().then(l => { if (vivo && l && l.length) vocRef.current = novoVocabulario(l); }).catch(() => {}); return () => { vivo = false; }; }, []);
   const arrumar = () => setTexto(t => String(t || "").split("\n").map(l => l.trim() && !l.startsWith("— ") ? corrigirFrase(vocRef.current, l) : l).join("\n"));
+  const temCarro = !!v || normPlaca(pl.placa.texto).length === 7 || mao.modelo.trim().length >= 2;
+  const temTexto = texto.trim().length >= 3 || itens.length > 0;
   const enviar = async () => {
     if (trava.current) return;
-    const t = texto.trim();
-    if (!v && !normPlaca(pl.placa.texto) && !nome.trim()) return setErro("Busque a placa ou informe o nome do cliente.");
-    if (t.length < 3 && !itens.length) return setErro("Marque os itens nos sistemas do carro ou escreva o que é para orçar.");
+    if (!temCarro) return setErro("Busque a placa do carro (ou escreva o modelo).");
+    if (!temTexto) return setErro("Escreva o que é para orçar (ou marque os itens nos sistemas do carro).");
     if (itens.some(i => i.falta)) return setErro("Escolha a posição dos itens marcados (dianteira, traseira…).");
     const tel = soDig(whats); if (tel && (tel.length < 10 || tel.length > 11)) return setErro("Informe o WhatsApp com DDD.");
     setErro(""); trava.current = true; setSalvando(true);
     try {
       const cli = v && v.cliente ? v.cliente : null;
-      const r = await api.pedido.novo({ texto: t, itens: itens.map(i => ({ descricao: i.descricao, qtd: i.qtd })), placa: v ? v.placa : normPlaca(pl.placa.texto), veiculo_id: v && v.id ? v.id : "", cliente_id: cli ? cli.id : "",
+      const r = await api.pedido.novo({ texto: comMotor(texto, motor).toUpperCase(), itens: itens.map(i => ({ descricao: i.descricao, qtd: i.qtd })), placa: v ? v.placa : normPlaca(pl.placa.texto), veiculo_id: v && v.id ? v.id : "", cliente_id: cli ? cli.id : "",
         veiculo: v ? { marca: v.marca || "", modelo: v.modelo || "", ano: String(v.ano || "") } : { marca: "", modelo: mao.modelo.trim().toUpperCase(), ano: mao.ano },
-        cliente: cli ? { nome: cli.nome, telefone: cli.telefone || "" } : { nome: MAIUSC(nome.trim()), telefone: tel } });
+        cliente: cli ? { nome: cli.nome, telefone: cli.telefone || "" } : { nome: MAIUSC(nome.trim()) || "DIVERSOS", telefone: tel } });
       onFeito(r);
     } catch (x) { avisar("Não foi possível enviar o pedido: " + (x.message || x), true); }
     finally { trava.current = false; setSalvando(false); }
   };
-  const acao = html`<div class="acao"><button type="button" class="btn-acao" id="pd-enviar" disabled=${salvando} onClick=${enviar}>${salvando ? "Enviando…" : "Enviar para o sistema"}</button></div>`;
-  return html`<${Tela} tela="orcamento" acao=${acao} ajuda="Busque a placa (ou escreva o nome do cliente), escreva embaixo o que é para orçar e toque em Enviar. O pedido chega ao sistema com aviso; lá o orçamento é montado com os preços. Enquanto estiver aberto, você pode acrescentar mais coisas aqui em Orçamentos.">
-    ${erro ? html`<div class="erro" role="alert">${erro}</div>` : null}
-    <${BuscaPlaca} id="pd-placa" pl=${pl} /><${Veiculo} v=${v} />
+  const rotulo = salvando ? "Enviando…" : !temCarro ? "Busque a placa para começar" : !temTexto ? "Escreva o pedido para criar" : "Criar orçamento";
+  const acao = html`<div class="acao"><button type="button" class="btn-acao" id="pd-enviar" disabled=${salvando || !temCarro || !temTexto} onClick=${enviar}>${rotulo}</button></div>`;
+  return { acao, corpo: html`${erro ? html`<div class="erro" role="alert">${erro}</div>` : null}
+    <${BuscaPlaca} id="pd-placa" pl=${pl} modelo />
     ${!v ? html`<${ModeloAMao} valor=${mao} onMuda=${setMao} />` : null}
-    ${!(v && v.cliente) ? html`<${Cartao} titulo="Cliente (se souber)">
-      <${Campo} id="pd-nome" rotulo="Nome"><input id="pd-nome" class="inp" autocomplete="off" placeholder="Nome do cliente" value=${nome} onInput=${e => setNome(e.target.value)} /></${Campo}>
-      <${Campo} id="pd-whats" rotulo="WhatsApp"><input id="pd-whats" class="inp livre" inputmode="tel" autocomplete="off" placeholder="(27) 90000-0000" value=${whats} onInput=${e => setWhats(e.target.value)} onBlur=${() => { const d = soDig(whats); if (d.length >= 10) setWhats(fmtTel(d)); }} /></${Campo}></${Cartao}>` : null}
-    <${Cartao} titulo="Sistemas do carro" id="pd-sistemas"><div class="nota" style="margin-bottom:4px">Toque no sistema e marque o que precisa. Os itens chegam ao orçamento sem preço; os valores são lançados no sistema.</div>
-      <${SistemasCarro} onMuda=${setItens} />
-      ${itens.length ? html`<div class="lista-marcados" id="pd-marcados"><b>Marcados (${itens.length})</b>${itens.map((i, n) => html`<div key=${n} class=${i.falta ? "falta" : ""}>${i.qtd > 1 ? i.qtd + "× " : ""}${i.descricao}${i.falta ? " — falta a posição" : ""}</div>`)}</div>` : null}</${Cartao}>
-    <${Cartao} titulo="Observação (opcional)" id="pd-texto">
-      <textarea id="pd-area" class="area" rows="4" placeholder="O que não está na lista, o que o cliente reclamou, o que você viu no carro" value=${texto} onInput=${e => setTexto(e.target.value)}></textarea>
-      <div class="fala-linha">
-        <button type="button" class="btn-arrumar" id="pd-arrumar" onClick=${arrumar} disabled=${!String(texto).trim()}>Arrumar a escrita</button>
-      </div></${Cartao}>
-    <button type="button" class="link" onClick=${onCancelar}>Cancelar e voltar aos orçamentos</button>
-  </${Tela}>`;
+    ${!(v && v.cliente) ? html`<${Cartao} titulo="Cliente"><div class="grade2"><${Campo} id="pd-nome" rotulo="Nome"><input id="pd-nome" class="inp" autocomplete="off" placeholder="Vazio = DIVERSOS" value=${nome} onInput=${e => setNome(e.target.value)} /></${Campo}>
+      <${Campo} id="pd-whats" rotulo="WhatsApp"><input id="pd-whats" class="inp livre" inputmode="tel" autocomplete="off" placeholder="(27) 90000-0000" value=${whats} onInput=${e => setWhats(e.target.value)} onBlur=${() => { const d = soDig(whats); if (d.length >= 10) setWhats(fmtTel(d)); }} /></${Campo}></div>
+      <div class="nota">Sem o cliente na hora? Deixe em branco: grava como DIVERSOS e você acerta no sistema.</div></${Cartao}>` : null}
+    <${BlocoMotor} ligado=${motor} onMuda=${setMotor} />
+    <${Cartao} titulo="O que é para orçar" id="pd-texto">
+      <textarea id="pd-area" class="area" rows="4" placeholder="O que o cliente pediu ou o que você viu no carro" value=${texto} onInput=${e => setTexto(e.target.value)}></textarea>
+      <div class="fala-linha"><button type="button" class="btn-barra claro curto" id="pd-arrumar" onClick=${arrumar} disabled=${!String(texto).trim()}>Arrumar a escrita</button></div></${Cartao}>
+    <${Cartao} titulo="Sistemas do carro (opcional)" id="pd-sistemas">${!sis ? html`<button type="button" class="btn-barra claro" id="pd-sis-abrir" onClick=${() => setSis(true)}><${Ic} n="sliders" t=${20} />Marcar pelos sistemas do carro${itens.length ? " (" + itens.length + ")" : ""}</button>`
+        : html`<div class="nota" style="margin-bottom:4px">Toque no sistema e marque o que precisa. Os itens chegam ao orçamento sem preço; os valores são lançados no sistema.</div><${SistemasCarro} onMuda=${setItens} />`}
+      ${itens.length ? html`<div class="lista-marcados" id="pd-marcados"><b>Marcados (${itens.length})</b>${itens.map((i, n) => html`<div key=${n} class=${i.falta ? "falta" : ""}>${i.qtd > 1 ? i.qtd + "× " : ""}${i.descricao}${i.falta ? " — falta a posição" : ""}</div>`)}</div>` : null}</${Cartao}>` };
 }
-
-function Orcamentos() {
+function OrcamentosCorpo({ onFeito }) {
   const { dados, avisos, avisar, recarregarOrcamentos, perfil } = useApp();
   // aviso que apareceu nesta tela foi lido: ao sair dela, não volta mais (item 2.6)
   const mostrados = useRef([]);
   useEffect(() => () => { if (mostrados.current.length) { marcarVisto(mostrados.current); recarregarOrcamentos(); } }, []);
   const [abertoId, setAbertoId] = useState("");   // barra de uma linha: o conteúdo só aparece ao tocar (regra do Danilo, 17/11/2026)
-  const [novo, setNovo] = useState(() => { try { return !!sessionStorage.getItem(CH_PLACA_PEDIDO); } catch (e) { return false; } }), [feito, setFeito] = useState(null), [acrescentar, setAcrescentar] = useState(null), [texto, setTexto] = useState(""), [salvando, setSalvando] = useState(false), [q, setQ] = useState("");
+  const [acrescentar, setAcrescentar] = useState(null), [texto, setTexto] = useState(""), [salvando, setSalvando] = useState(false), [q, setQ] = useState("");
   const abertos = useMemo(() => (dados.orcamentos || []).filter(ORC_ABERTO).filter(o => ORC_MEU(o, perfil)).filter(o => { const n = norm(q), p = normPlaca(q); return !q.trim() || norm((o.cliente || {}).nome).includes(n) || (p.length >= 3 && normPlaca((o.veiculo || {}).placa).includes(p)) || String(o.numero) === soDig(q) || norm(o.reclamacao).includes(n); }).sort((a, b) => b.numero - a.numero), [dados.orcamentos, q]);
-  const [acrItens, setAcrItens] = useState([]);
+  const [acrItens, setAcrItens] = useState([]), [acrSis, setAcrSis] = useState(false);
   const gravarAcrescimo = async () => {
     const t = texto.trim(); if (t.length < 3 && !acrItens.length) return avisar("Marque os itens ou escreva o que é para acrescentar.", true);
     if (acrItens.some(i => i.falta)) return avisar("Escolha a posição dos itens marcados.", true);
     setSalvando(true);
-    try { await api.pedido.acrescentar(acrescentar.id, t, acrItens.map(i => ({ descricao: i.descricao, qtd: i.qtd }))); avisar("Acrescentado ao " + numORC(acrescentar.numero) + ". O sistema foi avisado."); setAcrescentar(null); setTexto(""); await recarregarOrcamentos(); }
+    try { await api.pedido.acrescentar(acrescentar.id, t.toUpperCase(), acrItens.map(i => ({ descricao: i.descricao, qtd: i.qtd }))); avisar("Acrescentado ao " + numORC(acrescentar.numero) + ". O sistema foi avisado."); setAcrescentar(null); setTexto(""); await recarregarOrcamentos(); }
     catch (x) { avisar("Não foi possível acrescentar: " + (x.message || x), true); } finally { setSalvando(false); }
   };
-  usarPasso(novo, () => setNovo(false));
-  if (novo) return html`<${PedidoNovo} onCancelar=${() => setNovo(false)} onFeito=${async r => { setNovo(false); setFeito(r); await recarregarOrcamentos(); }} />`;
   const veicTxt = o => [exPlaca((o.veiculo || {}).placa), (o.veiculo || {}).marca, (o.veiculo || {}).modelo].filter(Boolean).join(" ");
-  const acao = html`<div class="acao"><button type="button" class="btn-acao" id="orc-novo" onClick=${() => setNovo(true)}>+ Pedido de orçamento</button></div>`;
-  return html`<${Tela} tela="orcamento" acao=${acao} ajuda="“+ Pedido de orçamento”: escreva o que é para orçar e envie; o sistema monta o orçamento com os preços. Os orçamentos abertos ficam aqui até serem aprovados ou recusados, e você pode acrescentar mais coisas. Quando o orçamento que você pediu for aprovado, o aviso aparece aqui com o número da O.S.">
+  const f = PedidoForm({ onFeito: async r => { avisar((r && r.numero ? numORC(r.numero) : "Orçamento") + " criado no sistema. O preço é montado lá."); onFeito(); await recarregarOrcamentos(); } });
+  return html`  <${Tela} tela="orcamento" acao=${f.acao} ajuda="Abre direto no cadastro: placa, cliente (vazio grava DIVERSOS) e o que orçar. O preço é montado no sistema. Os orçamentos abertos ficam embaixo até serem aprovados ou recusados, e você pode acrescentar mais coisas. Quando o orçamento que você pediu for aprovado, o aviso aparece aqui com o número da O.S.">
     ${avisos.length ? (mostrados.current = [...new Set(mostrados.current.concat(avisos.map(o => o.id)))], html`<${Cartao} titulo="Avisos" id="orc-avisos">${avisos.map(o => html`<div class="aviso-orc" key=${o.id}>
       <div><b>${numORC(o.numero)} ${o.situacao === "aprovado" ? "aprovado" : "recusado"}</b>${o.situacao === "aprovado" && o.os_numero ? html` · virou a <b>${numOS(o.os_numero)}</b>` : null}<br /><span class="nota">${veicTxt(o)}${(o.cliente || {}).nome ? " · " + o.cliente.nome : ""}${o.situacao === "recusado" && o.motivo ? " · motivo: " + o.motivo : ""}</span></div>
-      <button type="button" class="btn-barra curto claro" data-visto=${o.id} onClick=${() => { marcarVisto(o.id); recarregarOrcamentos(); }}>OK</button></div>`)}</${Cartao}>`) : null}
+      <button type="button" data-visto=${o.id} onClick=${() => { marcarVisto(o.id); recarregarOrcamentos(); }}>OK</button></div>`)}</${Cartao}>`) : null}
+    ${f.corpo}
+    <div class="grp-t">Meus pedidos em aberto</div>
     <${Cartao} titulo="Orçamentos abertos" id="orc-abertos">
       <input id="orc-busca" class="inp livre" autocomplete="off" placeholder="Buscar por placa, cliente ou número" value=${q} onInput=${e => setQ(e.target.value)} />
-      ${!abertos.length ? html`<div class="vazio">${q ? "Nenhum orçamento aberto com esse texto." : perfil.papel === "mecanico" ? "Nenhum pedido de orçamento seu em aberto. Toque em “+ Pedido de orçamento” para pedir um." : "Nenhum orçamento em aberto. Toque em “+ Pedido de orçamento” para pedir um."}</div>` : html`<div class="nota">Toque num orçamento para ver o pedido.</div>`}</${Cartao}>
+      ${!abertos.length ? html`<div class="vazio">${q ? "Nenhum orçamento aberto com esse texto." : perfil.papel === "mecanico" ? "Nenhum pedido de orçamento seu em aberto." : "Nenhum orçamento em aberto."}</div>` : html`<div class="nota">Toque num orçamento para ver o pedido.</div>`}</${Cartao}>
     ${abertos.map(o => html`<section class=${"orc-item" + (abertoId === o.id ? " aberto" : "")} key=${o.id}>
       <button type="button" class="orc-barra" data-orc=${o.id} aria-expanded=${abertoId === o.id ? "true" : "false"} onClick=${() => setAbertoId(abertoId === o.id ? "" : o.id)}>
         <b>${numORC(o.numero)}</b><span class="orc-veic">${veicTxt(o) || (o.cliente || {}).nome || "—"}</span><span class="orc-sit">${o.situacao === "elaboracao" ? "Em elaboração" : o.situacao === "enviado" ? "Enviado" : (SIT_ORC[o.situacao] || o.situacao)}</span><${Ic} n="down" t=${18} /></button>
@@ -201,20 +274,18 @@ function Orcamentos() {
         <${KV} a="Pedido em" b=${fmtData((o.criado_em || "").slice(0, 10)) + (o.consultor_nome ? " · " + o.consultor_nome : "")} p />
         <${Pedido} texto=${o.reclamacao} />
         ${o.validade ? html`<div class="nota">Válido até ${fmtData(o.validade)}.</div>` : null}
-        <button type="button" class="btn-barra claro" data-acrescentar=${o.id} onClick=${() => { setAcrescentar(o); setTexto(""); setAcrItens([]); }}><${Ic} n="orc" t=${20} />Acrescentar ao pedido</button></div>` : null}</section>`)}
+        <button type="button" class="btn-barra claro" data-acrescentar=${o.id} onClick=${() => { setAcrescentar(o); setTexto(""); setAcrItens([]); setAcrSis(false); }}><${Ic} n="orc" t=${20} />+ Acrescentar ao pedido</button></div>` : null}</section>`)}
     ${acrescentar ? html`<${Quadro} titulo=${"Acrescentar ao " + numORC(acrescentar.numero)} onFechar=${() => setAcrescentar(null)}>
       <p class="nota">${veicTxt(acrescentar)}. O que mais é para orçar neste carro?</p>
-      <${SistemasCarro} onMuda=${setAcrItens} />
+      ${acrSis ? html`<${SistemasCarro} onMuda=${setAcrItens} />` : html`<button type="button" class="btn-barra claro" id="ac-sis-abrir" onClick=${() => setAcrSis(true)}><${Ic} n="sliders" t=${20} />Marcar pelos sistemas do carro</button>`}
       ${acrItens.length ? html`<div class="lista-marcados"><b>Marcados (${acrItens.length})</b>${acrItens.map((i, n) => html`<div key=${n} class=${i.falta ? "falta" : ""}>${i.qtd > 1 ? i.qtd + "× " : ""}${i.descricao}</div>`)}</div>` : null}
       <textarea id="ac-area" class="area" rows="3" placeholder="Observação (opcional): o que não está na lista" value=${texto} onInput=${e => setTexto(e.target.value)}></textarea>
       <button type="button" class="btn-acao" id="ac-gravar" disabled=${salvando} onClick=${gravarAcrescimo}>${salvando ? "Gravando…" : "Acrescentar"}</button>
       <button type="button" class="link" onClick=${() => setAcrescentar(null)}>Cancelar</button></${Quadro}>` : null}
-    ${feito ? html`<${Quadro} titulo=${numORC(feito.numero) + " enviado"} onFechar=${() => setFeito(null)}>
-      <p>O pedido chegou ao sistema com o aviso de novo orçamento. Quando for aprovado, o aviso aparece aqui em Orçamentos.</p>
-      <button type="button" class="btn-acao" id="pd-entendi" onClick=${() => setFeito(null)}>Entendi</button></${Quadro}>` : null}
   </${Tela}>`;
 }
-
+/** o formulário abre direto no cadastro; depois de enviar ele recomeça limpo (a chave troca) */
+function Orcamentos() { const [versao, setVersao] = useState(0); return html`<${OrcamentosCorpo} key=${versao} onFeito=${() => setVersao(x => x + 1)} />`; }
 
 /* ---------------- SISTEMAS DO CARRO: marcar os itens do orçamento (o mesmo do app do mecânico; pedido do Danilo, 18/11/2026) ----------------
  * A lista vem de js/appmecanico.js (padrão + ajustes do administrador em Sistema › Equipe e app › App do sistema). Sem preço: os itens vão para o
@@ -237,7 +308,7 @@ function SistemasCarro({ onMuda }) {
   if (!sis) return html`<div class="sis-carro" id="sis-carro">${sistemas.map(s => html`<button type="button" key=${s.id} class="sistema" data-sis=${s.id} onClick=${() => setAtivo(s.id)}>
       <${IcPeca} nome=${s.icone} t=${34} /><span>${s.nome}</span>${marcadosEm(s) ? html`<em class="bolinha">${marcadosEm(s)}</em>` : null}</button>`)}</div>`;
   return html`<div class="sis-pecas" id="sis-pecas">
-    <div class="linha"><button type="button" class="btn-busca g" aria-label="Voltar aos sistemas" style="background:#fff;color:#2f6fb5;border:1.5px solid #2f6fb5" onClick=${() => setAtivo("")}>‹</button>
+    <div class="linha"><button type="button" class="btn-busca g" aria-label="Voltar aos sistemas" style="background:#fff;color:#174f94;border:1.5px solid #174f94" onClick=${() => setAtivo("")}>‹</button>
       <div class="res-titulo" style="flex:1;display:flex;align-items:center;justify-content:center;gap:8px"><${IcPeca} nome=${sis.icone} t=${24} />${sis.nome.toUpperCase()}</div></div>
     ${sis.pecas.map(p => { const k = chave(sis, p), v = pick[k], op = opcoesPosicao(p);
       const qtd = p.tipo === "par" ? html`<div class="peca-q">${[1, 2].map(n => html`<button type="button" key=${n} aria-pressed=${v && v.q === n ? "true" : "false"} onClick=${() => muda(k, v && v.q === n ? null : { q: n, pos: v ? v.pos : "" })}>${n}</button>`)}</div>`
@@ -270,7 +341,7 @@ function OSDetalhe({ o, onFechar }) {
     if (osItens.some(i => i.falta)) return avisar("Escolha a posição dos itens marcados.", true);
     const t = [osItens.map(i => (i.qtd > 1 ? i.qtd + "x " : "") + i.descricao).join("; "), texto.trim()].filter(Boolean).join(" · "); if (t.length < 3) return avisar("Marque os itens ou escreva o que é para orçar.", true);
     setSalvando(true);
-    try { await api.evento(o.id, "a_orcar", t, perfil.nome); avisar("Itens a orçar enviados ao sistema para a " + numOS(o.numero) + "."); setTexto(""); setOsItens([]); setEscrevendo(false); await carregar(); }
+    try { await api.evento(o.id, "a_orcar", t.toUpperCase(), perfil.nome); avisar("Itens a orçar enviados ao sistema para a " + numOS(o.numero) + "."); setTexto(""); setOsItens([]); setEscrevendo(false); await carregar(); }
     catch (x) { avisar("Não foi possível enviar: " + (x.message || x), true); } finally { setSalvando(false); }
   };
   const veic = o.veiculo || {};
@@ -371,6 +442,7 @@ export function feriadosDoAno(ano) {
   f[dd(-48)] = "Carnaval"; f[dd(-47)] = "Carnaval"; f[dd(-2)] = "Sexta-feira Santa"; f[dd(60)] = "Corpus Christi"; f[dd(8)] = "N. Sra. da Penha (ES)";
   return f;
 }
+
 function Agendar() {
   const { dados, avisar, perfil } = useApp();
   const pl = usarPlaca();
@@ -420,7 +492,7 @@ function Agendar() {
     <button type="button" class="btn-acao" disabled=${salvando} onClick=${gravar}>${salvando ? "Gravando…" : avisa ? "Agendar e avisar o cliente" : "Agendar serviço"}</button></div>`;
   return html`<${Tela} tela="agendar" acao=${acao} ajuda="Busque a placa (opcional), informe o cliente, escolha o serviço, o dia no calendário (feriados em laranja; o número no canto é quantos serviços já tem no dia) e o horário. Com “Avisar o cliente” marcado, a mensagem de confirmação abre pronta no WhatsApp para você enviar.">
     ${erro ? html`<div class="erro" role="alert">${erro}</div>` : null}
-    <${BuscaPlaca} id="ag-placa" titulo="Veículo" pl=${pl} /><${Veiculo} v=${pl.veic} />
+    <${BuscaPlaca} id="ag-placa" pl=${pl} obrigatoria=${false} />
     <${Cartao} titulo="Cliente">
       <${Campo} id="ag-nome" rotulo="Nome do cliente"><div class="linha"><input id="ag-nome" class="inp" autocomplete="off" placeholder="Nome" value=${a.nome} onInput=${e => set({ nome: e.target.value, clienteId: "" })} />
         <button type="button" class="btn-busca g" aria-label="Buscar cliente" onClick=${() => setBusca(true)}><${Ic} n="search" t=${22} /></button></div></${Campo}>
@@ -444,6 +516,7 @@ function Agendar() {
   </${Tela}>`;
 }
 /** mensagem no padrão da DTCar (saudação, "senhor", tópicos, assinatura) */
+
 function mensagemAgenda(nome, servico, data, hora, v) {
   const h = new Date().getHours(), saud = h < 12 ? "Bom dia" : h < 18 ? "Boa tarde" : "Boa noite";
   const d = new Date(data + "T12:00:00");
@@ -462,13 +535,13 @@ function Oleo() {
   const apl = r && r.filtros[0];
   const filtro = (k) => filtroParaMostrar(cat, estoque, apl.marca, apl[k]);
   return html`<${Tela} tela="oleo" ajuda="Busque a placa: o app mostra a quantidade e a viscosidade do óleo do motor e os filtros do carro, com o que há no estoque. É dado de catálogo: confira antes de aplicar.">
-    <${BuscaPlaca} id="ol-placa" pl=${pl} /><${Veiculo} v=${v} />
+    <${BuscaPlaca} id="ol-placa" pl=${pl} obrigatoria=${false} modelo />
     ${!v ? html`<${ModeloAMao} valor=${mao} onMuda=${setMao} />` : null}
     ${erro ? html`<div class="erro">${erro}</div>` : !cat ? html`<div class="carregando">Carregando o catálogo…</div>` : null}
     ${cat && r && !oleos.length && !r.filtros.length ? html`<div class="vazio">Nada no catálogo para ${v ? nomeVeic(v) : mao.modelo}. ${v ? "Tente digitar o modelo de outro jeito, sem a placa." : "Tente só o nome do modelo."}</div>` : null}
     ${cat && oleos.length ? html`<${Cartao} titulo="Óleo do motor" id="ol-oleo">
       ${oleos.map((g, i) => html`<div key=${i} class=${"oleo-linha" + (i ? " outra" : "")}>${i ? html`<div class="nota">Outra resposta do catálogo:</div>` : null}
-        <div class="visc">${g.viscosidade || "—"}</div><${KV} a="Litragem" b=${g.litros ? g.litros + " L" : "—"} /><${KV} a="Viscosidade" b=${g.viscosidade || "—"} />
+        <div class="visc"><div><small>Viscosidade</small><b>${g.viscosidade || "—"}</b></div><div><small>Quantidade</small><b>${g.litros ? g.litros + " L" : "—"}</b></div></div><${KV} a="Litragem" b=${g.litros ? g.litros + " L" : "—"} /><${KV} a="Viscosidade" b=${g.viscosidade || "—"} />
         <${KV} a="Carro" b=${g.linha.modelo + " " + (g.linha.motor || "") + (periodoTexto(g.linha) ? " · " + periodoTexto(g.linha) : "")} p /><${KV} a="Norma" b=${g.linha.norma || "—"} p /><${KV} a="Fonte" b=${g.linha.fonte || "catálogo"} p />
         ${g.linha.aviso ? html`<div class="nota"><span class="selo atencao">Atenção</span>${g.linha.aviso}</div>` : null}</div>`)}
       <div class="nota">Dado de catálogo: confira no manual antes de aplicar.</div></${Cartao}>` : null}
@@ -484,81 +557,6 @@ function Oleo() {
   </${Tela}>`;
 }
 
-/* ---------------- CONSULTAR PEÇA POR CATÁLOGO ---------------- */
-const LS_LISTA = "dtcar-app-lista-pecas";
-// Sistemas do carro (pedido do Danilo, 16/11/2026): o resultado só aparece depois de tocar no sistema. Cada grupo do catálogo cai num sistema.
-const SISTEMAS = [
-  { id: "fr", nome: "Freios", icone: "disco", re: /freio|pin[cç]a|cilindro mestre|cilindro de roda|servo|hidrov|hydrov|lona|sapata|tambor|disco|pastilha/i },
-  { id: "tr", nome: "Transmissão", icone: "engrenagem", re: /embreagem|homocin|junta fixa|tulipa|semieixo|tripe[cç]a|trizeta|junta deslizante|cardan|cruzeta|coroa|pinh[aã]o|c[aâ]mbio|diferencial|flange|luva|garfo|mancal central|planet|veloc[ií]metro|transmiss/i },
-  { id: "di", nome: "Direção", icone: "volante", re: /dire[cç][aã]o|terminal|axial|ponteira|barra de liga|barra central|barra lateral/i },
-  { id: "su", nome: "Suspensão", icone: "amortecedor", re: /amortecedor|mola|bandeja|bra[cç]o|piv[oô]|bieleta|bucha|batente|estabiliz|tirante|barra de rea|cubo|mancal do cubo|suspens|pino|apoio|prato/i },
-  { id: "mo", nome: "Motor", icone: "motor", re: /motor|junta|cabe[cç]ote|bomba d|bomba de [oó]leo|reservat|anel|mangueira|abra[cç]adeira|acelerador|correia|coxim|suporte|filtro|palheta|parafuso/i },
-];
-const OUTROS_RE = /mola a g[aá]s/i; // mola do capô e do porta-malas não é suspensão
-const sistemaDoGrupo = g => { if (OUTROS_RE.test(g || "")) return "ou"; const x = SISTEMAS.find(sis => sis.re.test(g || "")); return x ? x.id : "ou"; };
-const IcSis = ({ nome, t = 30 }) => html`<svg width=${t} height=${t} viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d=${ICONE_D[nome] || ICONE_D.chave}></path></svg>`;
-function Peca() {
-  const { dados, avisar } = useApp(); const pl = usarPlaca();
-  const [cat, setCat] = useState(null), [erro, setErro] = useState(""), [mao, setMao] = useState({ modelo: "", ano: "" }), [sis, setSis] = useState(""), [txt, setTxt] = useState(""), [lim, setLim] = useState(20), [lista, setLista] = useState(() => lsGet(LS_LISTA) || []), [verLista, setVerLista] = useState(false);
-  useEffect(() => { carregarPecas().then(setCat).catch(() => setErro("Não deu para abrir o catálogo de peças. Confira a internet.")); }, []);
-  useEffect(() => { lsSet(LS_LISTA, lista); }, [lista]);
-  const v = pl.veic;
-  const veic = v ? { marca: v.marca, modelo: v.modelo, ano: v.ano_mod || v.ano } : mao.modelo.trim().length >= 2 ? { marca: "", modelo: mao.modelo.trim(), ano: mao.ano } : null;
-  useEffect(() => { setSis(""); setTxt(""); setLim(20); }, [v && v.placa, veic && veic.modelo]);
-  const estoque = useMemo(() => dados.produtos.filter(p => p.ativo !== false && p.tipo === "produto" && p.referencia && Number(p.estoque_atual) > 0).map(p => ({ id: p.id, ref: p.referencia, descricao: p.descricao, qtd: Number(p.estoque_atual), preco: p.preco_vista })), [dados.produtos]);
-  const r = useMemo(() => { if (!cat || !veic) return null; const x = pecasDoVeiculo(cat, veic); return { ...x, grupos: agruparEquivalentes(x.grupos, estoque) }; }, [cat, veic && veic.marca, veic && veic.modelo, veic && veic.ano, estoque]);
-  const porSistema = useMemo(() => { const m = {}; (r ? r.grupos : []).forEach(g => { const k = sistemaDoGrupo(g.grupo); m[k] = (m[k] || 0) + g.itens.length; }); return m; }, [r]);
-  const grupos = useMemo(() => r && sis ? filtrarPecas(r.grupos.filter(g => sistemaDoGrupo(g.grupo) === sis), txt) : [], [r, sis, txt]);
-  const itens = grupos.flatMap(g => g.itens.map(e => ({ ...e, grupo: g.grupo })));
-  const precoRef = e => { const p = e.estoque ? dados.produtos.find(x => x.id === e.estoque.id) : null; return p && p.preco_vista ? reais(p.preco_vista) : "—"; };
-  const adicionar = e => { const p = e.peca; if (lista.some(x => x.codigo === p.codigo && x.marca === p.marca)) return avisar("Já está na lista."); setLista(l => l.concat([{ marca: p.marca, codigo: p.codigo, oem: chaveDaPeca(p), descricao: p.descricao, placa: v ? v.placa : "", carro: veic ? [veic.marca, veic.modelo, veic.ano].filter(Boolean).join(" ") : "", estoque: e.estoque ? e.estoque.descricao + " (" + e.estoque.qtd + " un)" : "" }])); avisar("Item adicionado à lista."); };
-  const textoLista = () => lista.map((x, i) => `${i + 1}. ${x.descricao} — ${x.marca} ${x.codigo}${x.oem !== x.codigo ? " (orig. " + x.oem + ")" : ""}${x.carro ? " · " + x.carro : ""}${x.placa ? " · " + exPlaca(x.placa) : ""}`).join("\n");
-  const compartilhar = async () => { const t = "Lista de peças · DTCar\n" + textoLista(); try { if (navigator.share) await navigator.share({ title: "Lista de peças", text: t }); else { await navigator.clipboard.writeText(t); avisar("Lista copiada."); } } catch (e) { /* cancelou */ } };
-  const sisAtual = SISTEMAS.find(x => x.id === sis);
-  usarPasso(!!sis, () => setSis(""));
-  const [fotoAberta, setFotoAberta] = useState(null);
-  return html`<${Tela} tela="peca" ajuda="Busque a placa (ou digite o modelo), toque no sistema do carro (freios, suspensão…) e veja as peças de catálogo que servem nele, com conversão de marcas e o que há no estoque. “Adicionar item” monta uma lista para cotar ou enviar.">
-    <${BuscaPlaca} id="pc-placa" pl=${pl} /><${Veiculo} v=${v} />
-    ${!v ? html`<${ModeloAMao} valor=${mao} onMuda=${setMao} />` : null}
-    ${erro ? html`<div class="erro">${erro}</div>` : veic && !cat ? html`<div class="carregando">Carregando o catálogo de peças…</div>` : null}
-    ${r && !r.total ? html`<div class="vazio">Nenhuma peça de catálogo para ${r.entendido || nomeVeic(veic)}.</div>` : null}
-    ${r && r.total && !sis ? html`<${Cartao} titulo="Escolha o sistema" id="pc-sistemas">
-      <div class="sistemas">${SISTEMAS.concat([{ id: "ou", nome: "Outros", icone: "chave" }]).map(x => html`<button type="button" key=${x.id} class="sistema" disabled=${!porSistema[x.id]} data-sistema=${x.id} onClick=${() => { setSis(x.id); setTxt(""); setLim(20); }}><${IcSis} nome=${x.icone} /><span>${x.nome}</span><small>${porSistema[x.id] || 0} ${porSistema[x.id] === 1 ? "peça" : "peças"}</small></button>`)}</div>
-      ${r.entendido ? html`<div class="nota">Buscando por: <b>${r.entendido}</b>${r.ano ? "" : " (sem ano: aparecem todos os anos)"}</div>` : null}</${Cartao}>` : null}
-    ${r && sis ? html`<section class="cartao liso" id="pc-busca">
-      <div class="linha"><button type="button" class="btn-busca g" aria-label="Voltar aos sistemas" style="background:#fff;color:#2f6fb5;border:1.5px solid #2f6fb5" onClick=${() => setSis("")}>‹</button>
-        <div class="res-titulo" style="flex:1;display:flex;align-items:center;justify-content:center;gap:8px"><${IcSis} nome=${sisAtual ? sisAtual.icone : "chave"} t=${22} />${sisAtual ? sisAtual.nome.toUpperCase() : "OUTROS"}</div></div>
-      <div class="linha"><input id="pc-q" class="inp livre" type="search" autocomplete="off" placeholder="Pesquisar peça: bandeja, pastilha, código…" value=${txt} onInput=${e => { setTxt(e.target.value); setLim(20); }} /><span class="btn-busca g" aria-hidden="true"><${Ic} n="search" t=${22} /></span></div></section>
-      ${itens.length ? html`<div class="res-titulo">RESULTADO DA PESQUISA (${itens.length})</div>
-      ${itens.slice(0, lim).map(e => { const p = e.peca, conv = conversaoDoItem(e); return html`<section class="cartao liso" key=${p.marca + p.codigo}>
-        ${p.foto ? html`<${FotoPeca} p=${p} onAbrir=${() => setFotoAberta(e)} />` : null}
-        <button type="button" class="btn-barra" style="justify-content:center" onClick=${() => adicionar(e)}>Adicionar item</button>
-        <${KV} a="Marca" b=${p.marca} /><${KV} a="Descrição" b=${p.descricao} p /><${KV} a="Código" b=${p.codigo} />
-        ${p.oem && p.oem.length ? html`<${KV} a="Cód. montadora" b=${p.oem.slice(0, 2).join(" / ")} p />` : null}
-        <${KV} a="Aplicação" b=${(e.aplicacoes || []).slice(0, 2).join(" · ") || "—"} p />
-        ${p.medidas ? html`<${KV} a="Medidas" b=${p.medidas} p />` : null}
-        <${KV} a="Valor de referência" b=${precoRef(e)} />
-        ${e.estoque ? html`<div class="nota"><span class="selo">Tem no estoque</span>${e.estoque.descricao} (${e.estoque.qtd} un)</div>` : null}
-        ${conv.length ? html`<div class="nota">Conversão: ${conv.slice(0, 4).map(c => c.marca.replace("Montadora (original)", "Montadora") + " " + c.codigos.slice(0, 2).join(" / ")).join(" · ")}${conv.length > 4 ? " · e mais " + (conv.length - 4) : ""}</div>` : null}
-        ${e.conferir ? html`<div class="nota"><span class="selo atencao">Confira a versão</span>catálogo antigo para este ano</div>` : null}</section>`; })}
-      ${itens.length > lim ? html`<button type="button" class="btn-barra claro" style="justify-content:center" onClick=${() => setLim(lim + 20)}>Ver mais (${itens.length - lim})</button>` : null}` : html`<div class="vazio">Nada com esse filtro.</div>`}` : null}
-    <div style="margin-top:auto;flex-shrink:0"><button type="button" class="btn-barra curto" onClick=${() => setVerLista(true)}><${Ic} n="share" t=${20} />Ver lista (${lista.length})</button></div>
-    ${fotoAberta ? html`<${Quadro} titulo=${fotoAberta.peca.marca + " " + fotoAberta.peca.codigo} onFechar=${() => setFotoAberta(null)}>
-      <${FotoPeca} p=${fotoAberta.peca} grande />
-      <p><b>${fotoAberta.peca.descricao}</b></p>
-      ${fotoAberta.peca.medidas ? html`<${KV} a="Medidas" b=${fotoAberta.peca.medidas} p />` : null}
-      <${KV} a="Aplicação" b=${(fotoAberta.aplicacoes || []).slice(0, 4).join(" · ") || "—"} p />
-      <button type="button" class="btn-acao" onClick=${() => { adicionar(fotoAberta); setFotoAberta(null); }}>Adicionar item</button>
-      <button type="button" class="link" onClick=${() => setFotoAberta(null)}>Fechar</button></${Quadro}>` : null}
-    ${verLista ? html`<${Quadro} titulo=${"Lista de peças (" + lista.length + ")"} onFechar=${() => setVerLista(false)}>
-      ${!lista.length ? html`<div class="vazio">A lista está vazia. Toque em “Adicionar item” nas peças.</div>` : html`<div class="lista-itens">${lista.map((x, i) => html`<div class="item-linha" key=${i}><span><b>${x.descricao}</b><br /><span class="nota">${x.marca} ${x.codigo}${x.carro ? " · " + x.carro : ""}${x.estoque ? " · estoque: " + x.estoque : ""}</span></span><button type="button" aria-label="Tirar da lista" onClick=${() => setLista(l => l.filter((_, j) => j !== i))}>Tirar</button></div>`)}</div>
-        <button type="button" class="btn-acao" onClick=${compartilhar}>Enviar / copiar a lista</button>
-        <button type="button" class="link" onClick=${() => { if (window.confirm("Limpar a lista?")) setLista([]); }}>Limpar a lista</button>`}
-      <button type="button" class="link" onClick=${() => setVerLista(false)}>Fechar</button></${Quadro}>` : null}
-  </${Tela}>`;
-}
-
-/* ---------------- HISTÓRICO DE SERVIÇOS ---------------- */
 const ordensDoVeiculo = (dados, v) => dados.ordens.filter(o => !o._pendente && ((v.id && o.veiculo_id === v.id) || ((o.veiculo || {}).placa || "") === v.placa)).sort((a, b) => (b.criado_em || "").localeCompare(a.criado_em || ""));
 function Historico() {
   const { dados } = useApp(); const pl = usarPlaca();
@@ -571,27 +569,16 @@ function Historico() {
     return () => { vivo = false; }; }, [ordens]);
   const servicos = o => { const l = (itens[o.id] || []).filter(i => i.tipo === "servico" && i.aprovado !== false).map(i => i.descricao); if (l.length) return l; return o.reclamacao ? [o.reclamacao] : []; };
   return html`<${Tela} tela="historico" ajuda="Busque a placa: aparecem todas as O.S. do carro, da mais nova para a mais antiga, com a data, o KM e os serviços feitos. Toque em uma O.S. para ver os detalhes (sem preço).">
-    <${BuscaPlaca} id="hs-placa" pl=${pl} /><${Veiculo} v=${v} />
+    <${BuscaPlaca} id="hs-placa" pl=${pl} />
     ${erro ? html`<div class="nota" style="padding:0 6px">${erro}</div>` : null}
     ${!v ? html`<div class="vazio">Digite a placa para ver o histórico de serviços.</div>` : !ordens.length ? html`<div class="vazio">Nenhuma O.S. deste veículo no sistema.</div>` : null}
     ${ordens.map(o => html`<${Cartao} key=${o.id} titulo=${fmtData((o.criado_em || "").slice(0, 10)) + (o.km_entrada ? " · " + fmtKm(o.km_entrada) : "")}>
       ${servicos(o).length ? servicos(o).map((s, i) => html`<div class="check" key=${i}><${Ic} n="check" t=${16} sw=${2.4} />${s}</div>`) : html`<div class="nota">${itens[o.id] ? "Sem serviço lançado." : "Carregando…"}</div>`}
-      <div class="nota">${numOS(o.numero)} · ${(situacaoOS(o) || STATUS[o.status] || {}).t || o.status}${o.mecanico_nome ? " · " + o.mecanico_nome : ""}</div>
-      <button type="button" class="btn-barra" style="justify-content:center" data-os=${o.id} onClick=${() => setAberta(o)}><${Ic} n="os" t=${22} />Ver ${numOS(o.numero)}</button></${Cartao}>`)}
+      <${LinhaOS} o=${o} onAbrir=${() => setAberta(o)} /></${Cartao}>`)}
     ${aberta ? html`<${OSDetalhe} o=${aberta} onFechar=${() => setAberta(null)} />` : null}
   </${Tela}>`;
 }
 
-/* ---------------- foto da peça (acervo do catálogo: catalogo/fotos/<pasta>/<foto>.jpg; sempre que houver, aparece) ---------------- */
-const urlFotoPeca = p => new URL("../catalogo/fotos/" + p.pasta + "/" + p.foto + ".jpg", import.meta.url).href;
-function FotoPeca({ p, grande = false, onAbrir = null }) {
-  const [falhou, setFalhou] = useState(false);
-  if (!p.foto || falhou) return null;
-  const img = html`<img class=${grande ? "foto-peca grande" : "foto-peca"} loading=${grande ? "eager" : "lazy"} alt=${"Foto da peça " + p.codigo} src=${urlFotoPeca(p)} onError=${() => setFalhou(true)} />`;
-  return onAbrir ? html`<button type="button" class="foto-peca-btn" aria-label=${"Ampliar a foto da peça " + p.codigo} onClick=${onAbrir}>${img}</button>` : img;
-}
-
-/* ---------------- CONSULTAR O.S. ---------------- */
 function OSConsulta() {
   const { dados, perfil } = useApp(); const pl = usarPlaca();
   const v = pl.veic, ver = pode(perfil, "verValores");
@@ -600,11 +587,11 @@ function OSConsulta() {
   const porNumero = useMemo(() => { const d = soDig(q); if (!d) return []; return dados.ordens.filter(o => String(o.numero) === String(+d)).slice(0, 3); }, [q, dados.ordens]);
   const lista = v ? ordens : porNumero;
   return html`<${Tela} tela="osconsulta" ajuda="Busque a placa (ou digite o número da O.S.) e veja as O.S. do carro com abertura, situação e serviços. “Ver O.S.” mostra os serviços e as peças; na O.S. em andamento, o responsável acrescenta itens a orçar.">
-    <${BuscaPlaca} id="oc-placa" pl=${pl} /><${Veiculo} v=${v} />
+    <${BuscaPlaca} id="oc-placa" pl=${pl} />
     ${!v ? html`<${Cartao} titulo="Ou pelo número da O.S."><input id="oc-num" class="inp livre" inputmode="numeric" autocomplete="off" placeholder="Ex.: 1927" value=${q} onInput=${e => setQ(e.target.value)} /></${Cartao}>` : null}
     ${!lista.length ? html`<div class="vazio">${v ? "Nenhuma O.S. deste veículo." : "Digite a placa ou o número da O.S."}</div>` : null}
     ${lista.map(o => html`<${Cartao} key=${o.id} titulo=${numOS(o.numero)}>
-      <${KV} a="Abertura" b=${fmtData((o.criado_em || "").slice(0, 10))} /><${KV} a="Situação" b=${(situacaoOS(o) || STATUS[o.status] || {}).t || o.status} />
+      <${KV} a="Abertura" b=${fmtData((o.criado_em || "").slice(0, 10))} /><${KV} a="Situação" b=${etapaTexto(o)} />
       <${KV} a="Serviços" b=${o.reclamacao ? String(o.reclamacao).slice(0, 80) : "—"} p />
       ${ver ? html`<${KV} a="Total" b=${reais(o.total)} />` : null}
       ${!v && (o.veiculo || {}).placa ? html`<${KV} a="Veículo" b=${[(o.veiculo || {}).modelo, exPlaca(o.veiculo.placa)].filter(Boolean).join(" · ")} p />` : null}
@@ -613,8 +600,7 @@ function OSConsulta() {
   </${Tela}>`;
 }
 
-
-/* ---------------- INICIAR SERVIÇO (mecânico): O.S. pela placa → iniciar, pausar com motivo, finalizar marcando o que fez e indicando responsável ---------------- */
+/* ---------------- INICIAR SERVIÇO ---------------- */
 const MOTIVOS_PAUSA = ["Aguardando peças", "Aguardando aprovação do cliente", "Outro serviço na frente", "Fim do expediente", "Outro motivo"];
 const hhmm = iso => iso ? new Date(iso).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" }) : "";
 const minutosAp = s => { const ini = new Date(s.inicio).getTime(), fim = s.fim ? new Date(s.fim).getTime() : Date.now();
@@ -652,7 +638,9 @@ function ServicoAberto({ s, o, onMudou }) {
   const gravar = async (patch, msg) => { setSalvando(true); try { await api.apontamentos.atualizar(s.id, patch); avisar(msg); await onMudou(); } catch (x) { avisar("Não deu: " + (x.message || x), true); } finally { setSalvando(false); } };
   const confirmarPausa = () => { const m = motivo === "Outro motivo" ? outro.trim() : motivo; if (!m) return avisar("Escolha o motivo da pausa.", true);
     setPausar(false); gravar({ situacao: "pausado", motivo_pausa: m, pausas: (Array.isArray(s.pausas) ? s.pausas : []).concat([{ em: agora(), motivo: m }]) }, "Serviço pausado: " + m + "."); };
-  const retomar = () => { const ps = (Array.isArray(s.pausas) ? s.pausas : []).map((p, i, l) => i === l.length - 1 && !p.retomado_em ? { ...p, retomado_em: agora() } : p);
+  const retomar = async () => { const rodando = (dados.meusAbertos || []).find(x => x.situacao === "andamento" && x.perfil_id === s.perfil_id && x.id !== s.id);
+    if (rodando) { try { await pausarAuto(rodando); } catch (x) { return avisar("Não deu para pausar o outro serviço: " + (x.message || x), true); } }
+    const ps = (Array.isArray(s.pausas) ? s.pausas : []).map((p, i, l) => i === l.length - 1 && !p.retomado_em ? { ...p, retomado_em: agora() } : p);
     gravar({ situacao: "andamento", motivo_pausa: "", pausas: ps }, "Serviço retomado."); };
   const confirmarFim = async () => {
     const txt = feitoTxt.trim();
@@ -701,6 +689,9 @@ function ServicoAberto({ s, o, onMudou }) {
       <button type="button" class="link" onClick=${() => setFinalizar(false)}>Cancelar</button></${Quadro}>` : null}
   </${Cartao}>`;
 }
+/** pausa o serviço que estava rodando quando a pessoa pega outro carro (regra do app 2.0: iniciar outro pausa o anterior sozinho) */
+const MOTIVO_AUTO = "Iniciou outro carro";
+const pausarAuto = s => api.apontamentos.atualizar(s.id, { situacao: "pausado", motivo_pausa: MOTIVO_AUTO, pausas: (Array.isArray(s.pausas) ? s.pausas : []).concat([{ em: new Date().toISOString(), motivo: MOTIVO_AUTO, automatico: true }]) });
 function Servico() {
   const { perfil, dados, avisar, indicacoes, recarregarServicos } = useApp(); const pl = usarPlaca();
   useEffect(() => { recarregarServicos(); }, []);
@@ -709,7 +700,7 @@ function Servico() {
   // administrador (pedido do Danilo, 07/12/2026): inicia o serviço INDICANDO o mecânico — o serviço entra no nome dele (aparece em "Meus serviços"
   // e em "Iniciar serviço" no app dele) — e também pausa e finaliza os serviços dos mecânicos. Sem SQL: é o mesmo apontamento do v60/v66.
   const admin = perfil.papel === "admin";
-  const [mec, setMec] = useState(""), [outros, setOutros] = useState([]);
+  const [mec, setMec] = useState(""), [outros, setOutros] = useState([]), [cli, setCli] = useState({ nome: "", whats: "" }), [serv, setServ] = useState("");
   const mecanicos = admin ? (dados.perfis || []).filter(p => p.id !== perfil.id && p.ativo !== false && (p.papel === "mecanico" || p.papel === "consultor")) : [];
   const alvo = admin ? mecanicos.find(p => p.id === mec) : perfil;
   const lerOutros = async () => { if (!admin) return; try { const l = await api.apontamentos.listar({ abertos: true }); setOutros((l || []).filter(a => a.perfil_id !== perfil.id)); } catch (e) { /* sem internet: fica o que tinha */ } };
@@ -720,62 +711,87 @@ function Servico() {
   const ordemDe = s => dados.ordens.find(o => o.id === s.ordem_id) || { id: s.ordem_id, numero: s.os_numero, veiculo: {}, cliente: {} };
   const abertas = useMemo(() => v ? ordensDoVeiculo(dados, v).filter(ABERTA) : [], [dados.ordens, v]);
   const [iniciando, setIniciando] = useState(false);
-  /** começa pela placa, sem O.S. (pedido do Danilo em 28/11/2026): o mecânico não fica impedido de dar entrada no carro */
-  const iniciarSemOS = async () => {
+  const placaSem = v ? v.placa : (pl.placa.naoAchou ? normPlaca(pl.placa.texto) : "");   // carro sem O.S. (ou placa fora do cadastro): vira orçamento no sistema
+  const placaDe = s => exPlaca(s.placa || (ordemDe(s).veiculo || {}).placa || "");
+  /** o serviço que estava em andamento pausa sozinho; devolve o aviso para juntar ao do novo serviço */
+  const pausarAnterior = async () => { if (!andamentoAlvo) return ""; await pausarAuto(andamentoAlvo); return placaDe(andamentoAlvo) + " pausado automaticamente. "; };
+  // qualquer avulso ainda aberto deste carro (solto ou já ligado numa O.S. que não está mais aberta) conta como começado
+  const jaComecei = placaSem && doAlvo.some(s => s.avulso && normPlaca(s.placa) === normPlaca(placaSem));
+  /** carro sem O.S. aberta (pedido do Danilo em 28/11/2026, refeito no 2.0): entra no sistema como orçamento e o tempo começa a contar */
+  const iniciarNovo = async () => {
     if (!alvo) return avisar("Escolha o mecânico que vai fazer o serviço.", true);
-    if (andamentoAlvo) return avisar(admin ? nomeAlvo + " está com outro serviço em andamento. Ele precisa pausar ou finalizar antes." : "Pause ou finalize o serviço em andamento antes de iniciar outro.", true);
     if (!/^[A-Z]{3}[0-9][A-Z0-9][0-9]{2}$/.test(normPlaca(placaSem))) return avisar("Confira a placa: são 3 letras e 4 caracteres (ex.: ABC1D23).", true);
+    const txt = serv.trim().toUpperCase(); if (txt.length < 3) return avisar("Escreva o serviço que vai fazer.", true);
+    const tel = soDig(cli.whats); if (!(v && v.cliente) && tel && (tel.length < 10 || tel.length > 11)) return avisar("Informe o WhatsApp com DDD.", true);
     setIniciando(true);
-    try { await api.apontamentos.abrir({ placa: placaSem, veiculo_id: v ? v.id : null, perfil_id: alvo.id, perfil_nome: alvo.nome });
-      avisar(admin ? "Serviço iniciado no " + exPlaca(placaSem) + " para " + nomeAlvo + ". Aparece em Meus serviços dele." : "Serviço iniciado no " + exPlaca(placaSem) + ". Quando a O.S. for aberta, ele entra nela."); pl.limpar(); await atualizar(); }
-    catch (x) { avisar("Não deu para iniciar: " + (x.message || x), true); } finally { setIniciando(false); }
+    try {
+      const c = v && v.cliente ? v.cliente : null;
+      // primeiro o apontamento (se o banco recusar, nada foi criado); depois o orçamento no sistema
+      await api.apontamentos.abrir({ placa: placaSem, veiculo_id: v && v.id ? v.id : null, perfil_id: alvo.id, perfil_nome: alvo.nome });
+      let semOrc = "";
+      try {
+        await api.pedido.novo({ texto: txt + "\n(ABERTO PELO MECÂNICO AO INICIAR O SERVIÇO)", placa: placaSem, veiculo_id: v && v.id ? v.id : "", cliente_id: c ? c.id : "",
+          veiculo: v ? { marca: v.marca || "", modelo: v.modelo || "", ano: String(v.ano || "") } : { marca: "", modelo: "", ano: "" },
+          cliente: c ? { nome: c.nome, telefone: c.telefone || "" } : { nome: MAIUSC(cli.nome.trim()) || "DIVERSOS", telefone: tel }, itens: [] });
+      } catch (x) { semOrc = " O orçamento NÃO foi criado (" + (x.message || x) + "): faça o pedido em Orçamentos."; }
+      let aviso = "";
+      try { aviso = await pausarAnterior(); }   // só depois de o novo ter entrado: se algo falhar antes, nada muda no que já estava rodando
+      catch (x) { await atualizar(); return avisar("O serviço novo já começou; o anterior continua em andamento (não deu para pausá-lo: " + (x.message || x) + "). Pause-o à mão.", true); }
+      avisar(aviso + "Entrou no sistema como orçamento para " + exPlaca(placaSem) + (c ? "" : (cli.nome.trim() ? "" : " (cliente DIVERSOS)")) + ". " + (admin ? "Aparece em Meus serviços de " + nomeAlvo + "." : "O tempo começou a contar.") + semOrc, !!semOrc);
+      pl.limpar(); setServ(""); setCli({ nome: "", whats: "" }); await atualizar();
+    } catch (x) { avisar("Não deu para iniciar: " + (x.message || x), true); } finally { setIniciando(false); }
   };
   const iniciar = async o => {
     if (!alvo) return avisar("Escolha o mecânico que vai fazer o serviço.", true);
-    if (andamentoAlvo) return avisar(admin ? nomeAlvo + " está com outro serviço em andamento. Ele precisa pausar ou finalizar antes." : "Pause ou finalize o serviço em andamento antes de iniciar outro.", true);
     setIniciando(true);
-    try { await api.apontamentos.abrir({ ordem_id: o.id, os_numero: o.numero, perfil_id: alvo.id, perfil_nome: alvo.nome });
+    try {
+      await api.apontamentos.abrir({ ordem_id: o.id, os_numero: o.numero, perfil_id: alvo.id, perfil_nome: alvo.nome });
+      let aviso = "";
+      try { aviso = await pausarAnterior(); }
+      catch (x) { await atualizar(); return avisar("O serviço novo já começou; o anterior continua em andamento (não deu para pausá-lo: " + (x.message || x) + "). Pause-o à mão.", true); }
       if (admin) await api.evento(o.id, "servico", "Serviço iniciado para " + alvo.nome + " por " + perfil.nome + " (app).", perfil.nome).catch(() => {});
-      avisar(admin ? "Serviço iniciado na " + numOS(o.numero) + " para " + nomeAlvo + ". Aparece em Meus serviços dele." : "Serviço iniciado na " + numOS(o.numero) + "."); pl.limpar(); await atualizar(); }
+      avisar(aviso + (admin ? "Serviço iniciado na " + numOS(o.numero) + " para " + nomeAlvo + ". Aparece em Meus serviços dele." : "Serviço iniciado na " + numOS(o.numero) + ".")); pl.limpar(); await atualizar(); }
     catch (x) { avisar("Não deu para iniciar: " + (x.message || x), true); } finally { setIniciando(false); }
   };
-  const placaSem = v ? v.placa : (pl.placa.naoAchou ? normPlaca(pl.placa.texto) : "");   // carro sem O.S. (ou placa fora do cadastro): segue para o pedido de orçamento
-  const pedirOrcamento = () => { try { sessionStorage.setItem(CH_PLACA_PEDIDO, placaSem); } catch (e) { /* nada */ } ir("orcamento"); };
   const verIndicacao = async i => { try { await api.apontamentos.visto(i.apontamento_id); await recarregarServicos(); } catch (x) { avisar("Não deu: " + (x.message || x), true); } };
-  // qualquer avulso ainda aberto deste carro (solto ou já ligado numa O.S. que não está mais aberta) conta como começado
-  const jaComecei = placaSem && doAlvo.some(s => s.avulso && normPlaca(s.placa) === normPlaca(placaSem));
-  const ajuda = "Busque a placa: se o carro tem O.S. aberta, aparece o que precisa ser feito e o botão Iniciar serviço. Sem O.S., você pode iniciar o serviço mesmo assim (ele entra na O.S. quando ela for aberta) ou pedir orçamento. Só um serviço em andamento por vez: para abrir outro, pause (com o motivo) ou finalize. Ao finalizar, marque o que você fez e indique o responsável pelo resto.";
-  return html`<${Tela} tela="servico" ajuda=${ajuda}>
+  const ajuda = "Carro chegou: placa, mecânico e o serviço. Carro com O.S. aberta mostra o que precisa ser feito e o botão Iniciar serviço. Carro sem O.S. entra no sistema como orçamento (cliente DIVERSOS se você não souber) e o tempo começa. Pegou outro carro? Só inicie: o anterior pausa sozinho, sem precisar clicar em Pausar. Ao finalizar, marque o que você fez e indique o responsável pelo resto.";
+  const semOS = placaSem && !abertas.length;
+  const motivoTrava = !alvo ? "Escolha o mecânico para iniciar" : serv.trim().length < 3 ? "Escreva o serviço para iniciar" : "";
+  const acao = semOS && !jaComecei ? html`<div class="acao"><button type="button" class="btn-acao" id="sv-sem-os" disabled=${iniciando || !!motivoTrava} onClick=${iniciarNovo}>${motivoTrava ? motivoTrava : iniciando ? "Iniciando…" : "Iniciar e registrar no sistema"}</button></div>` : null;
+  return html`<${Tela} tela="servico" acao=${acao} ajuda=${ajuda}>
     ${indicacoes.length ? html`<${Cartao} titulo="Avisos" id="sv-avisos">${indicacoes.map(i => html`<div class="aviso-orc" key=${i.apontamento_id + i.item_id + i.em}>
       <div><b>${i.de_nome}</b> indicou você: <b>${i.descricao}</b>${i.os_numero ? " · " + numOS(i.os_numero) : ""}<br /><span class="nota">${new Date(i.em).toLocaleDateString("pt-BR")} ${hhmm(i.em)}</span></div>
-      <button type="button" class="btn-barra curto claro" data-indicacao=${i.apontamento_id} onClick=${() => verIndicacao(i)}>OK</button></div>`)}</${Cartao}>` : null}
+      <button type="button" data-indicacao=${i.apontamento_id} onClick=${() => verIndicacao(i)}>OK</button></div>`)}</${Cartao}>` : null}
     ${andamento ? html`<${ServicoAberto} s=${andamento} o=${ordemDe(andamento)} onMudou=${atualizar} />` : null}
+    ${pausados.length ? html`<div class="grp-t" id="sv-pausados">Pausados · ${pausados.length}</div>` : null}
     ${pausados.map(s => html`<${ServicoAberto} key=${s.id} s=${s} o=${ordemDe(s)} onMudou=${atualizar} />`)}
     ${admin && outros.length ? html`<div class="sec" id="sv-dos-mecanicos"><h3>Com os mecânicos agora</h3><div class="nota">Você pode pausar e finalizar no nome deles.</div></div>` : null}
     ${admin ? outros.map(s => html`<${ServicoAberto} key=${s.id} s=${s} o=${ordemDe(s)} onMudou=${atualizar} />`) : null}
+    ${andamento ? html`<div class="nota" style="padding:0 4px">Pegou outro carro? Só inicie: o serviço em andamento pausa sozinho, sem precisar clicar em Pausar.</div>` : null}
     ${admin ? html`<${Cartao} titulo="Quem vai fazer o serviço?" id="sv-mecanico"><label class="rot" for="sv-mec">Mecânico</label>
-      <select id="sv-mec" class="inp livre" value=${mec} onChange=${e => setMec(e.target.value)}><option value="">Escolha o mecânico</option>${mecanicos.map(p => html`<option key=${p.id} value=${p.id}>${p.nome}</option>`)}</select>
+      <select id="sv-mec" class="inp" value=${mec} onChange=${e => setMec(e.target.value)}><option value="">Escolha o mecânico</option>${mecanicos.map(p => html`<option key=${p.id} value=${p.id}>${p.nome}</option>`)}</select>
       <div class="nota">O serviço entra no nome dele e aparece em Meus serviços, no app dele. Você pausa e finaliza por aqui também.</div></${Cartao}>` : null}
-    <${BuscaPlaca} id="sv-placa" titulo=${andamentoAlvo ? "Outro carro (pause ou finalize antes)" : "Qual carro vai mexer?"} pl=${pl} /><${Veiculo} v=${v} />
-    ${placaSem && !abertas.length ? html`<div class="vazio">${v ? "Este carro não tem O.S. aberta." : "Placa fora do cadastro e sem O.S."}
-      ${jaComecei ? html`<br /><span class="nota">${admin ? nomeAlvo + " já está com o serviço" : "Você já iniciou o serviço"} neste carro (acima).</span>`
-        : html`<br /><button type="button" class="btn-acao" id="sv-sem-os" style="margin-top:10px" disabled=${!!andamentoAlvo || iniciando || (admin && !alvo)} onClick=${iniciarSemOS}>Iniciar serviço sem O.S.</button>
-        ${andamentoAlvo ? html`<div class="nota">${admin ? "Este mecânico precisa pausar ou finalizar o serviço em andamento." : "Pause ou finalize o serviço em andamento para iniciar este."}</div>` : html`<div class="nota">Quando a O.S. deste carro for aberta, o serviço entra nela no ${admin ? "nome do mecânico" : "seu nome"}.</div>`}`}
-      <button type="button" class="btn-barra claro" id="sv-pedir" style="margin-top:10px" onClick=${pedirOrcamento}>Pedir orçamento para este carro</button></div>` : null}
-    ${abertas.filter(o => !doAlvo.some(s => s.ordem_id === o.id)).map(o => html`<${CartaoOS} key=${o.id} o=${o} iniciar=${() => iniciar(o)} bloqueado=${!!andamentoAlvo || iniciando || (admin && !alvo)} />`)}
+    <${BuscaPlaca} id="sv-placa" titulo="Qual carro vai mexer?" pl=${pl} />
+    ${semOS ? html`<${Cartao} titulo=${v ? "Carro cadastrado, sem O.S. aberta" : "Carro sem registro"} id="sv-novo">${jaComecei
+      ? html`<div class="nota">${admin ? nomeAlvo + " já está com o serviço" : "Você já iniciou o serviço"} neste carro (acima).</div>`
+      : html`${v && v.cliente ? html`<${KV} a="Cliente" b=${v.cliente.nome} p />` : html`<div class="grade2"><${Campo} id="sv-cli" rotulo="Cliente"><input id="sv-cli" class="inp" autocomplete="off" placeholder="Vazio = DIVERSOS" value=${cli.nome} onInput=${e => setCli(c => ({ ...c, nome: e.target.value }))} /></${Campo}>
+          <${Campo} id="sv-tel" rotulo="WhatsApp"><input id="sv-tel" class="inp livre" inputmode="tel" autocomplete="off" placeholder="(27) 90000-0000" value=${cli.whats} onInput=${e => setCli(c => ({ ...c, whats: e.target.value }))} /></${Campo}></div>`}
+        <${Campo} id="sv-servico" rotulo="Serviço que vai fazer"><textarea id="sv-servico" class="area" rows="3" placeholder="Ex.: troca de pastilhas e discos dianteiros" value=${serv} onInput=${e => setServ(e.target.value)}></textarea></${Campo}>
+        <div class="nota">Ao iniciar, entra no sistema como orçamento com a placa e este serviço${v && v.cliente ? "" : " (cliente DIVERSOS até você acertar)"}. O tempo começa a contar.${andamentoAlvo ? " O serviço em andamento pausa sozinho." : ""}</div>`}</${Cartao}>` : null}
+    ${abertas.filter(o => !doAlvo.some(s => s.ordem_id === o.id)).map(o => html`<${CartaoOS} key=${o.id} o=${o} iniciar=${() => iniciar(o)} bloqueado=${iniciando || (admin && !alvo)} pausaAuto=${!!andamentoAlvo} />`)}
   </${Tela}>`;
 }
-function CartaoOS({ o, iniciar, bloqueado }) {
+function CartaoOS({ o, iniciar, bloqueado, pausaAuto }) {
   const { perfil } = useApp();
   const os = usarOS(o);
   return html`<${Cartao} titulo=${numOS(o.numero) + " · " + etapaTexto(o)}>
     ${o.mecanico_nome ? html`<${KV} a="Responsável" b=${o.mecanico_nome} p />` : null}
     <${OQueFazer} o=${o} os=${os} />
-    <button type="button" class="btn-acao" data-iniciar=${o.id} disabled=${bloqueado} onClick=${iniciar}>Iniciar serviço</button>
-    ${bloqueado ? html`<div class="nota">${perfil.papel === "admin" ? "Escolha o mecânico (que não esteja com outro serviço em andamento) para iniciar este." : "Pause ou finalize o serviço em andamento para iniciar este."}</div>` : null}</${Cartao}>`;
+    <button type="button" class="btn-acao" data-iniciar=${o.id} disabled=${bloqueado} onClick=${iniciar}>${html`<${Ic} n="play" t=${20} />`}Iniciar serviço</button>
+    ${pausaAuto && !bloqueado ? html`<div class="nota">O serviço em andamento pausa sozinho.</div>` : null}
+    ${bloqueado && perfil.papel === "admin" ? html`<div class="nota">Escolha o mecânico para iniciar este.</div>` : null}</${Cartao}>`;
 }
 
-/* ---------------- AGENDA (lista): administrador vê todos; colaborador só os dele ---------------- */
 const SIT_AG = { agendado: "Agendado", confirmado: "Confirmado", chegou: "Chegou", faltou: "Faltou", cancelado: "Cancelado" };
 function AgendaLista() {
   const { perfil } = useApp();
@@ -786,6 +802,7 @@ function AgendaLista() {
   const dias = [...new Set(minha.map(a => a.data))];
   const diaTxt = d => { const x = new Date(d + "T12:00:00"); return SEM_EXT[x.getDay()] + ", " + d.slice(8, 10) + "/" + d.slice(5, 7); };
   return html`<${Tela} tela="agenda" ajuda=${admin ? "Todos os carros agendados daqui para a frente, por dia, com o mecânico de cada um." : "Os carros agendados para você mexer, por dia. O administrador define o mecânico no sistema."}>
+    <div class="chips"><button type="button" class="btn-chip" id="ag-novo" onClick=${() => ir("agendar")}>+ Agendar</button></div>
     ${erro ? html`<div class="erro">${erro}</div>` : !lista ? html`<div class="carregando">Carregando a agenda…</div>` : null}
     ${lista && !dias.length ? html`<div class="vazio">${admin ? "Nenhum serviço agendado daqui para a frente." : "Nenhum carro agendado para você. Quando o administrador marcar um agendamento no seu nome, ele aparece aqui."}</div>` : null}
     ${dias.map(d => html`<${Cartao} key=${d} titulo=${diaTxt(d)}>${minha.filter(a => a.data === d).map(a => { const v = a.veiculo || {}; return html`<div class="ag-item" key=${a.id}>
@@ -796,52 +813,76 @@ function AgendaLista() {
 }
 
 /* ---------------- MEUS SERVIÇOS: carros em que a pessoa mexeu, por quinzena ---------------- */
-const quinzenaDe = iso => { const d = new Date(iso); const q = d.getDate() <= 15 ? 1 : 2; return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + q; };
-const quinzenaTxt = k => { const [a, m, q] = k.split("-"); const mes = MESES[Number(m) - 1]; const ult = new Date(Number(a), Number(m), 0).getDate(); return (q === "1" ? "1 a 15" : "16 a " + ult) + " de " + mes + " de " + a; };
+
+/* ---------------- MEUS SERVIÇOS: o espelho da comissão por quinzena (v93: meus_servicos_quinzena) ----------------
+ * A mesma lista da comissão do sistema, um carro por linha, inclusive o que o administrador colocou no nome da pessoa. Sem valores:
+ * só O.S., placa, serviço, tempo e se já foi lançado. Sem o v93, o administrador vê o aviso e os demais a lista dos apontamentos. */
+const dia0 = d => d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+function periodosMeus() {
+  const h = new Date(), a = h.getFullYear(), m = h.getMonth(), q1 = h.getDate() <= 15;
+  const q = (ano, mes, p) => p === 1 ? { ini: dia0(new Date(ano, mes, 1)), fim: dia0(new Date(ano, mes, 15)), nome: "1 a 15 de " + MESES[((mes % 12) + 12) % 12] } : { ini: dia0(new Date(ano, mes, 16)), fim: dia0(new Date(ano, mes + 1, 0)), nome: "16 a " + new Date(ano, mes + 1, 0).getDate() + " de " + MESES[((mes % 12) + 12) % 12] };
+  const atual = q(a, m, q1 ? 1 : 2), anterior = q1 ? q(m === 0 ? a - 1 : a, m === 0 ? 11 : m - 1, 2) : q(a, m, 1);
+  const mesAnt = { ini: dia0(new Date(a, m - 1, 1)), fim: dia0(new Date(a, m, 0)), nome: MESES[(m + 11) % 12] };
+  return [{ id: "atual", ...atual, rotulo: atual.nome, titulo: "Quinzena atual" }, { id: "anterior", ...anterior, rotulo: anterior.nome, titulo: "Quinzena passada" }, { id: "mes", ...mesAnt, rotulo: mesAnt.nome.charAt(0).toUpperCase() + mesAnt.nome.slice(1) + " ›", titulo: "Mês passado" }];
+}
 function MeusServicos() {
   const { perfil, dados } = useApp();
-  const [lista, setLista] = useState(null), [erro, setErro] = useState("");
-  useEffect(() => { let vivo = true; api.apontamentos.listar({ perfil_id: perfil.id, desde: new Date(Date.now() - 120 * 86400000).toISOString() }).then(l => vivo && setLista(l)).catch(e => vivo && setErro("Não deu para carregar (" + (e.message || "sem internet") + ").")); return () => { vivo = false; }; }, []);
-  const grupos = useMemo(() => { const g = new Map(); (lista || []).forEach(s => { const k = quinzenaDe(s.inicio); (g.get(k) || g.set(k, []).get(k)).push(s); }); return [...g.entries()].sort((a, b) => b[0].localeCompare(a[0])); }, [lista]);
-  const ordemDe = s => dados.ordens.find(o => o.id === s.ordem_id) || { numero: s.os_numero, veiculo: s.ordem_id ? {} : (dados.veiculos.find(v => v.id === s.veiculo_id) || { placa: s.placa }) };
-  return html`<${Tela} tela="meus" ajuda="Os carros em que você mexeu, por quinzena (1 a 15 e 16 ao fim do mês), com o tempo trabalhado em cada um. Vem do botão Iniciar serviço.">
+  const periodos = useMemo(periodosMeus, []);
+  const [pid, setPid] = useState("atual"), [lista, setLista] = useState(null), [erro, setErro] = useState(""), [semV93, setSemV93] = useState(false);
+  const p = periodos.find(x => x.id === pid);
+  useEffect(() => { let vivo = true; setLista(null); setErro(""); setSemV93(false);
+    (async () => {
+      try {
+        const r = await api.meusServicos(p.ini, p.fim);
+        if (!vivo) return;
+        if (r === null) {   // função do v93 ausente: o mecânico segue com a lista dos apontamentos
+          setSemV93(true);
+          const ap = await api.apontamentos.listar({ perfil_id: perfil.id, desde: new Date(p.ini + "T00:00:00").toISOString() });
+          if (vivo) setLista((ap || []).filter(s => dia0(new Date(s.inicio)) <= p.fim).map(s => { const o = dados.ordens.find(x => x.id === s.ordem_id) || {}; return { ordem_id: s.ordem_id, os_numero: s.os_numero || o.numero, placa: s.placa || (o.veiculo || {}).placa, descricao: s.feito_texto || "", ja: false, automatico: false, _min: minutosAp(s), _sit: s.situacao }; }));
+        } else setLista(Array.isArray(r) ? r : []);
+      } catch (e) { if (vivo) setErro("Não deu para carregar (" + (e.message || "sem internet") + ")."); }
+    })(); return () => { vivo = false; }; }, [pid]);
+  // um carro por linha: junta os serviços da mesma O.S. (ou da mesma placa, quando ainda não há O.S.)
+  const carros = useMemo(() => { const m = new Map(); (lista || []).forEach(i => { const k = i.ordem_id || "placa:" + normPlaca(i.placa); (m.get(k) || m.set(k, { k, os: i.os_numero, placa: i.placa, itens: [] }).get(k)).itens.push(i); });
+    return [...m.values()].sort((a, b) => (b.os || 0) - (a.os || 0)); }, [lista]);
+  const aberto = (dados.meusAbertos || []).filter(s => s.situacao === "andamento");
+  const veicDe = c => { const x = dados.veiculos.find(v => normPlaca(v.placa) === normPlaca(c.placa)); return x ? nomeVeic(x) : ""; };
+  const admin = perfil.papel === "admin";
+  return html`<${Tela} tela="meus" ajuda="A mesma lista da comissão do sistema, por quinzena: cada carro uma vez, inclusive o que foi colocado no seu nome pelo sistema. Sem valores. “A lançar” é o que ainda não entrou na comissão; “Pago” já foi lançado.">
+    <div class="chips" id="mv-periodos">${periodos.map(x => html`<button type="button" key=${x.id} class="btn-chip" data-periodo=${x.id} aria-pressed=${pid === x.id ? "true" : "false"} onClick=${() => setPid(x.id)}>${x.rotulo}</button>`)}</div>
+    ${aberto.length ? html`<${Cartao} titulo="Em andamento agora" id="mv-agora">${aberto.map(s => { const o = dados.ordens.find(x => x.id === s.ordem_id) || {}; return html`<div class="os" key=${s.id}><span class="n">${s.os_numero || "—"}</span><span class="m"><b>${exPlaca(s.placa || (o.veiculo || {}).placa || "")}</b><span>Desde ${hhmm(s.inicio)} · ${tempoTxt(minutosAp(s))} trabalhados</span></span><span class="et exec">Em andamento</span></div>`; })}</${Cartao}>` : null}
     ${erro ? html`<div class="erro">${erro}</div>` : !lista ? html`<div class="carregando">Carregando…</div>` : null}
-    ${lista && !grupos.length ? html`<div class="vazio">Nenhum serviço apontado ainda. Use “Iniciar serviço” quando pegar um carro.</div>` : null}
-    ${grupos.map(([k, l]) => html`<${Cartao} key=${k} titulo=${quinzenaTxt(k)}>
-      <div class="nota" style="margin-bottom:4px"><b>${new Set(l.map(s => s.ordem_id || "placa:" + normPlaca(s.placa))).size}</b> carro(s) · <b>${l.length}</b> serviço(s) · <b>${tempoTxt(l.reduce((t, s) => t + minutosAp(s), 0))}</b></div>
-      ${l.map(s => { const o = ordemDe(s), v = o.veiculo || {}; return html`<div class="ag-item" key=${s.id}><div class="ag-hora">${new Date(s.inicio).toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" })}</div>
-        <div class="ag-meio"><b>${[exPlaca(v.placa), v.marca, v.modelo].filter(Boolean).join(" ") || numOS(o.numero)}</b><span>${s.ordem_id ? numOS(o.numero) : "sem O.S. ainda"} · ${tempoTxt(minutosAp(s))} · ${s.situacao === "finalizado" ? "Finalizado" : s.situacao === "pausado" ? "Pausado" : "Em andamento"}</span>
-          ${(s.itens_executados || []).length ? html`<span class="nota">${s.itens_executados.length} item(ns) executado(s)</span>` : null}
-          ${s.feito_texto ? html`<span class="nota">${s.feito_texto}</span>` : null}</div></div>`; })}</${Cartao}>`)}
+    ${semV93 && admin ? html`<div class="info" id="mv-sem-v93">Falta rodar o <b>supabase/v93.sql</b> no banco: sem ele esta tela mostra só os seus apontamentos, não a lista da comissão.</div>` : null}
+    ${lista && !carros.length ? html`<div class="vazio">Nenhum serviço neste período. Use “Iniciar serviço” quando pegar um carro.</div>` : null}
+    ${lista && carros.length ? html`<${Cartao} titulo=${p.titulo + " · " + carros.length + (carros.length === 1 ? " carro" : " carros")} id="mv-lista">
+      <div class="nota" style="margin-bottom:4px">A mesma lista da comissão no sistema: um carro por linha, inclusive o que o administrador colocou no seu nome por lá.</div>
+      ${carros.map(c => { const ja = c.itens.every(i => i.ja), auto = c.itens.some(i => i.automatico); const min = c.itens.reduce((t, i) => t + (i._min || 0), 0);
+        return html`<div class="os" key=${c.k} data-carro=${c.k}><span class="n">${c.os || "—"}</span><span class="m"><b>${exPlaca(c.placa || "")}${veicDe(c) ? " · " + veicDe(c) : ""}</b>
+          <span>${c.itens.length} ${c.itens.length === 1 ? "item" : "itens"}${min ? " · " + tempoTxt(min) : ""}${auto ? " · adicionado pelo sistema" : ""}${c.itens.some(i => i._sit === "andamento") ? " · em andamento" : ""}</span></span>
+          ${semV93 ? null : html`<span class=${"et " + (ja ? "pag" : "orc")}>${ja ? "Pago" : "A lançar"}</span>`}</div>`; })}
+      <div class="kv" style="margin-top:6px"><span>Total do período:</span><i></i><b>${carros.length} ${carros.length === 1 ? "carro" : "carros"}</b></div></${Cartao}>` : null}
   </${Tela}>`;
 }
 
-/* ---------------- AJUDA (acesso, digital, versão, sair) ---------------- */
-function Ajuda() {
+/* ---------------- MAIS: telas que não são do dia a dia, seu acesso, a digital e a versão ---------------- */
+function Mais() {
   const { perfil, sair, nativo, telas } = useApp();
   const [disp, setDisp] = useState(false), [ligada, setLigada] = useState(nativo.digital.ligada());
   useEffect(() => { nativo.digital.disponivel().then(setDisp); }, []);
   const alternar = async () => { if (ligada) { nativo.digital.desligar(); setLigada(false); } else { const ok = await nativo.digital.ativar(); setLigada(!!ok); } };
-  return html`<div class="app"><${Cabecalho} /><main class="folha">
-    <div class="titulo"><div class="meio"><${Ic} n="help" t=${22} sw=${1.9} /><b>AJUDA</b></div></div>
+  const itens = [["meus", "meus", "Meus serviços", "por quinzena"], ["oleo", "oleo", "Óleo e filtros", ""], ["historico", "hist", "Histórico de serviços", ""], ["osconsulta", "os", "Consultar O.S.", ""], ["obd", "obd", "Ler o carro (OBD)", ""]].filter(([r]) => telas.includes(r));
+  return html`<${Tela} tela="mais" ajuda="Telas que não são do dia a dia, o seu acesso e a digital. As telas do app chegam pelo site: não precisa instalar de novo quando algo muda.">
+    ${itens.length ? html`<section class="cartao mais-lista" id="mais-lista"><div class="lst">${itens.map(([r, i, t, s]) => html`<button type="button" key=${r} data-tela=${r} onClick=${() => ir(r)}><${Ic} n=${i} t=${24} sw=${1.8} /><span>${t}${s ? html` <small>· ${s}</small>` : null}</span><i class="seta">›</i></button>`)}</div></section>` : null}
     <${Cartao} titulo="Seu acesso"><div class="linha-valor"><span>Nome</span><b>${perfil.nome}</b></div><div class="linha-valor"><span>E-mail</span><b>${perfil.email || ""}</b></div><div class="linha-valor"><span>Acesso</span><b>${{ admin: "Administrador", consultor: "Consultor", mecanico: "Mecânico" }[perfil.papel] || perfil.papel}</b></div>
-      <div class="linha-valor"><span>Telas liberadas</span><b>${telas.length ? TELAS.filter(t => telas.includes(t.r)).map(t => t.aba).join(", ") : "nenhuma"}</b></div>
+      <div class="linha-valor"><span>Telas liberadas</span><b>${telas.length ? TELAS.filter(t => telas.includes(t.r) && t.g === "oficina" || telas.includes(t.r) && t.r === "obd").map(t => t.aba).join(", ") : "nenhuma"}</b></div>
       ${disp ? html`<div class="chave" id="bloco-digital"><span>Entrar com a digital</span><button type="button" role="switch" aria-label="Entrar com a digital" aria-checked=${ligada ? "true" : "false"} data-acao="chave-digital" onClick=${alternar}></button></div>` : null}
       <div class="nota">Neste app ninguém altera O.S. nem lança preço: o orçamento é um pedido que o sistema monta. Na O.S. em andamento, o responsável acrescenta itens a orçar.</div></${Cartao}>
-    <${Cartao} titulo="Como usar"><div class="nota">Cada tela tem a própria busca de placa (placa do cadastro não custa nada). Óleo e Peças mostram o catálogo com o que há no estoque. Orçamentos manda o pedido para o sistema e mostra os abertos e os aprovados; Agendar grava na hora. O botão Voltar do celular volta ao Início; no Início, sai do app.</div></${Cartao}>
-    <${Cartao} titulo="Sobre o app"><div class="linha-valor"><span>Versão</span><b>${nativo.VERSAO}</b></div><div class="nota">DTCar Centro Automotivo. As telas chegam pelo site: não precisa instalar de novo quando algo muda.</div>
-      <button type="button" class="btn-barra claro" style="justify-content:center" onClick=${sair}>SAIR DO APP</button></${Cartao}>
-  </main><${Rodape} tela="ajuda" /></div>`;
+    <${Cartao} titulo="Sobre o app"><div class="linha-valor"><span>Versão</span><b>${nativo.VERSAO}</b></div><div class="nota">DTCar Centro Automotivo. As telas chegam pelo site: não precisa instalar de novo quando algo muda.</div></${Cartao}>
+    <button type="button" class="btn-barra claro" id="mais-sair" onClick=${sair}><${Ic} n="exit" t=${20} />Sair do app</button>
+  </${Tela}>`;
 }
 
-/* ---------------- DIAGNÓSTICO OBD (18/11/2026) ----------------
- * Etapa 1: só LEITURA. Nada é gravado no banco e nada é escrito no carro (não apaga falha).
- * O adaptador é lido pelo plugin nativo do APK (app/plugins/obd/); quem entende de OBD é o js/obd.js.
- * Serve para triagem na recepção e para conferir o reparo na entrega: é só motor e emissões.
- * ABS, airbag, câmbio e imobilizador NÃO saem por aqui (protocolo próprio de cada montadora) e o
- * OBD-II não tem quilometragem de painel. Isso está escrito na tela, para ninguém esperar o que não vem.
- */
-const ROTAS = { inicio: Inicio, ajuda: Ajuda, servico: Servico, oleo: Oleo, orcamento: Orcamentos, agendar: Agendar, agenda: AgendaLista, peca: Peca, historico: Historico, meus: MeusServicos, osconsulta: OSConsulta,
+const ROTAS = { inicio: Inicio, ajuda: Mais, servico: Servico, oleo: Oleo, orcamento: Orcamentos, agendar: Agendar, agenda: AgendaLista, entrada: Entrada, mais: Mais, historico: Historico, meus: MeusServicos, osconsulta: OSConsulta,
   obd: Obd, modulos: Modulos, atuadores: Atuadores, aprendizados: Aprendizados, bico: Bico };
 /** Pilha das telas visitadas: o botão Voltar do celular volta para a tela anterior, uma por vez, e só sai do app no Início
  *  (pedido do Danilo, 16/11/2026 à noite). "voltando" evita empilhar a própria volta. */
@@ -859,7 +900,8 @@ function App({ usuario, nativo }) {
   const [placa, setPlaca] = useState({ texto: "" });
   const [toast, setToast] = useState(null);
   useEffect(() => { registrarRota(rotaAtual()); const f = () => { registrarRota(rotaAtual()); setRota(rotaAtual()); window.scrollTo(0, 0); }; window.addEventListener("hashchange", f); return () => window.removeEventListener("hashchange", f); }, []);
-  const avisar = (msg, erro) => { setToast({ msg, erro }); clearTimeout(avisar.t); avisar.t = setTimeout(() => setToast(null), 4500); };
+  const tToast = useRef(null);   // o relógio do aviso fica guardado entre as telas: um aviso velho não apaga o novo
+  const avisar = (msg, erro) => { setToast({ msg, erro }); clearTimeout(tToast.current); tToast.current = setTimeout(() => setToast(null), 4500); };
   const desdeOS = useRef(null);   // última leitura das O.S. (a recarga de cada minuto só traz as alteradas desde então)
   const carregar = async () => {
     try {
@@ -885,12 +927,15 @@ function App({ usuario, nativo }) {
   useEffect(() => { recarregarServicos(); const i = setInterval(() => { if (navigator.onLine !== false && !document.hidden) recarregarServicos(); }, 60000); return () => clearInterval(i); }, []);
   const indicacoes = dados.indicacoes || [];
   // horário de uso (Sistema › Equipe): fora dele a tela trava até o horário voltar (o administrador não tem limite); o tick confere a cada minuto
+  useEffect(() => { definirVoltar(voltar); }, []);
   const acessoAgora = cfgOk ? acessoApp(cfg, usuario) : { horario: usuario.horario || null };
   const fora = usuario.papel === "admin" ? "" : foraDoHorario(acessoAgora.horario);
-  if (fora) return html`<div class="app"><header class="cab"><div class="cab-linha"><img src="../icons/logo-branco-sm.png" alt="DTCar Centro Automotivo" /><button type="button" class="sair" onClick=${nativo.sair}><${Ic} n="exit" t=${22} /> Sair</button></div></header>
+  if (fora) return html`<div class="app"><header class="cab"><img class="logo" src="../icons/logo-branco-sm.png" alt="DTCar Centro Automotivo" /><span class="quem"></span><button type="button" class="sair" aria-label="Sair" onClick=${nativo.sair}><${Ic} n="exit" t=${22} /></button></header>
     <main class="folha inicio"><div class="vazio" id="fora-horario"><b>Fora do horário de uso.</b><br />${fora}</div></main></div>`;
   // telas liberadas: o que veio no login e, carregados os Ajustes, o que o administrador tem gravado agora (Sistema › Equipe)
-  const telas = cfgOk ? acessoApp(cfg, usuario).telas : (usuario.telas || []);
+  const liberadas = cfgOk ? acessoApp(cfg, usuario).telas : (usuario.telas || []);
+  // app 2.0: "Entrada no pátio" acompanha quem tem Iniciar serviço ou Orçamento (sem mexer no cadastro de acessos do sistema); "Mais" é de todos
+  const telas = [...new Set([...liberadas.filter(t => t !== "peca"), "mais", ...(liberadas.includes("servico") || liberadas.includes("orcamento") ? ["entrada"] : [])])];
   const ctx = { perfil: usuario, dados, cfg, telas, avisos, indicacoes, avisar, recarregar: carregar, recarregarOrcamentos, recarregarServicos, sair: nativo.sair, nativo };
   const Tela = (ROTAS[rota] && (rota === "inicio" || rota === "ajuda" || telas.includes(rota))) ? ROTAS[rota] : Inicio; // tela não liberada cai no Início
   return html`<${Ctx.Provider} value=${ctx}>

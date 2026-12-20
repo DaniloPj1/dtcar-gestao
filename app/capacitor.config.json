@@ -2,7 +2,7 @@
   "appId": "br.com.dtcarcentroautomotivo.gestao",
   "appName": "DTCar",
   "webDir": "www",
-  "backgroundColor": "#2f6fb5",
+  "backgroundColor": "#174f94",
   "server": {
     "url": "https://gestao.dtcarcentroautomotivo.com.br/app/",
     "errorPath": "index.html",

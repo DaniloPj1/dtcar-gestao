@@ -440,6 +440,13 @@ function criarApiSupabase() {
       indicadasPara: async perfil_id => { const l = await metodos.apontamentos.listar({ desde: new Date(Date.now() - 60 * 86400000).toISOString() });
         return l.flatMap(s => (Array.isArray(s.indicacoes) ? s.indicacoes : []).filter(i => i.para_id === perfil_id && !i.visto_em).map(i => ({ ...i, apontamento_id: s.id, ordem_id: s.ordem_id, os_numero: s.os_numero, de_nome: s.perfil_nome }))); },
     },
+    /** Meus serviços (v93, app do celular 2.0): a mesma lista da comissão por quinzena, só do funcionário ligado ao usuário que chama
+     *  e sem valores. Sem o v93 no banco devolve null (o app avisa o administrador e o mecânico segue com os apontamentos). */
+    meusServicos: async (inicio, fim) => {
+      const r = await sb.rpc("meus_servicos_quinzena", { p_inicio: inicio, p_fim: fim });
+      if (r.error && /meus_servicos_quinzena|schema cache|PGRST202|404/i.test(r.error.message || "")) return null;
+      return ok(r) || [];
+    },
     /** Comissão por quinzena (v61, pedido do Danilo em 18/11/2026). A comissão vira custo do item de serviço na O.S. e
      *  lançamento na folha. Só administrador. Sem o v61 no banco, "quinzena" devolve null e a tela avisa. */
     comissao: {

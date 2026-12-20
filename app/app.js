@@ -6,7 +6,7 @@
 (function () {
   'use strict';
 
-  var VERSAO = '1.6.0';
+  var VERSAO = '2.0.0';
   var SERVIDOR = 'br.com.dtcarcentroautomotivo.gestao'; // nome do "cofre" da digital no aparelho
   var CH_DIGITAL = 'dtcar-app-digital';   // "1" quando a entrada com a digital está ligada
   var CH_RECUSOU = 'dtcar-app-digital-recusada'; // "1" quando a pessoa disse "agora não"
@@ -123,7 +123,7 @@
       E.usuario = { id: pf.id, nome: nome, primeiro: primeiro, papel: pf.papel, email: user.email, telas: acesso.telas, horario: acesso.horario };
       if (digitalLigada()) sb.auth.getSession().then(function (g) { var se = g && g.data && g.data.session; if (se) guardarToken(se.refresh_token); });
       E.ocupado = false; E.erro = ''; E.tela = 'app';
-      if (!/^#\/(inicio|ajuda|servico|oleo|orcamento|agendar|agenda|peca|historico|meus|osconsulta)$/.test(location.hash)) location.hash = '#/inicio';
+      if (!/^#\/(inicio|ajuda|mais|entrada|servico|oleo|orcamento|agendar|agenda|historico|meus|osconsulta|obd|modulos|atuadores|aprendizados|bico)$/.test(location.hash)) location.hash = '#/inicio';
       desenhar();
       if (origem === 'senha') oferecerDigital();
     }).catch(function () { E.ocupado = false; E.tela = 'login'; E.erro = 'Não consegui conferir o seu acesso. Confira a internet e tente de novo.'; desenhar(); });
@@ -207,7 +207,7 @@
       '<div class="campo-login"><label for="lg-senha">Senha</label><div class="senha-linha"><input id="lg-senha" type="password" autocomplete="current-password">' +
       '<button type="button" class="ver" data-acao="ver" aria-label="Mostrar a senha">Mostrar</button></div></div>' +
       (E.erro ? '<p class="nota-login" role="alert" style="color:#a12a2a;font-weight:600">' + esc(E.erro) + '</p>' : '') +
-      '<button type="submit" class="botao"' + (E.ocupado ? ' disabled' : '') + '>' + (E.ocupado ? 'ENTRANDO…' : 'ENTRAR') + '</button></form></main>';
+      '<button type="submit" class="botao"' + (E.ocupado ? ' disabled' : '') + '>' + (E.ocupado ? 'ENTRANDO…' : 'ENTRAR') + '</button><p class="nota-login" style="text-align:center;margin-top:auto">App DTCar · versão ' + VERSAO + '</p></form></main>';
   }
   function telaDigital() {
     var nome = lsGet(CH_NOME);
@@ -216,7 +216,7 @@
       '<p class="nota-login" style="text-align:center">Toque no botão e use a sua digital para entrar.</p>' +
       (E.erro ? '<p class="nota-login" role="alert" style="color:#a12a2a;font-weight:600;text-align:center">' + esc(E.erro) + '</p>' : '') +
       '<button type="button" class="botao" data-acao="digital"' + (E.ocupado ? ' disabled' : '') + '>' + svg('digital', 22, 2) + (E.ocupado ? 'ENTRANDO…' : 'ENTRAR COM A DIGITAL') + '</button>' +
-      '<button type="button" class="link" data-acao="usar-senha">Entrar com e-mail e senha</button></section></main>';
+      '<button type="button" class="link" data-acao="usar-senha">Entrar com usuário e senha</button></section></main>';
   }
   function quadroDigital() {
     return '<div class="fundo-quadro"><section class="quadro" role="dialog" aria-modal="true" aria-labelledby="q-t"><h2 id="q-t">Entrar com a digital?</h2>' +

@@ -3,6 +3,7 @@
  - ícone do aplicativo = a logo branca da DTCar sobre o azul do Scanner #174f94 (scanner/icone.png)
  - versão do aplicativo (nome = scanner/package.json, código = número da execução)
  - sem cópia de segurança automática do Android
+ - chave fixa de assinatura (só se APK_KEYSTORE_ARQUIVO e APK_KEY_ALIAS existirem; senão fica o APK de depuração)
 Uso: python3 scanner/preparar_android.py <numero_da_execucao>"""
 import json, os, re, shutil, sys
 from PIL import Image
@@ -50,8 +51,39 @@ def manifesto():
     open(MANIFESTO, 'w').write(m)
 
 
+def assinatura():
+    """Chave fixa: só mexe quando APK_KEYSTORE_ARQUIVO e APK_KEY_ALIAS existem (o workflow os define quando os segredos existem).
+    Cria signingConfigs.release no build.gradle e liga no buildType release (sem minificar). As SENHAS não são escritas
+    no arquivo: o gradle as lê das variáveis de ambiente APK_KEYSTORE_SENHA e APK_KEY_SENHA na hora de assinar."""
+    arquivo = os.environ.get('APK_KEYSTORE_ARQUIVO')
+    alias = os.environ.get('APK_KEY_ALIAS')
+    if not arquivo or not alias:
+        print('Sem chave fixa: APK de depuração')
+        return
+    g = open(GRADLE).read()
+    if 'signingConfigs' in g:
+        sys.exit('O build.gradle já tem signingConfigs; ajuste o preparar_android.py')
+    bloco = (
+        '    signingConfigs {\n'
+        '        release {\n'
+        '            storeFile file(' + json.dumps(arquivo) + ')\n'
+        '            storePassword System.getenv("APK_KEYSTORE_SENHA")\n'
+        '            keyAlias ' + json.dumps(alias) + '\n'
+        '            keyPassword System.getenv("APK_KEY_SENHA")\n'
+        '        }\n'
+        '    }\n')
+    g, n1 = re.subn(r'(\n)(\s*)buildTypes\s*\{', lambda m: '\n' + bloco + m.group(1) + m.group(2) + 'buildTypes {', g, count=1)
+    g, n2 = re.subn(r'(buildTypes\s*\{\s*release\s*\{)', r'\1\n            signingConfig signingConfigs.release', g, count=1)
+    g, n3 = re.subn(r'minifyEnabled\s+true', 'minifyEnabled false', g)
+    if n1 != 1 or n2 != 1:
+        sys.exit('Não achei buildTypes { release { no build.gradle')
+    open(GRADLE, 'w').write(g)
+    print('Chave fixa configurada no build.gradle (release)')
+
+
 if __name__ == '__main__':
     icones()
     versao(sys.argv[1] if len(sys.argv) > 1 else '1')
     manifesto()
+    assinatura()
     print('Projeto Android ajustado')

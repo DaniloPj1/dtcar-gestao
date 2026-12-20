@@ -54,7 +54,7 @@ export function AppMecanico() {
     <section class="card" id="baixar-app"><h2>App do sistema para celular</h2>
       <span class="dica">App DTCar para o administrador e o consultor (Android). Versão ${VERSAO_APP}. Entra com o mesmo e-mail e a mesma senha do sistema; depois do primeiro login pode entrar com a digital.</span>
       <div class="acoes"><a class="btn btn-pri" href=${ARQUIVO_APP} download="DTCar-app.apk">Baixar o app (APK)</a></div>
-      <span class="dica">Para instalar: abra o arquivo no celular e, se o Android pedir, permita "instalar apps desconhecidos" para o navegador. Desinstale a versão anterior antes de instalar esta (a 1.5.0 traz o Diagnóstico OBD pelo adaptador ELM327); sem desinstalar, o Android recusa a instalação. As telas novas chegam sozinhas, sem instalar de novo.</span>
+      <span class="dica">Para instalar: abra o arquivo no celular e, se o Android pedir, permita "instalar apps desconhecidos" para o navegador. Com a chave fixa, a versão nova instala por cima da anterior, sem desinstalar. Só se o Android recusar a instalação (APK antigo, de depuração), desinstale o app uma vez e instale este; depois as próximas versões entram por cima. As telas novas chegam sozinhas, sem instalar de novo.</span>
     </section>
     <section class="card" id="acesso-app"><h2>Quem usa o app</h2>
       <span class="dica">Ligue o app de cada pessoa e marque as telas que ela vê. Sem mexer, administrador e consultor entram com todas as telas e o mecânico não entra. O login e a senha são criados na tela Equipe. Vale na próxima vez que a pessoa abrir o app.</span>

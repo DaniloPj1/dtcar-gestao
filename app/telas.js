@@ -6,7 +6,6 @@
 // só na tela em que foi digitada (sair da tela sem gravar limpa tudo); o botão Voltar do celular volta de tela em tela e só sai do app no Início;
 // NENHUMA tela do sistema abre dentro do app: tudo (O.S., histórico, orçamento) é desenhado aqui, no leiaute do app, e sem preço para o mecânico.
 import { html, render, useState, useEffect, useRef, useMemo } from "../js/lib.js";
-import { useLayoutEffect } from "../vendor/preact-htm.js";
 import { api } from "../js/api.js";
 import { soDig, norm, normPlaca, exPlaca, fmtTel, fmtData, fmtKm, hojeISO, numOS, numORC, reais, fmtDoc, lsGet, lsSet, linkWhats } from "../js/util.js";
 import { carregarCatalogo, pesquisar, pesquisarVeiculo, indiceEstoque, filtroParaMostrar, resumoOleo, periodoTexto, TIPOS_FILTRO, MARCAS_PRINCIPAIS } from "../js/catalogo.js";
@@ -16,7 +15,7 @@ import { ICONE_D, catalogoDoApp, nomeItemApp, opcoesPosicao } from "../js/appmec
 import { acessoApp, foraDoHorario, ehPrime } from "../js/appacesso.js";
 import { MAIUSC } from "../js/maiusculas.js";
 import { novoVocabulario, corrigirFrase } from "../js/corretor.js";
-import { Ctx, useApp, Ic, GRUPOS, TELAS, ROTAS_RE, ir, rotaAtual, Cabecalho, Cartao, KV, Campo, Rodape, Quadro, nomeVeic, usarPlaca, BuscaPlaca, PlacaMercosul, TiraCarro, levarCarro, definirVoltar, ModeloAMao, SairBotao, Tela, quadros, usarPasso, limparPlacaGuardada } from "./comum.js";
+import { Ctx, useApp, Ic, TELAS, ROTAS_RE, ir, rotaAtual, Cabecalho, Cartao, KV, Campo, Rodape, Quadro, nomeVeic, usarPlaca, BuscaPlaca, PlacaMercosul, levarCarro, definirVoltar, ModeloAMao, Tela, quadros, usarPasso, limparPlacaGuardada } from "./comum.js";
 import { Obd, Modulos, Atuadores, Aprendizados, Bico } from "./diag.js";
 export { limparPlacaGuardada };
 
@@ -48,6 +47,7 @@ function usarEntrada(v, depois) {
   const { dados, avisar, recarregar } = useApp();
   const [e, setE] = useState({ nome: "", whats: "", rec: "", km: "", motor: false });
   const [salvando, setSalvando] = useState(false), trava = useRef(false);
+  const feitos = useRef({ placa: "", cli: null, vei: null });   // o que já foi criado nesta entrada: se a tentativa falhar no meio, a próxima reaproveita (não duplica cliente nem bate na placa única)
   const set = p => setE(o => ({ ...o, ...p }));
   const cli = v ? v.cliente : null;
   const abertas = useMemo(() => v ? ordensDoVeiculo(dados, v).filter(ABERTA) : [], [dados.ordens, v]);
@@ -57,16 +57,20 @@ function usarEntrada(v, depois) {
     trava.current = true; setSalvando(true);
     try {
       const km = parseInt(soDig(e.km), 10) || 0;
-      const c = cli || await api.clientes.salvar({ nome: MAIUSC((e.nome || "").trim() || "DIVERSOS"), telefone: tel });
+      if (feitos.current.placa !== v.placa) feitos.current = { placa: v.placa, cli: null, vei: null };
+      const nomeC = MAIUSC((e.nome || "").trim() || "DIVERSOS");
+      // cliente: o do carro; senão o que esta entrada já criou; senão um DIVERSOS que já exista no cadastro (só sem telefone); senão cria
+      const c = cli || feitos.current.cli || (nomeC === "DIVERSOS" && !tel && (dados.clientes || []).find(x => x.nome === "DIVERSOS")) || (feitos.current.cli = await api.clientes.salvar({ nome: nomeC, telefone: tel }));
       let vei = v;
-      if (!v.id) vei = await api.veiculos.salvar({ placa: v.placa, marca: (v.marca || "").toUpperCase(), modelo: (v.modelo || "").toUpperCase(), ano: v.ano || "", ano_fab: +v.ano_fab || null, ano_mod: +v.ano_mod || null,
-        ...(v.chassi ? { chassi: v.chassi } : {}), ...(v.renavam ? { renavam: v.renavam } : {}), cor: v.cor || "", motor: v.motor || "", combustivel: v.combustivel || "", cliente_id: c.id, km_atual: km });
+      if (!v.id && feitos.current.vei) vei = feitos.current.vei;
+      else if (!v.id) vei = feitos.current.vei = await api.veiculos.salvar({ placa: v.placa, marca: (v.marca || "").toUpperCase(), modelo: (v.modelo || "").toUpperCase(), ano: v.ano || "", ano_fab: +v.ano_fab || null, ano_mod: +v.ano_mod || null,
+        ...(v.chassi ? { chassi: v.chassi } : {}), ...(v.renavam ? { renavam: v.renavam } : {}), cor: (v.cor || "").toUpperCase(), motor: (v.motor || "").toUpperCase(), combustivel: (v.combustivel || "").toUpperCase(), cliente_id: c.id, km_atual: km });
       else if (!cli || km > (v.km_atual || 0)) vei = { ...v, ...(await api.veiculos.salvar({ id: v.id, cliente_id: c.id, km_atual: Math.max(km, v.km_atual || 0) })) };
       const texto = [e.rec.trim(), "ENTRADA PELO APP · KM " + km, e.motor ? "SERVIÇO DE MOTOR" : ""].filter(Boolean).join("\n").toUpperCase();
       const r = await api.pedido.novo({ texto, placa: v.placa, veiculo_id: vei.id || "", cliente_id: c.id,
         veiculo: { marca: v.marca || "", modelo: v.modelo || "", ano: String(v.ano || "") }, cliente: { nome: c.nome, telefone: c.telefone || tel || "" }, itens: [] });
       avisar("Entrada registrada: " + exPlaca(v.placa) + " · " + c.nome + (r && r.numero ? " · " + numORC(r.numero) + " no sistema" : "") + ".");
-      setE({ nome: "", whats: "", rec: "", km: "", motor: false });
+      setE({ nome: "", whats: "", rec: "", km: "", motor: false }); feitos.current = { placa: "", cli: null, vei: null };
       await recarregar();
       depois({ ...v, id: vei.id || v.id, cliente: { id: c.id, nome: c.nome, telefone: c.telefone || tel || "" }, origem: "cadastro" });
     } catch (x) { avisar("Não foi possível registrar a entrada: " + (x.message || x), true); }
@@ -125,9 +129,9 @@ function Inicio() {
       ${v && v.id ? html`<section class="cartao" id="ini-carro"><div class="linha" style="align-items:flex-start;gap:12px"><${Ic} n="car" t=${40} sw=${1.5} />
           <div style="flex:1;line-height:1.3;min-width:0"><b style="font-size:17px" id="veic">${nomeVeic(v) || "Carro sem modelo"}</b><div class="nota">${[v.ano, v.cor, v.km_atual ? fmtKm(v.km_atual) : ""].filter(Boolean).join(" · ")}</div>
             <div style="font-size:15px;margin-top:2px">${v.cliente ? v.cliente.nome + (v.cliente.telefone ? " · " + fmtTel(v.cliente.telefone) : "") : "Sem dono no cadastro"}</div></div></div>
-        <div class="grade2" style="margin-top:10px"><button type="button" class="btn-barra" data-ini="entrada" onClick=${() => levarCarro("entrada")}><${Ic} n="car" t=${20} />Dar entrada</button>
-          <button type="button" class="btn-barra claro" data-ini="orcamento" onClick=${() => levarCarro("orcamento")}><${Ic} n="orc" t=${20} />Abrir orçamento</button>
-          <button type="button" class="btn-barra claro" style="grid-column:1/-1" data-ini="historico" onClick=${() => levarCarro("historico")}><${Ic} n="hist" t=${20} />Ver histórico</button></div></section>
+        <div class="grade2" style="margin-top:10px">${telas.includes("entrada") ? html`<button type="button" class="btn-barra" data-ini="entrada" onClick=${() => levarCarro("entrada")}><${Ic} n="car" t=${20} />Dar entrada</button>` : null}
+          ${telas.includes("orcamento") ? html`<button type="button" class="btn-barra claro" data-ini="orcamento" onClick=${() => levarCarro("orcamento")}><${Ic} n="orc" t=${20} />Abrir orçamento</button>` : null}
+          ${telas.includes("historico") ? html`<button type="button" class="btn-barra claro" style="grid-column:1/-1" data-ini="historico" onClick=${() => levarCarro("historico")}><${Ic} n="hist" t=${20} />Ver histórico</button>` : null}</div></section>
         <${Cartao} titulo="Situação do carro" id="ini-situacao">
           ${!abertas.length && !orcs.length ? html`<div class="nota">Nenhuma O.S. nem orçamento em aberto para esta placa.</div>` : null}
           ${abertas.map(o => html`<${LinhaOS} key=${o.id} o=${o} onAbrir=${setOsAberta} />`)}
@@ -136,8 +140,8 @@ function Inicio() {
           ${fechadas.length > 2 ? html`<button type="button" class="link" style="text-align:left;padding:0" onClick=${() => levarCarro("historico")}>Ver todo o histórico</button>` : null}</${Cartao}>` : null}` : null}
       ${novo ? html`<section class="cartao" id="ini-novo"><div class="linha" style="align-items:flex-start;gap:12px"><${Ic} n="car" t=${40} sw=${1.5} />
           <div style="flex:1;line-height:1.3;min-width:0"><b style="font-size:17px" id="veic">${nomeVeic(v) || "Carro sem modelo"}</b><div class="nota">${[v.ano, v.cor, "pela consulta da placa"].filter(Boolean).join(" · ")}</div><span class="et orc" style="margin-top:4px">Sem cadastro no sistema</span></div></div></section>
-        <${CamposEntrada} v=${v} en=${en} onAbrirOS=${setOsAberta} />
-        <button type="button" class="btn-acao" id="ini-cadastrar" disabled=${en.salvando} onClick=${en.enviar}>${en.salvando ? "Cadastrando…" : "Cadastrar e dar entrada"}</button>` : null}
+        ${telas.includes("entrada") ? html`<${CamposEntrada} v=${v} en=${en} onAbrirOS=${setOsAberta} />
+        <button type="button" class="btn-acao" id="ini-cadastrar" disabled=${en.salvando} onClick=${en.enviar}>${en.salvando ? "Cadastrando…" : "Cadastrar e dar entrada"}</button>` : null}` : null}
       ${botoes.length ? html`<div class="grp-t">Na oficina</div><div class="grade">${botoes.map(b => tile(b, b.r === "entrada" || b.r === "servico"))}</div>` : null}
       ${obd ? html`<div class="grp-t">No carro</div><div class="grade">${tile(obd, true)}</div>` : null}
       ${osAberta ? html`<${OSDetalhe} o=${osAberta} onFechar=${() => setOsAberta(null)} />` : null}
@@ -212,7 +216,7 @@ function PedidoForm({ onFeito }) {
     setErro(""); trava.current = true; setSalvando(true);
     try {
       const cli = v && v.cliente ? v.cliente : null;
-      const r = await api.pedido.novo({ texto: comMotor(texto, motor), itens: itens.map(i => ({ descricao: i.descricao, qtd: i.qtd })), placa: v ? v.placa : normPlaca(pl.placa.texto), veiculo_id: v && v.id ? v.id : "", cliente_id: cli ? cli.id : "",
+      const r = await api.pedido.novo({ texto: comMotor(texto, motor).toUpperCase(), itens: itens.map(i => ({ descricao: i.descricao, qtd: i.qtd })), placa: v ? v.placa : normPlaca(pl.placa.texto), veiculo_id: v && v.id ? v.id : "", cliente_id: cli ? cli.id : "",
         veiculo: v ? { marca: v.marca || "", modelo: v.modelo || "", ano: String(v.ano || "") } : { marca: "", modelo: mao.modelo.trim().toUpperCase(), ano: mao.ano },
         cliente: cli ? { nome: cli.nome, telefone: cli.telefone || "" } : { nome: MAIUSC(nome.trim()) || "DIVERSOS", telefone: tel } });
       onFeito(r);
@@ -248,7 +252,7 @@ function OrcamentosCorpo({ onFeito }) {
     const t = texto.trim(); if (t.length < 3 && !acrItens.length) return avisar("Marque os itens ou escreva o que é para acrescentar.", true);
     if (acrItens.some(i => i.falta)) return avisar("Escolha a posição dos itens marcados.", true);
     setSalvando(true);
-    try { await api.pedido.acrescentar(acrescentar.id, t, acrItens.map(i => ({ descricao: i.descricao, qtd: i.qtd }))); avisar("Acrescentado ao " + numORC(acrescentar.numero) + ". O sistema foi avisado."); setAcrescentar(null); setTexto(""); await recarregarOrcamentos(); }
+    try { await api.pedido.acrescentar(acrescentar.id, t.toUpperCase(), acrItens.map(i => ({ descricao: i.descricao, qtd: i.qtd }))); avisar("Acrescentado ao " + numORC(acrescentar.numero) + ". O sistema foi avisado."); setAcrescentar(null); setTexto(""); await recarregarOrcamentos(); }
     catch (x) { avisar("Não foi possível acrescentar: " + (x.message || x), true); } finally { setSalvando(false); }
   };
   const veicTxt = o => [exPlaca((o.veiculo || {}).placa), (o.veiculo || {}).marca, (o.veiculo || {}).modelo].filter(Boolean).join(" ");
@@ -337,7 +341,7 @@ function OSDetalhe({ o, onFechar }) {
     if (osItens.some(i => i.falta)) return avisar("Escolha a posição dos itens marcados.", true);
     const t = [osItens.map(i => (i.qtd > 1 ? i.qtd + "x " : "") + i.descricao).join("; "), texto.trim()].filter(Boolean).join(" · "); if (t.length < 3) return avisar("Marque os itens ou escreva o que é para orçar.", true);
     setSalvando(true);
-    try { await api.evento(o.id, "a_orcar", t, perfil.nome); avisar("Itens a orçar enviados ao sistema para a " + numOS(o.numero) + "."); setTexto(""); setOsItens([]); setEscrevendo(false); await carregar(); }
+    try { await api.evento(o.id, "a_orcar", t.toUpperCase(), perfil.nome); avisar("Itens a orçar enviados ao sistema para a " + numOS(o.numero) + "."); setTexto(""); setOsItens([]); setEscrevendo(false); await carregar(); }
     catch (x) { avisar("Não foi possível enviar: " + (x.message || x), true); } finally { setSalvando(false); }
   };
   const veic = o.veiculo || {};
@@ -730,7 +734,9 @@ function Servico() {
           veiculo: v ? { marca: v.marca || "", modelo: v.modelo || "", ano: String(v.ano || "") } : { marca: "", modelo: "", ano: "" },
           cliente: c ? { nome: c.nome, telefone: c.telefone || "" } : { nome: MAIUSC(cli.nome.trim()) || "DIVERSOS", telefone: tel }, itens: [] });
       } catch (x) { semOrc = " O orçamento NÃO foi criado (" + (x.message || x) + "): faça o pedido em Orçamentos."; }
-      const aviso = await pausarAnterior();   // só depois de o novo ter entrado: se algo falhar antes, nada muda no que já estava rodando
+      let aviso = "";
+      try { aviso = await pausarAnterior(); }   // só depois de o novo ter entrado: se algo falhar antes, nada muda no que já estava rodando
+      catch (x) { await atualizar(); return avisar("O serviço novo já começou; o anterior continua em andamento (não deu para pausá-lo: " + (x.message || x) + "). Pause-o à mão.", true); }
       avisar(aviso + "Entrou no sistema como orçamento para " + exPlaca(placaSem) + (c ? "" : (cli.nome.trim() ? "" : " (cliente DIVERSOS)")) + ". " + (admin ? "Aparece em Meus serviços de " + nomeAlvo + "." : "O tempo começou a contar.") + semOrc, !!semOrc);
       pl.limpar(); setServ(""); setCli({ nome: "", whats: "" }); await atualizar();
     } catch (x) { avisar("Não deu para iniciar: " + (x.message || x), true); } finally { setIniciando(false); }
@@ -740,7 +746,9 @@ function Servico() {
     setIniciando(true);
     try {
       await api.apontamentos.abrir({ ordem_id: o.id, os_numero: o.numero, perfil_id: alvo.id, perfil_nome: alvo.nome });
-      const aviso = await pausarAnterior();
+      let aviso = "";
+      try { aviso = await pausarAnterior(); }
+      catch (x) { await atualizar(); return avisar("O serviço novo já começou; o anterior continua em andamento (não deu para pausá-lo: " + (x.message || x) + "). Pause-o à mão.", true); }
       if (admin) await api.evento(o.id, "servico", "Serviço iniciado para " + alvo.nome + " por " + perfil.nome + " (app).", perfil.nome).catch(() => {});
       avisar(aviso + (admin ? "Serviço iniciado na " + numOS(o.numero) + " para " + nomeAlvo + ". Aparece em Meus serviços dele." : "Serviço iniciado na " + numOS(o.numero) + ".")); pl.limpar(); await atualizar(); }
     catch (x) { avisar("Não deu para iniciar: " + (x.message || x), true); } finally { setIniciando(false); }
@@ -919,15 +927,15 @@ function App({ usuario, nativo }) {
   useEffect(() => { recarregarServicos(); const i = setInterval(() => { if (navigator.onLine !== false && !document.hidden) recarregarServicos(); }, 60000); return () => clearInterval(i); }, []);
   const indicacoes = dados.indicacoes || [];
   // horário de uso (Sistema › Equipe): fora dele a tela trava até o horário voltar (o administrador não tem limite); o tick confere a cada minuto
+  useEffect(() => { definirVoltar(voltar); }, []);
   const acessoAgora = cfgOk ? acessoApp(cfg, usuario) : { horario: usuario.horario || null };
   const fora = usuario.papel === "admin" ? "" : foraDoHorario(acessoAgora.horario);
-  if (fora) return html`<div class="app"><header class="cab"><img class="logo" src="../icons/logo-branco-sm.png" alt="DTCar Centro Automotivo" /><span class="quem"></span><button type="button" class="ic" aria-label="Sair" onClick=${nativo.sair}><${Ic} n="exit" t=${22} /></button></header>
+  if (fora) return html`<div class="app"><header class="cab"><img class="logo" src="../icons/logo-branco-sm.png" alt="DTCar Centro Automotivo" /><span class="quem"></span><button type="button" class="sair" aria-label="Sair" onClick=${nativo.sair}><${Ic} n="exit" t=${22} /></button></header>
     <main class="folha inicio"><div class="vazio" id="fora-horario"><b>Fora do horário de uso.</b><br />${fora}</div></main></div>`;
   // telas liberadas: o que veio no login e, carregados os Ajustes, o que o administrador tem gravado agora (Sistema › Equipe)
   const liberadas = cfgOk ? acessoApp(cfg, usuario).telas : (usuario.telas || []);
   // app 2.0: "Entrada no pátio" acompanha quem tem Iniciar serviço ou Orçamento (sem mexer no cadastro de acessos do sistema); "Mais" é de todos
   const telas = [...new Set([...liberadas.filter(t => t !== "peca"), "mais", ...(liberadas.includes("servico") || liberadas.includes("orcamento") ? ["entrada"] : [])])];
-  useEffect(() => { definirVoltar(voltar); }, []);
   const ctx = { perfil: usuario, dados, cfg, telas, avisos, indicacoes, avisar, recarregar: carregar, recarregarOrcamentos, recarregarServicos, sair: nativo.sair, nativo };
   const Tela = (ROTAS[rota] && (rota === "inicio" || rota === "ajuda" || telas.includes(rota))) ? ROTAS[rota] : Inicio; // tela não liberada cai no Início
   return html`<${Ctx.Provider} value=${ctx}>

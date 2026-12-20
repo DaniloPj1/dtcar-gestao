@@ -4,7 +4,7 @@
 // Usado pelo app (app/app.js e app/telas.js) e pela tela Equipe (js/telas/admin.js). Sem window/document.
 export const TELAS_APP = [
   ["servico", "Iniciar serviço"], ["oleo", "Óleo (aplicação)"], ["orcamento", "Orçamentos (pedido)"], ["agendar", "Agendar"], ["agenda", "Agenda (lista)"],
-  ["peca", "Consultar peça por catálogo"], ["historico", "Histórico de serviços"], ["meus", "Meus serviços (quinzena)"], ["osconsulta", "Consultar O.S."],
+  ["historico", "Histórico de serviços"], ["meus", "Meus serviços (quinzena)"], ["osconsulta", "Consultar O.S."],
   // Diagnóstico: eram uma tela só e viraram família (20/11/2026). Cada uma é liberada por pessoa,
   // porque o que elas fazem é muito diferente — ler o carro e ESCREVER nele não são a mesma coisa.
   ["obd", "Diagnóstico OBD (ELM327)"],

@@ -15,7 +15,7 @@
 //   Com confirmar=false devolve a prévia e não grava. Cada gravação fica em agente_acoes (ferramenta "jarvis:…").
 // ENVIOS (ver envios.ts): preparar_envio -> aprovar_envio (código só na tela do Danilo) -> enviar. WhatsApp e e-mail, com prévia, hash e limite JARVIS_ENVIOS_DIA (padrão 20).
 // LINHA PESSOAL DO WHATSAPP (zappessoal.ts): zap_pessoal_resumo, zap_pessoal_ler {telefone, limite}, zap_pessoal_enviar {telefone, texto, confirmar}.
-// E-MAIL (vigia do Jarvis): email_buscar (só leitura da caixa da oficina, lista já filtrada, até 15 dias; nada é marcado, movido nem apagado).
+// E-MAIL (vigia do Jarvis): email_buscar (só leitura da caixa da oficina ou da pessoal, conta 2; email_conectar liga a pessoal; lista já filtrada, até 15 dias; nada é marcado, movido nem apagado).
 //   NÃO existe aqui: aprovar/recusar/excluir orçamento, enviar a cliente, escrever em O.S., estoque, dinheiro, boleto, WhatsApp, e-mail.
 //
 // Usa a chave de servidor do Supabase só para as leituras das funções originais, a cópia da consulta de placa (placa_consultas),
@@ -169,8 +169,13 @@ export async function atender(req: Request, injetar: DepsAtender = {}): Promise<
     }
     const d = { adm, chamar: injetar.chamar || chamarDoConector(adm) };
     if (tipo === "zap_pessoal") return json(await zapPessoal(c, { adm, admin: () => sessaoAdmin(adm), enviosLigados: !!injetar.chamarEnvio || Deno.env.get("JARVIS_ENVIOS_LIGADO") === "1" }));
+    if (tipo === "email_conectar") {   // só o endereço de login da caixa pessoal (conta 2, só leitura); a autorização é do Danilo, na Microsoft
+      const { data, error } = await bancoEnvio(await sessaoAdmin(adm)).functions.invoke("email", { body: { acao: "conectar", conta: 2 } });
+      if (error || !data?.url) return json({ ok: false, erro: "Não consegui preparar a conexão da caixa pessoal." });
+      return json({ ok: true, url: data.url, validade_min: data.validade_min });
+    }
     if (tipo === "email_buscar") {   // só leitura: a ferramenta email_buscar do conector, com a sessão interna de administrador (igual aos envios)
-      const args = { dias: c.dias ?? 2, limite: c.limite ?? 50, incluir: c.incluir ?? "importantes" };
+      const args = { dias: c.dias ?? 2, limite: c.limite ?? 50, incluir: c.incluir ?? "importantes", conta: c.conta ?? 1 };
       const r = injetar.chamarEnvio
         ? await injetar.chamarEnvio("email_buscar", args)
         : await chamarFerramenta(bancoEnvio(await sessaoAdmin(adm)), "email_buscar", args, ["email_buscar"]);

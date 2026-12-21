@@ -11,6 +11,8 @@
 //   MS_AUTORIDADE     — opcional; padrão "consumers" (contas pessoais). Use "common" se o registro aceitar as duas.
 
 export const ESCOPOS = "offline_access openid User.Read Mail.Read Mail.Send";
+/** Caixa pessoal do Danilo (conta 2): só ler, nunca enviar. */
+export const ESCOPOS_LEITURA = "offline_access openid User.Read Mail.Read";
 const GRAPH = "https://graph.microsoft.com/v1.0";
 const LIMITE_MS = 20000;
 
@@ -31,9 +33,9 @@ export async function desafio(verificador: string) {
   return b64url(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verificador))));
 }
 
-export function urlLogin(c: Config, estado: string, desafioPkce: string): string {
+export function urlLogin(c: Config, estado: string, desafioPkce: string, escopo = ESCOPOS): string {
   const u = new URL(`https://login.microsoftonline.com/${c.autoridade}/oauth2/v2.0/authorize`);
-  u.search = new URLSearchParams({ client_id: c.clientId, response_type: "code", redirect_uri: c.redirect, response_mode: "query", scope: ESCOPOS,
+  u.search = new URLSearchParams({ client_id: c.clientId, response_type: "code", redirect_uri: c.redirect, response_mode: "query", scope: escopo,
     state: estado, code_challenge: desafioPkce, code_challenge_method: "S256", prompt: "select_account" }).toString();
   return u.toString();
 }
@@ -50,8 +52,8 @@ async function comLimite(url: string, init: RequestInit = {}, ms = LIMITE_MS): P
 /** Erro de login que exige conectar de novo (chave vencida, revogada ou senha trocada). */
 export class PrecisaConectar extends Error {}
 
-async function pedirToken(c: Config, corpo: Record<string, string>): Promise<Tokens> {
-  const p = new URLSearchParams({ client_id: c.clientId, scope: ESCOPOS, ...corpo });
+async function pedirToken(c: Config, corpo: Record<string, string>, escopo = ESCOPOS): Promise<Tokens> {
+  const p = new URLSearchParams({ client_id: c.clientId, scope: escopo, ...corpo });
   if (c.secret) p.set("client_secret", c.secret);
   const r = await comLimite(`https://login.microsoftonline.com/${c.autoridade}/oauth2/v2.0/token`, {
     method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" }, body: p.toString() });
@@ -63,9 +65,9 @@ async function pedirToken(c: Config, corpo: Record<string, string>): Promise<Tok
   }
   return j as Tokens;
 }
-export const trocarCodigo = (c: Config, code: string, verificador: string) =>
-  pedirToken(c, { grant_type: "authorization_code", code, redirect_uri: c.redirect, code_verifier: verificador });
-export const renovar = (c: Config, refresh: string) => pedirToken(c, { grant_type: "refresh_token", refresh_token: refresh });
+export const trocarCodigo = (c: Config, code: string, verificador: string, escopo = ESCOPOS) =>
+  pedirToken(c, { grant_type: "authorization_code", code, redirect_uri: c.redirect, code_verifier: verificador }, escopo);
+export const renovar = (c: Config, refresh: string, escopo = ESCOPOS) => pedirToken(c, { grant_type: "refresh_token", refresh_token: refresh }, escopo);
 
 export class ErroGraph extends Error { constructor(public status: number, msg: string, public codigo = "") { super(msg); } }
 

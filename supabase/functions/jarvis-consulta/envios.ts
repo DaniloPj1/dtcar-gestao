@@ -158,7 +158,7 @@ export function bancoEnvio(admin: Db): Db {
     functions: {
       invoke: (nome: string, op: Json = {}) => {
         const acao = op.body && op.body.acao;
-        if ((nome === "email" && (acao === "whatsapp" || acao === "enviar")) || (nome === "zap" && acao === "processar")) return admin.functions.invoke(nome, op);
+        if ((nome === "email" && (acao === "whatsapp" || acao === "enviar" || acao === "buscar")) || (nome === "zap" && acao === "processar")) return admin.functions.invoke(nome, op);
         return Promise.resolve({ data: null, error: { message: "Função não permitida ao Jarvis: " + nome + "/" + acao } });
       },
     },

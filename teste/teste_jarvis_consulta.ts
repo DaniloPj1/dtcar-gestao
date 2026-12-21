@@ -278,6 +278,7 @@ const adminFalso: any = { rpc: (fn: string) => Promise.resolve({ data: fn, error
 const be = E.bancoEnvio(adminFalso);
 confere("banco do envio: só whatsapp_enfileirar, email(whatsapp|enviar) e zap(processar)", (await be.rpc("whatsapp_enfileirar")).data === "whatsapp_enfileirar" && (await be.rpc("receber_os")).error !== null && (await be.rpc("orcamento_aprovar")).error !== null
   && (await be.functions.invoke("email", { body: { acao: "enviar" } })).data === "email/enviar" && (await be.functions.invoke("email", { body: { acao: "backup_leitura" } })).error !== null
+  && (await be.functions.invoke("email", { body: { acao: "buscar" } })).data === "email/buscar" && (await be.functions.invoke("email", { body: { acao: "ler" } })).error !== null && (await be.functions.invoke("email", { body: { acao: "responder" } })).error !== null
   && (await be.functions.invoke("sicredi", { body: { acao: "emitir" } })).error !== null && (await be.functions.invoke("zap", { body: { acao: "processar" } })).error === null
   && (await be.functions.invoke("zap", { body: { acao: "enviar" } })).error !== null && lanca(() => be.from("ordens")) instanceof Proibido);
 confere("classificar: ações de envio permitidas, campos conferidos", classificar({ acao: "preparar_envio", canal: "whatsapp" }) === "preparar_envio" && classificar({ acao: "aprovar_envio", preview_id: "x", codigo: "1" }) === "aprovar_envio"

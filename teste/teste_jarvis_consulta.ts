@@ -14,6 +14,13 @@ for (const a of ["aprovar", "recusar", "excluir", "whatsapp_enviar_direto", "orc
   "movimentar_estoque", "produto", "whatsapp_enviar", "email_enviar", "saldo", "completa", "consultar", "transferir", ""]) {
   confere("403 para a ação " + (a || "(vazia)"), lanca(() => classificar({ acao: a })) instanceof Proibido);
 }
+confere("email_buscar: só leitura, campos e limites conferidos", classificar({ acao: "email_buscar", dias: 2 }) === "email_buscar"
+  && classificar({ acao: "email_buscar" }) === "email_buscar"
+  && lanca(() => classificar({ acao: "email_buscar", dias: 99 })) instanceof PedidoRuim
+  && lanca(() => classificar({ acao: "email_buscar", incluir: "tudo" })) instanceof PedidoRuim
+  && lanca(() => classificar({ acao: "email_buscar", pasta: "enviados" })) instanceof PedidoRuim
+  && lanca(() => classificar({ acao: "email_ler" })) instanceof Proibido
+  && lanca(() => classificar({ acao: "email_responder" })) instanceof Proibido);
 confere("placa só aceita acao e placa (forcar/completa recusados)", classificar({ acao: "placa", placa: "ABC1D23" }) === "placa"
   && lanca(() => classificar({ acao: "placa", placa: "ABC1D23", forcar: true })) instanceof PedidoRuim
   && lanca(() => classificar({ acao: "placa", placa: "ABC1D23", tipo: "completa" })) instanceof PedidoRuim);

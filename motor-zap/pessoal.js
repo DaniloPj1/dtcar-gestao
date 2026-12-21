@@ -279,7 +279,8 @@ export function criarMotorPessoal({ config, buscar = globalThis.fetch, criarSock
           if (!g) {
             // sem conteúdo nenhum = o WhatsApp mandou cifrado e a sessão deste aparelho não abriu (fica como
             // "mensagem sem conteúdo" no diagnóstico; se virar regra, é vincular de novo)
-            if (!m.key.fromMe && !conteudo(m)) { st.semConteudo++; if (st.semConteudo <= 5) log("mensagem sem conteúdo (não decifrada) de", telefoneDaChave(m.key) || m.key.remoteJid, "stub", m.messageStubType || 0); }
+            // só o stub CIPHERTEXT (2) é "não decifrada"; aviso interno (código de segurança mudou etc.) não conta
+            if (!m.key.fromMe && !conteudo(m) && Number(m.messageStubType) === Number(proto.WebMessageInfo.StubType.CIPHERTEXT)) { st.semConteudo++; if (st.semConteudo <= 5) log("mensagem sem conteúdo (não decifrada) de", telefoneDaChave(m.key) || m.key.remoteJid, "stub", m.messageStubType || 0); }
             continue;
           }
           // A PORTA: contato fora da lista branca não sai do tablet

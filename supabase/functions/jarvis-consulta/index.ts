@@ -14,6 +14,7 @@
 // GRAVAÇÕES (ver gravacoes.ts): agendar, orcamento_buscar, orcamento_salvar (só enquanto é orçamento), minhas_gravacoes, salvar_cadastro (só criar, v89).
 //   Com confirmar=false devolve a prévia e não grava. Cada gravação fica em agente_acoes (ferramenta "jarvis:…").
 // ENVIOS (ver envios.ts): preparar_envio -> aprovar_envio (código só na tela do Danilo) -> enviar. WhatsApp e e-mail, com prévia, hash e limite JARVIS_ENVIOS_DIA (padrão 20).
+// E-MAIL (vigia do Jarvis): email_buscar (só leitura da caixa da oficina, lista já filtrada, até 15 dias; nada é marcado, movido nem apagado).
 //   NÃO existe aqui: aprovar/recusar/excluir orçamento, enviar a cliente, escrever em O.S., estoque, dinheiro, boleto, WhatsApp, e-mail.
 //
 // Usa a chave de servidor do Supabase só para as leituras das funções originais, a cópia da consulta de placa (placa_consultas),
@@ -165,6 +166,13 @@ export async function atender(req: Request, injetar: DepsAtender = {}): Promise<
       }));
     }
     const d = { adm, chamar: injetar.chamar || chamarDoConector(adm) };
+    if (tipo === "email_buscar") {   // só leitura: a ferramenta email_buscar do conector, com a sessão interna de administrador (igual aos envios)
+      const args = { dias: c.dias ?? 2, limite: c.limite ?? 50, incluir: c.incluir ?? "importantes" };
+      const r = injetar.chamarEnvio
+        ? await injetar.chamarEnvio("email_buscar", args)
+        : await chamarFerramenta(bancoEnvio(await sessaoAdmin(adm)), "email_buscar", args, ["email_buscar"]);
+      return json(r.ok ? { ok: true, ...(r.dados || {}) } : { ok: false, erro: r.erro || "Falha ao ler o e-mail." });
+    }
     if (tipo === "preparar_envio" || tipo === "aprovar_envio" || tipo === "enviar") {
       // Os envios só ligam com o segredo JARVIS_ENVIOS_LIGADO=1 (depois que a tela do botão "Enviar" estiver pronta e testada).
       if (!injetar.chamarEnvio && Deno.env.get("JARVIS_ENVIOS_LIGADO") !== "1") return json({ ok: false, erro: "Os envios do Jarvis ainda estão desligados." }, 403);

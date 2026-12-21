@@ -26,7 +26,7 @@ const CAMPOS_EMAIL = new Set(["acao", "canal", "para", "assunto", "texto", "anex
 /** O que da prévia do conector entra no sha256 (o resto, como o tamanho da fila, muda de um minuto para o outro) */
 const ESTAVEL = ["texto", "telefone", "cliente", "ordem_numero", "para", "cc", "assunto", "anexo", "anexos", "arquivos", "pdf", "de"];
 
-export type ChamarEnvio = (ferramenta: "whatsapp_enviar" | "email_enviar", args: Json) => Promise<{ ok: boolean; dados?: any; erro?: string }>;
+export type ChamarEnvio = (ferramenta: "whatsapp_enviar" | "email_enviar" | "email_buscar", args: Json) => Promise<{ ok: boolean; dados?: any; erro?: string }>;
 export type DepsEnvio = { adm: Db; chamar: ChamarEnvio; agora?: () => Date; limiteDia: number; gerarCodigo?: () => string };
 
 export async function sha256(s: string): Promise<string> {

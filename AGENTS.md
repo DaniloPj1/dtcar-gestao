@@ -1073,6 +1073,8 @@ Segundo app mobile (o primeiro, `mecanico/`, foi aposentado em 19/12/2026), para
 6. Não mexer em `CNAME`, nas configurações do GitHub Pages, nem nos segredos do repositório.
 7. Revisão cruzada: quando um agente faz a mudança, o outro revisa o PR (regras acima, textos em português, teste passando) antes do Danilo aprovar.
 
+- **Jarvis preenche custo em branco (v94, pedido do Danilo em 21/12/2026):** ação `os_custo` da `jarvis-consulta` → `jarvis_fazer_os_custo` (`supabase/v94.sql`). Só `custo_unit` de peça ou terceiro SEM custo em O.S. aberta; prévia antes de gravar. Teste: `deno run -A teste/teste_jarvis_consulta.ts`.
+
 ### Compras — preço por fornecedor pela placa, carrinho e pedidos (v59 + v165, pedido do Danilo em 16/11/2026) — etapa 1
 - **Ideia do Danilo:** pesquisar a peça pela PLACA do carro (essencial) ou pelo código/descrição, ver o preço de cada fornecedor numa tela só para
   comparar, pôr no carrinho e, ao comprar, o carrinho vira **um pedido por fornecedor**, que ele finaliza em cada fornecedor depois (site, WhatsApp

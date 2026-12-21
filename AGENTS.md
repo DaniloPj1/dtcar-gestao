@@ -353,6 +353,18 @@ Tudo o que aparece na tela, nos textos e nos comentários do código fica em **p
   Tabelas novas (`_pin`, `_coletas`) fora do backup, do banco do PC e da restauração (log operacional) e em `BLOQUEADAS` do conector. Depende do
   Danilo: rodar `supabase/v78.sql`, etiqueta **`motor-v3.15`**, reiniciar o tablet, publicar `zap` e `agente` (BLOQUEADAS mudou). Testes:
   `bash teste/teste_v78.sh`, `node teste/teste_pessoal.mjs`, `python3 teste/teste_central.py`, `python3 teste/teste_zap_pessoal.py`.
+  **Motor 1.5 (21/12/2026, sem SQL): o robô parou de guardar mensagem por 11 dias e ninguém via por quê.** Da última guardada (10/12, 9h19)
+  até 21/12 o sinal dizia "conectado" com 0 recebidas, enquanto o banco recebia chaves de sessão de grupo o tempo todo. A causa provável
+  (não dava para confirmar: o tablet não tem como ser olhado da oficina) é o `messages.upsert` tipo **"append"**: a biblioteca entrega assim
+  TUDO o que o WhatsApp guardou enquanto o aparelho estava fora do ar (`node.attrs.offline`), não só o histórico, e o motor descartava o
+  tipo inteiro — numa conexão que cai e volta, nenhuma mensagem é "notify". Agora o "append" **entra** (filtro do tablet igual; mensagem
+  antiga demais continua sem resposta pelo `idade_max_min` do banco), menos a mensagem que ESTE robô mandou, descartada pelo id
+  (`enviadasIds`; a Central continua lendo a resposta do robô pela fila, não por "de mim"). Junto: `enviarTexto` devolve o id como TEXTO e
+  o motor lia `r.key.id` — o `msg_id` da resposta nunca chegava ao banco (corrigido); mensagem individual que chega **sem conteúdo**
+  (não decifrada, `messageStubType` 2) é contada em `sem_conteudo`; e o sinal (`motor_info`) leva `recebidas_offline`, `sem_conteudo`,
+  `conexoes`, `ultimo_fechamento`, `ultima_recebida` e as últimas 25 linhas do registro do tablet (`log`) — a aba **Conexão** da Central
+  mostra tudo isso, o aviso vermelho "o robô está recebendo mensagens que não consegue ler" (3+ sem conteúdo e metade do que chegou:
+  desconectar e vincular de novo) e o registro num quadro fechado. Etiqueta **`motor-v3.16`**; o tablet troca sozinho no reinício de 12 h.
   **Ainda não feito (etapa 2):** a IA conversando no lugar do texto gravado (pegar placa, reclamação e agendamento e gravar
   na Agenda, como o v69 faz com o grupo), transcrição do áudio recebido nesta linha (hoje o áudio entra como "[audio]", como
   na linha da oficina antes do v32; a chave `transcrever` já existe no `cfg.zapPessoal` e no sinal do motor, mas ainda não

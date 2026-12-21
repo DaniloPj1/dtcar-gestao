@@ -45,7 +45,7 @@ const txt = (s: unknown) => (typeof s === "string" || typeof s === "number" ? St
 const normPlaca = (p: unknown) => String(p ?? "").toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 7);
 const soCampos = (c: Json, ok: Set<string>) => { const x = Object.keys(c).find((k) => !ok.has(k)); if (x) throw new PedidoRuim("Campo não aceito: " + x + "."); };
 
-export type Tipo = "placa" | "cpf" | "agendar" | "orcamento_buscar" | "orcamento_salvar" | "os_abrir" | "os_lancar" | "os_tecnico" | "os_custo" | "cadastro" | "minhas_gravacoes" | "preparar_envio" | "aprovar_envio" | "enviar";
+export type Tipo = "placa" | "cpf" | "agendar" | "orcamento_buscar" | "orcamento_salvar" | "os_abrir" | "os_lancar" | "os_tecnico" | "os_custo" | "cadastro" | "minhas_gravacoes" | "preparar_envio" | "aprovar_envio" | "enviar" | "whatsapp_leitura";
 /** O pedido é de uma ação permitida? Ação desconhecida ou proibida: Proibido (403). Campo fora da lista: PedidoRuim (400). */
 export function classificar(corpo: unknown): Tipo {
   if (!corpo || typeof corpo !== "object" || Array.isArray(corpo)) throw new PedidoRuim("Pedido inválido.");
@@ -71,6 +71,10 @@ export function classificar(corpo: unknown): Tipo {
     case "preparar_envio": return "preparar_envio";   // os campos são conferidos em envios.ts (conferirEnvio)
     case "aprovar_envio": soCampos(c, new Set(["acao", "preview_id", "codigo"])); return "aprovar_envio";
     case "enviar": soCampos(c, new Set(["acao", "preview_id"])); return "enviar";
+    // Leitura do WhatsApp da oficina (pedido do Danilo 21/12/2026): só ler. Nunca marca como lida, nunca envia.
+    case "whatsapp_situacao": soCampos(c, new Set(["acao"])); return "whatsapp_leitura";
+    case "whatsapp_conversas": soCampos(c, new Set(["acao", "so_nao_lidas", "limite"])); return "whatsapp_leitura";
+    case "whatsapp_ler": soCampos(c, new Set(["acao", "telefone", "limite"])); if (typeof c.telefone !== "string") throw new PedidoRuim("Informe o telefone."); return "whatsapp_leitura";
     default: throw new Proibido("Ação não permitida ao Jarvis.");
   }
 }

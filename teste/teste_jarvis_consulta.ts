@@ -23,6 +23,10 @@ for (const k of ["itens_fora", "motivo", "aprovado_por", "forma_aprovacao"]) con
 confere("orcamento_salvar com campo estranho: 400", lanca(() => classificar({ acao: "orcamento_salvar", situacao: "aprovado" })) instanceof PedidoRuim);
 confere("ações permitidas passam", classificar({ acao: "orcamento_salvar", numero: 1, itens_incluir: [] }) === "orcamento_salvar" && classificar({ acao: "agendar", data: "2026-12-10" }) === "agendar"
   && classificar({ acao: "orcamento_buscar" }) === "orcamento_buscar" && classificar({ acao: "minhas_gravacoes" }) === "minhas_gravacoes");
+confere("leitura do WhatsApp passa e é só leitura", classificar({ acao: "whatsapp_situacao" }) === "whatsapp_leitura" && classificar({ acao: "whatsapp_conversas", limite: 5 }) === "whatsapp_leitura"
+  && classificar({ acao: "whatsapp_ler", telefone: "27999990000" }) === "whatsapp_leitura"
+  && lanca(() => classificar({ acao: "whatsapp_ler", telefone: "1", marcar_lidas: true })) instanceof PedidoRuim
+  && lanca(() => classificar({ acao: "whatsapp_ler" })) instanceof PedidoRuim);
 
 // ---------- banco falso
 type Linha = Record<string, any>;

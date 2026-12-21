@@ -14,6 +14,7 @@
 // GRAVAÇÕES (ver gravacoes.ts): agendar, orcamento_buscar, orcamento_salvar (só enquanto é orçamento), minhas_gravacoes, salvar_cadastro (só criar, v89).
 //   Com confirmar=false devolve a prévia e não grava. Cada gravação fica em agente_acoes (ferramenta "jarvis:…").
 // ENVIOS (ver envios.ts): preparar_envio -> aprovar_envio (código só na tela do Danilo) -> enviar. WhatsApp e e-mail, com prévia, hash e limite JARVIS_ENVIOS_DIA (padrão 20).
+// LEITURA DO WHATSAPP: whatsapp_situacao, whatsapp_conversas {so_nao_lidas, limite}, whatsapp_ler {telefone, limite} — só leitura, não marca como lida.
 //   NÃO existe aqui: aprovar/recusar/excluir orçamento, enviar a cliente, escrever em O.S., estoque, dinheiro, boleto, WhatsApp, e-mail.
 //
 // Usa a chave de servidor do Supabase só para as leituras das funções originais, a cópia da consulta de placa (placa_consultas),
@@ -27,7 +28,7 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 import * as placa from "../placa/index.ts";
 import * as cpf from "../cpf/index.ts";
-import { aprovarEnvio, bancoEnvio, enviar, prepararEnvio, type ChamarEnvio } from "./envios.ts";
+import { aprovarEnvio, bancoEnvio, bancoLeituraWhats, enviar, prepararEnvio, type ChamarEnvio } from "./envios.ts";
 import { agendar, cadastro, chamarDoConector, chamarFerramenta, classificar, minhasGravacoes, orcamentoBuscar, orcamentoSalvar, osAbrir, osCusto, osLancar, osTecnico, PedidoRuim, Proibido, type Chamar } from "./gravacoes.ts";
 
 // deno-lint-ignore no-explicit-any
@@ -171,6 +172,14 @@ export async function atender(req: Request, injetar: DepsAtender = {}): Promise<
       const limite = Number(Deno.env.get("JARVIS_ENVIOS_DIA") || 20);
       const de = { adm, limiteDia: limite > 0 ? Math.floor(limite) : 20, chamar: injetar.chamarEnvio || chamarEnvioDoConector(adm) };
       return json(tipo === "preparar_envio" ? await prepararEnvio(c, de) : tipo === "aprovar_envio" ? await aprovarEnvio(c, de) : await enviar(c, de));
+    }
+    if (tipo === "whatsapp_leitura") {
+      const ferr = c.acao === "whatsapp_situacao" ? "whatsapp_situacao" : c.acao === "whatsapp_conversas" ? "whatsapp_conversas" : "whatsapp_ler";
+      const args: Json = {};
+      for (const k of ["so_nao_lidas", "limite", "telefone"]) if (c[k] !== undefined) args[k] = c[k];
+      if (ferr === "whatsapp_ler") args.marcar_lidas = false;
+      const r = await chamarFerramenta(bancoLeituraWhats(await sessaoAdmin(adm)), ferr, args, ["whatsapp_situacao", "whatsapp_conversas", "whatsapp_ler"]);
+      return json(r.ok ? { ok: true, dados: r.dados } : { ok: false, erro: r.erro });
     }
     if (tipo === "agendar") return json(await agendar(c, d));
     if (tipo === "orcamento_buscar") return json(await orcamentoBuscar(c, d));

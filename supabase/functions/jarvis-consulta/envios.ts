@@ -165,3 +165,22 @@ export function bancoEnvio(admin: Db): Db {
     from: (t: string) => { throw new Proibido("Tabela não permitida ao Jarvis no envio: " + t); },
   };
 }
+
+/** Leitura do WhatsApp da oficina: só as três consultas, com o login de administrador interno. NÃO marca como lida (a oficina continua vendo "não lida"). */
+export function bancoLeituraWhats(admin: Db): Db {
+  const PERMITIDAS = new Set(["whatsapp_resumo", "whatsapp_conversas", "whatsapp_mensagens_de"]);
+  return {
+    rpc: (fn: string, args: Json = {}) => {
+      if (fn === "agente_exige_admin") return Promise.resolve({ data: null, error: null });
+      if (!PERMITIDAS.has(fn)) return Promise.resolve({ data: null, error: { message: "Função não permitida ao Jarvis: " + fn } });
+      return admin.rpc(fn, fn === "whatsapp_mensagens_de" ? { ...args, p_marcar_lidas: false } : args);
+    },
+    functions: {
+      invoke: (nome: string, op: Json = {}) => {
+        if (nome === "zap" && op.body && op.body.acao === "processar") return admin.functions.invoke(nome, op);
+        return Promise.resolve({ data: null, error: { message: "Função não permitida ao Jarvis: " + nome } });
+      },
+    },
+    from: (t: string) => { throw new Proibido("Tabela não permitida ao Jarvis na leitura do WhatsApp: " + t); },
+  };
+}

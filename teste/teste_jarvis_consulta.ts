@@ -89,6 +89,23 @@ const base = () => ({
   confere("banco restrito: cadastro e técnico em funções separadas", rr.join() === "jarvis_fazer_cadastro,jarvis_fazer_os_tecnico", rr.join());
 }
 
+// ---------- custo da peça (v94): só id e custo_unit
+{
+  const ch: any[] = [];
+  const dd: any = { adm: bancoFalso(base()), chamar: async (f: string, a: any) => { ch.push({ f, a }); return { ok: true, dados: { gravado: a.confirmar === true } }; } };
+  confere("os_custo passa", classificar({ acao: "os_custo", numero: 1, itens: [] }) === "os_custo");
+  confere("os_custo com campo estranho: 400", lanca(() => classificar({ acao: "os_custo", numero: 1, itens: [], dados: {} })) instanceof PedidoRuim);
+  confere("alterar_os segue proibida ao Jarvis", lanca(() => classificar({ acao: "alterar_os", numero: 1 })) instanceof Proibido);
+  await G.osCusto({ numero: 1992, itens: [{ id: "i1", custo_unit: 12.345 }] }, dd);
+  confere("os_custo: prévia por padrão, só itens_alterar com custo", ch[0].f === "alterar_os" && JSON.stringify(Object.keys(ch[0].a).sort()) === JSON.stringify(["confirmar", "itens_alterar", "numero", "pedido"]) && ch[0].a.confirmar === false && JSON.stringify(ch[0].a.itens_alterar) === '[{"id":"i1","custo_unit":12.35}]', JSON.stringify(ch[0]));
+  for (const ruim of [[{ id: "i1", custo_unit: 0 }], [{ id: "i1", custo_unit: "5" }], [{ id: "i1", custo_unit: 5, valor_unit: 9 }], [{ custo_unit: 5 }], []]) {
+    confere("os_custo item ruim: 400 " + JSON.stringify(ruim), await G.osCusto({ numero: 1, itens: ruim }, dd).then(() => false, (e: any) => e instanceof PedidoRuim));
+  }
+  const rr: string[] = []; const br = bancoRestrito({ rpc: (f: string) => { rr.push(f); return Promise.resolve({}); }, from: () => ({}) });
+  await br.rpc("agente_fazer", { p_acao: "alterar_os", p: { numero: 1, itens_alterar: [{}] } }); await br.rpc("agente_fazer", { p_acao: "alterar_os", p: { numero: 1, dados: { tecnico: "a" } } });
+  confere("banco restrito: custo vai para a função do custo", rr.join() === "jarvis_fazer_os_custo,jarvis_fazer_os_tecnico", rr.join());
+}
+
 // ---------- agendar
 let adm = bancoFalso(base()), chamadas: any[] = [];
 const chamar = async (f: string, a: any) => { chamadas.push({ f, a }); return { ok: true, dados: { gravado: a.confirmar === true, eco: a } }; };

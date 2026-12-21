@@ -30,6 +30,21 @@ for (const k of ["itens_fora", "motivo", "aprovado_por", "forma_aprovacao"]) con
 confere("orcamento_salvar com campo estranho: 400", lanca(() => classificar({ acao: "orcamento_salvar", situacao: "aprovado" })) instanceof PedidoRuim);
 confere("ações permitidas passam", classificar({ acao: "orcamento_salvar", numero: 1, itens_incluir: [] }) === "orcamento_salvar" && classificar({ acao: "agendar", data: "2026-12-10" }) === "agendar"
   && classificar({ acao: "orcamento_buscar" }) === "orcamento_buscar" && classificar({ acao: "minhas_gravacoes" }) === "minhas_gravacoes");
+confere("linha pessoal do WhatsApp: ler/resumo/enviar passam; campo estranho e sem telefone recusados", classificar({ acao: "zap_pessoal_resumo" }) === "zap_pessoal"
+  && classificar({ acao: "zap_pessoal_ler", telefone: "27999990000" }) === "zap_pessoal" && classificar({ acao: "zap_pessoal_enviar", telefone: "27999990000", texto: "oi", confirmar: false }) === "zap_pessoal"
+  && lanca(() => classificar({ acao: "zap_pessoal_ler" })) instanceof PedidoRuim && lanca(() => classificar({ acao: "zap_pessoal_enviar", telefone: "1", texto: "x", grupo: "y" })) instanceof PedidoRuim);
+{
+  const Z: any = await import("../supabase/functions/jarvis-consulta/zappessoal.ts");
+  const chamadas: any[] = [];
+  const admin = async () => ({ rpc: async (fn: string, a: any) => { chamadas.push([fn, a]); return { data: { id: 7, repetida: false }, error: null }; } });
+  const p = await Z.zapPessoal({ acao: "zap_pessoal_enviar", telefone: "(27) 99769-6545", texto: " oi " }, { adm: {}, admin, enviosLigados: true });
+  confere("zap pessoal: sem confirmar só dá a prévia e não envia", p.ok && p.enviada === false && p.previa.telefone === "5527997696545" && chamadas.length === 0);
+  const e = await Z.zapPessoal({ acao: "zap_pessoal_enviar", telefone: "27997696545", texto: "oi", confirmar: true }, { adm: {}, admin, enviosLigados: true });
+  confere("zap pessoal: confirmar=true enfileira pela função do sistema", e.enviada === true && chamadas[0][0] === "whatsapp_pessoal_enviar" && chamadas[0][1].p_texto === "oi");
+  confere("zap pessoal: envios desligados = 403", (await Z.zapPessoal({ acao: "zap_pessoal_enviar", telefone: "27997696545", texto: "oi", confirmar: true }, { adm: {}, admin, enviosLigados: false }).catch((x: any) => x)) instanceof Proibido);
+  confere("zap pessoal: texto vazio e grande recusados", (await Z.zapPessoal({ acao: "zap_pessoal_enviar", telefone: "27997696545", texto: " " }, { adm: {}, admin, enviosLigados: true }).catch((x: any) => x)) instanceof PedidoRuim
+    && (await Z.zapPessoal({ acao: "zap_pessoal_enviar", telefone: "27997696545", texto: "a".repeat(1201) }, { adm: {}, admin, enviosLigados: true }).catch((x: any) => x)) instanceof PedidoRuim);
+}
 
 // ---------- banco falso
 type Linha = Record<string, any>;

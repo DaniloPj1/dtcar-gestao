@@ -21,6 +21,7 @@ export class Proibido extends Error {}
 /** Pedido permitido mas mal formado (HTTP 400) */
 export class PedidoRuim extends Error {}
 
+import { CAMPOS_ZAP_PESSOAL } from "./zappessoal.ts";
 export const SIT_EDITAVEL = ["elaboracao", "enviado"];
 export const MARCA_HISTORICO = "Jarvis (ordem do Danilo)";
 const TABELAS_LEITURA = new Set(["orcamentos", "orcamento_itens", "clientes", "veiculos", "config"]);
@@ -45,7 +46,7 @@ const txt = (s: unknown) => (typeof s === "string" || typeof s === "number" ? St
 const normPlaca = (p: unknown) => String(p ?? "").toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 7);
 const soCampos = (c: Json, ok: Set<string>) => { const x = Object.keys(c).find((k) => !ok.has(k)); if (x) throw new PedidoRuim("Campo não aceito: " + x + "."); };
 
-export type Tipo = "placa" | "cpf" | "agendar" | "orcamento_buscar" | "orcamento_salvar" | "os_abrir" | "os_lancar" | "os_tecnico" | "os_custo" | "cadastro" | "minhas_gravacoes" | "preparar_envio" | "aprovar_envio" | "enviar" | "email_buscar";
+export type Tipo = "placa" | "cpf" | "agendar" | "orcamento_buscar" | "orcamento_salvar" | "os_abrir" | "os_lancar" | "os_tecnico" | "os_custo" | "cadastro" | "minhas_gravacoes" | "preparar_envio" | "aprovar_envio" | "enviar" | "email_buscar" | "zap_pessoal";
 /** O pedido é de uma ação permitida? Ação desconhecida ou proibida: Proibido (403). Campo fora da lista: PedidoRuim (400). */
 export function classificar(corpo: unknown): Tipo {
   if (!corpo || typeof corpo !== "object" || Array.isArray(corpo)) throw new PedidoRuim("Pedido inválido.");
@@ -68,6 +69,11 @@ export function classificar(corpo: unknown): Tipo {
       soCampos(c, CAMPOS_CADASTRO); return "cadastro";
     }
     case "minhas_gravacoes": soCampos(c, CAMPOS_MINHAS); return "minhas_gravacoes";
+    case "zap_pessoal_resumo": case "zap_pessoal_ler": case "zap_pessoal_enviar": {   // linha pessoal do WhatsApp (zappessoal.ts)
+      soCampos(c, CAMPOS_ZAP_PESSOAL[c.acao as string]);
+      if (c.acao !== "zap_pessoal_resumo" && typeof c.telefone !== "string") throw new PedidoRuim("Informe o telefone.");
+      return "zap_pessoal";
+    }
     case "email_buscar": {   // vigia de e-mail do Jarvis: SÓ LEITURA da caixa da oficina (lista já filtrada; nada é marcado, movido nem apagado)
       soCampos(c, new Set(["acao", "dias", "limite", "incluir"]));
       if (c.dias !== undefined && (!Number.isInteger(c.dias) || (c.dias as number) < 1 || (c.dias as number) > 15)) throw new PedidoRuim("Dias: de 1 a 15.");

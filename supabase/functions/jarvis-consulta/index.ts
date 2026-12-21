@@ -14,6 +14,7 @@
 // GRAVAÇÕES (ver gravacoes.ts): agendar, orcamento_buscar, orcamento_salvar (só enquanto é orçamento), minhas_gravacoes, salvar_cadastro (só criar, v89).
 //   Com confirmar=false devolve a prévia e não grava. Cada gravação fica em agente_acoes (ferramenta "jarvis:…").
 // ENVIOS (ver envios.ts): preparar_envio -> aprovar_envio (código só na tela do Danilo) -> enviar. WhatsApp e e-mail, com prévia, hash e limite JARVIS_ENVIOS_DIA (padrão 20).
+// LINHA PESSOAL DO WHATSAPP (zappessoal.ts): zap_pessoal_resumo, zap_pessoal_ler {telefone, limite}, zap_pessoal_enviar {telefone, texto, confirmar}.
 // E-MAIL (vigia do Jarvis): email_buscar (só leitura da caixa da oficina, lista já filtrada, até 15 dias; nada é marcado, movido nem apagado).
 //   NÃO existe aqui: aprovar/recusar/excluir orçamento, enviar a cliente, escrever em O.S., estoque, dinheiro, boleto, WhatsApp, e-mail.
 //
@@ -29,6 +30,7 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 import * as placa from "../placa/index.ts";
 import * as cpf from "../cpf/index.ts";
 import { aprovarEnvio, bancoEnvio, enviar, prepararEnvio, type ChamarEnvio } from "./envios.ts";
+import { zapPessoal } from "./zappessoal.ts";
 import { agendar, cadastro, chamarDoConector, chamarFerramenta, classificar, minhasGravacoes, orcamentoBuscar, orcamentoSalvar, osAbrir, osCusto, osLancar, osTecnico, PedidoRuim, Proibido, type Chamar } from "./gravacoes.ts";
 
 // deno-lint-ignore no-explicit-any
@@ -166,6 +168,7 @@ export async function atender(req: Request, injetar: DepsAtender = {}): Promise<
       }));
     }
     const d = { adm, chamar: injetar.chamar || chamarDoConector(adm) };
+    if (tipo === "zap_pessoal") return json(await zapPessoal(c, { adm, admin: () => sessaoAdmin(adm), enviosLigados: !!injetar.chamarEnvio || Deno.env.get("JARVIS_ENVIOS_LIGADO") === "1" }));
     if (tipo === "email_buscar") {   // só leitura: a ferramenta email_buscar do conector, com a sessão interna de administrador (igual aos envios)
       const args = { dias: c.dias ?? 2, limite: c.limite ?? 50, incluir: c.incluir ?? "importantes" };
       const r = injetar.chamarEnvio

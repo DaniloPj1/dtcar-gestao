@@ -779,6 +779,7 @@ export function criarServidor(db: Banco): McpServer {
       pasta: z.enum(["entrada", "arquivo", "enviados", "todas"]).default("entrada"),
       incluir: z.enum(["importantes", "fora", "todos"]).default("importantes"),
       limite: z.number().int().min(1).max(50).default(20),
+      conta: z.number().int().min(1).max(2).default(1).describe("1 = e-mail da oficina (padrão); 2 = caixa pessoal do Danilo (só leitura, se conectada)"),
     }),
     annotations: LEITURA,
   }, async (p) => resposta(await email({ acao: "buscar", ...p })));

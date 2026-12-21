@@ -75,11 +75,17 @@ export function classificar(corpo: unknown): Tipo {
       return "zap_pessoal";
     }
     case "email_buscar": {   // vigia de e-mail do Jarvis: SÓ LEITURA da caixa da oficina (lista já filtrada; nada é marcado, movido nem apagado)
-      soCampos(c, new Set(["acao", "dias", "limite", "incluir"]));
+      soCampos(c, new Set(["acao", "dias", "limite", "incluir", "conta"]));
+      if (c.conta !== undefined && c.conta !== 1 && c.conta !== 2) throw new PedidoRuim("Conta: 1 (oficina) ou 2 (pessoal).");
       if (c.dias !== undefined && (!Number.isInteger(c.dias) || (c.dias as number) < 1 || (c.dias as number) > 15)) throw new PedidoRuim("Dias: de 1 a 15.");
       if (c.limite !== undefined && (!Number.isInteger(c.limite) || (c.limite as number) < 1 || (c.limite as number) > 50)) throw new PedidoRuim("Limite: de 1 a 50.");
       if (c.incluir !== undefined && !["importantes", "fora", "todos"].includes(c.incluir as string)) throw new PedidoRuim("Incluir: importantes, fora ou todos.");
       return "email_buscar";
+    }
+    case "email_conectar": {   // devolve só o endereço de login da Microsoft da caixa PESSOAL (conta 2, só leitura); quem autoriza é o Danilo, no navegador
+      soCampos(c, new Set(["acao", "conta"]));
+      if (c.conta !== 2) throw new Proibido("Só a caixa pessoal (conta 2) pode ser conectada pelo Jarvis.");
+      return "email_conectar";
     }
     case "preparar_envio": return "preparar_envio";   // os campos são conferidos em envios.ts (conferirEnvio)
     case "aprovar_envio": soCampos(c, new Set(["acao", "preview_id", "codigo"])); return "aprovar_envio";

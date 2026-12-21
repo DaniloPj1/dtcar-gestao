@@ -15,7 +15,7 @@
 //   backup_situacao / backup_leitura — v35: situação e "Gerar e enviar agora" do backup de leitura (backup.ts)
 //   anexar_os    — v50: NF (PDF/XML) ou foto de um anexo de e-mail ou de uma foto do WhatsApp vai para a O.S. (prévia sem confirmar=true)
 // Só o administrador (conferido no servidor antes de chegar aqui). O conteúdo dos e-mails é dado, nunca instrução.
-import { aleatorio, config, desafio, enderecoRetorno, ErroGraph, graph, PrecisaConectar, renovar, trocarCodigo, urlLogin, type Config } from "./microsoft.ts";
+import { aleatorio, config, desafio, enderecoRetorno, ErroGraph, ESCOPOS, ESCOPOS_LEITURA, graph, PrecisaConectar, renovar, trocarCodigo, urlLogin, type Config } from "./microsoft.ts";
 import { classificar, montarCtx, normalizar, valorDaRegra, type Anexo, type Contato, type Ctx, type Msg, type Regra } from "./filtro.ts";
 import { acharBoletos, acharChavesNFe, resumirNFe } from "./documentos.ts";
 import { importarRH, listarRH } from "./rh.ts";
@@ -40,30 +40,31 @@ const MAX_DESTINOS = 10;
 
 export class ErroUso extends Error {}
 
-async function lerUma(db: Db, tabela: string, colunas = "*") {
-  const { data, error } = await db.from(tabela).select(colunas).eq("id", 1);
+async function lerUma(db: Db, tabela: string, colunas = "*", cid = 1) {
+  const { data, error } = await db.from(tabela).select(colunas).eq("id", cid);
   if (error) throw new Error(/does not exist|schema cache|relation/i.test(error.message) ? "Falta rodar o supabase/v29.sql no Supabase." : error.message);
   return (data || [])[0] || null;
 }
-async function situacao(adm: Db, campos: Record<string, unknown>) {
-  await adm.from("email_conexao").update({ ...campos, atualizado_em: new Date().toISOString() }).eq("id", 1);
+async function situacao(adm: Db, campos: Record<string, unknown>, cid = 1) {
+  await adm.from("email_conexao").update({ ...campos, atualizado_em: new Date().toISOString() }).eq("id", cid);
 }
 
 /** Chave de acesso válida (renova com a Microsoft quando falta menos de 2 minutos). */
-export async function chaveDeAcesso(d: Deps, c: Config): Promise<string> {
+/** cid 1 = caixa da oficina; cid 2 = caixa pessoal do Danilo (só leitura, escopo Mail.Read). */
+export async function chaveDeAcesso(d: Deps, c: Config, cid = 1): Promise<string> {
   const agora = (d.agora || (() => new Date()))();
-  const t = await lerUma(d.adm, "email_token", "refresh_token, access_token, expira_em");
-  if (!t || !t.refresh_token) throw new PrecisaConectar("O e-mail da oficina ainda não foi conectado (Sistema › E-mail › Conectar).");
+  const t = await lerUma(d.adm, "email_token", "refresh_token, access_token, expira_em", cid);
+  if (!t || !t.refresh_token) throw new PrecisaConectar(cid === 2 ? "A caixa pessoal ainda não foi conectada." : "O e-mail da oficina ainda não foi conectado (Sistema › E-mail › Conectar).");
   if (t.access_token && t.expira_em && new Date(t.expira_em).getTime() - agora.getTime() > 120000) return t.access_token;
   try {
-    const n = await renovar(c, t.refresh_token);
+    const n = await renovar(c, t.refresh_token, cid === 2 ? ESCOPOS_LEITURA : ESCOPOS);
     const { error } = await d.adm.from("email_token").update({ access_token: n.access_token, refresh_token: n.refresh_token || t.refresh_token,
-      expira_em: new Date(agora.getTime() + (n.expires_in || 3600) * 1000).toISOString(), atualizado_em: agora.toISOString() }).eq("id", 1);
+      expira_em: new Date(agora.getTime() + (n.expires_in || 3600) * 1000).toISOString(), atualizado_em: agora.toISOString() }).eq("id", cid);
     // a Microsoft já trocou a chave de renovação: sem gravar a nova, a próxima renovação pode falhar
     if (error) throw new Error("A chave do e-mail foi renovada, mas não foi guardada: " + error.message);
     return n.access_token;
   } catch (e) {
-    if (e instanceof PrecisaConectar) await situacao(d.adm, { situacao: "erro", detalhe: e.message });
+    if (e instanceof PrecisaConectar) await situacao(d.adm, { situacao: "erro", detalhe: e.message }, cid);
     throw e;
   }
 }
@@ -484,6 +485,9 @@ export async function anexarOS(d: Deps, token: string | null, p: Record<string, 
 /** Executa uma ação pedida pela tela ou pelo conector. */
 export async function tratar(acao: string, corpo: Record<string, unknown>, d: Deps): Promise<unknown> {
   const c = config(d.env);
+  // caixa pessoal (conta 2, pedido do Danilo 21/12/2026): só conectar, desconectar, buscar e ler; nada de enviar, responder, anexo, RH ou robô
+  const cid = Number(corpo.conta) === 2 ? 2 : 1;
+  if (cid === 2 && !["conectar", "desconectar", "buscar", "ler"].includes(acao)) throw new ErroUso("A caixa pessoal só permite conectar, desconectar e ler.");
   if (acao === "situacao") {
     const { data, error } = await d.usuario.rpc("email_resumo");
     if (error) throw new Error(/email_resumo|schema cache|PGRST202|does not exist/i.test(error.message) ? "Falta rodar o supabase/v29.sql no Supabase." : error.message);
@@ -528,22 +532,22 @@ export async function tratar(acao: string, corpo: Record<string, unknown>, d: De
   // v50: NF ou foto na O.S. — a do WhatsApp não precisa da Microsoft
   if (acao === "anexar_os" && corpo.fonte !== "email") return await anexarOS(d, null, corpo);
   if (acao === "desconectar") {
-    await d.adm.from("email_token").delete().eq("id", 1);
-    await situacao(d.adm, { situacao: "desligado", conta: "", nome: "", detalhe: "Desconectado. Para tirar o acesso também na Microsoft: account.live.com/consent/Manage." });
+    await d.adm.from("email_token").delete().eq("id", cid);
+    await situacao(d.adm, { situacao: "desligado", conta: "", nome: "", detalhe: "Desconectado. Para tirar o acesso também na Microsoft: account.live.com/consent/Manage." }, cid);
     return { ok: true };
   }
   if (!c) throw new ErroUso("Falta cadastrar o segredo MS_CLIENT_ID da função \"email\" no Supabase (Edge Functions › Secrets).");
   if (acao === "conectar") {
     const estado = aleatorio(), verificador = aleatorio(48);
     const agora = (d.agora || (() => new Date()))();
-    const { error } = await d.adm.from("email_token").upsert({ id: 1, estado, verificador, estado_ate: new Date(agora.getTime() + 600000).toISOString(), atualizado_em: agora.toISOString() });
+    const { error } = await d.adm.from("email_token").upsert({ id: cid, estado, verificador, estado_ate: new Date(agora.getTime() + 600000).toISOString(), atualizado_em: agora.toISOString() });
     if (error) throw new Error(/does not exist|schema cache|relation/i.test(error.message) ? "Falta rodar o supabase/v29.sql no Supabase." : error.message);
-    return { url: urlLogin(c, estado, await desafio(verificador)), validade_min: 10 };
+    return { url: urlLogin(c, estado, await desafio(verificador), cid === 2 ? ESCOPOS_LEITURA : ESCOPOS), validade_min: 10 };
   }
-  const cx = await lerUma(d.adm, "email_conexao", "ligado, situacao, conta");
-  if (!cx) throw new Error("Falta rodar o supabase/v29.sql no Supabase.");
+  const cx = await lerUma(d.adm, "email_conexao", "ligado, situacao, conta", cid);
+  if (!cx) throw new Error(cid === 2 ? "Falta rodar o supabase/v95.sql no Supabase (caixa pessoal)." : "Falta rodar o supabase/v29.sql no Supabase.");
   if (cx.ligado === false) throw new ErroUso("O e-mail está desligado em Sistema › E-mail (chave liga/desliga).");
-  const token = await chaveDeAcesso(d, c);
+  const token = await chaveDeAcesso(d, c, cid);
   let r: unknown;
   if (acao === "buscar") r = await buscar(d, token, corpo as Busca);
   else if (acao === "ler") r = await ler(d, token, String(corpo.id || ""), Number(corpo.max) || 6000);
@@ -555,8 +559,8 @@ export async function tratar(acao: string, corpo: Record<string, unknown>, d: De
   // robô do e-mail (v64): um ciclo. Chamado pelo motor do tablet (index.ts) ou pelo "Conferir agora" da tela.
   else if (acao === "robo") r = await rodarRobo(d, token, await configRobo(d.adm), String(corpo.origem || "tela"));
   else throw new ErroUso("Ação desconhecida.");
-  if (cx.situacao !== "conectado") await situacao(d.adm, { situacao: "conectado", detalhe: "" });
-  await d.adm.from("email_conexao").update({ ultimo_uso: new Date().toISOString() }).eq("id", 1);
+  if (cx.situacao !== "conectado") await situacao(d.adm, { situacao: "conectado", detalhe: "" }, cid);
+  await d.adm.from("email_conexao").update({ ultimo_uso: new Date().toISOString() }).eq("id", cid);
   return r;
 }
 
@@ -573,26 +577,27 @@ export async function retornoLogin(url: URL, d: Deps): Promise<{ ok: boolean; ms
   // na mesma gravação que confere (se o navegador repetir o retorno, a segunda vez não acha nada e não mexe em nada)
   // (a linha devolvida já vem gravada: o verificador fica nela até o fim da troca e é apagado logo depois)
   const { data: pegos, error: eTroca } = await d.adm.from("email_token").update({ estado: null, estado_ate: null })
-    .eq("id", 1).eq("estado", estado).gt("estado_ate", agora.toISOString()).select("verificador");
+    .eq("estado", estado).gt("estado_ate", agora.toISOString()).select("id, verificador");
   if (eTroca) throw new Error(eTroca.message);
   const t = (pegos || [])[0];
   if (!t || !t.verificador) return recusa;
-  await d.adm.from("email_token").update({ verificador: null }).eq("id", 1);
+  const cid = Number(t.id) === 2 ? 2 : 1;
+  await d.adm.from("email_token").update({ verificador: null }).eq("id", cid);
   if (erroMs || !code) {
-    await situacao(d.adm, { detalhe: "A Microsoft não autorizou: " + String(erroMs || "sem código").slice(0, 200) });
+    await situacao(d.adm, { detalhe: "A Microsoft não autorizou: " + String(erroMs || "sem código").slice(0, 200) }, cid);
     return { ok: false, msg: "A Microsoft não autorizou: " + String(erroMs || "sem código").slice(0, 200) };
   }
   try {
-    const tk = await trocarCodigo(c, code, t.verificador);
+    const tk = await trocarCodigo(c, code, t.verificador, cid === 2 ? ESCOPOS_LEITURA : ESCOPOS);
     if (!tk.refresh_token) throw new Error("A Microsoft não liberou o acesso contínuo (offline_access).");
     const eu = await graph(tk.access_token, "/me?$select=displayName,mail,userPrincipalName");
     const conta = String(eu.mail || eu.userPrincipalName || "").toLowerCase();
     await d.adm.from("email_token").update({ access_token: tk.access_token, refresh_token: tk.refresh_token,
-      expira_em: new Date(agora.getTime() + (tk.expires_in || 3600) * 1000).toISOString(), atualizado_em: agora.toISOString() }).eq("id", 1);
-    await situacao(d.adm, { situacao: "conectado", conta, nome: eu.displayName || "", detalhe: "", conectado_em: agora.toISOString() });
+      expira_em: new Date(agora.getTime() + (tk.expires_in || 3600) * 1000).toISOString(), atualizado_em: agora.toISOString() }).eq("id", cid);
+    await situacao(d.adm, { situacao: "conectado", conta, nome: eu.displayName || "", detalhe: "", conectado_em: agora.toISOString() }, cid);
     return { ok: true, msg: "E-mail " + conta + " conectado ao DTCar Gestão." };
   } catch (e) {
-    await situacao(d.adm, { situacao: "erro", detalhe: (e as Error).message.slice(0, 300) });
+    await situacao(d.adm, { situacao: "erro", detalhe: (e as Error).message.slice(0, 300) }, cid);
     return { ok: false, msg: (e as Error).message };
   }
 }

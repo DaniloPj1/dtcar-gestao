@@ -231,10 +231,23 @@ const recebida = (id, tel, texto = "oi", extra = {}) => ({
     !JSON.stringify(b.guardadas).includes("almoço"), JSON.stringify(b.guardadas));
   confere("conta as que ficaram de fora para o Danilo ver na tela", m.estado.fora === 1);
 
-  // histórico do celular (type append) não vira aviso nem resposta
-  await s.emitir("messages.upsert", { type: "append", messages: [recebida("A3", "5527933334444", "mensagem antiga")] });
+  // 1.5: o que o WhatsApp entregou de uma vez ao reconectar (type append) ENTRA — é o que chegou com o robô fora do ar.
+  // Se é antiga demais para responder, quem decide é o banco; aqui ela é guardada para o Danilo ver na Central.
+  await s.emitir("messages.upsert", { type: "append", messages: [
+    recebida("A3", "5527933334444", "mandei enquanto o robô estava fora"),
+    recebida("A3b", "5527911112222", "almoço de sábado?")] });
   await espera(40);
-  confere("histórico do celular não entra", !b.guardadas.some((x) => x.msg_id === "A3"));
+  confere("mensagem entregue ao reconectar entra (não é histórico)", b.guardadas.some((x) => x.msg_id === "A3"));
+  confere("…mas o filtro do tablet vale igual para ela", !JSON.stringify(b.guardadas).includes("sábado") && m.estado.fora === 2);
+  confere("conta separado quantas chegaram com o robô fora do ar", m.estado.recebidasOffline === 2 && m.estado.recebidas === 4,
+    m.estado.recebidasOffline + "/" + m.estado.recebidas);
+
+  // mensagem individual que chegou cifrada e não abriu (sessão estragada): não vira linha, mas é contada no diagnóstico
+  await s.emitir("messages.upsert", { type: "notify", messages: [{
+    key: { id: "A3c", remoteJid: "5527933334444@s.whatsapp.net", fromMe: false }, messageTimestamp: 1764700000, messageStubType: 2 }] });
+  await espera(40);
+  confere("mensagem sem conteúdo não entra e é contada", !b.guardadas.some((x) => x.msg_id === "A3c") && m.estado.semConteudo === 1
+    && m.estado.recebidas === 5 && m.estado.logs.some((l) => l.includes("sem conteúdo")));
 
   // grupo do WhatsApp nunca entra nesta linha
   await s.emitir("messages.upsert", { type: "notify", messages: [{
@@ -257,6 +270,20 @@ const recebida = (id, tel, texto = "oi", extra = {}) => ({
     JSON.stringify(s.enviadas));
   confere("o resultado do envio volta ao banco", b.resultados.length === 1 && b.resultados[0].p_ok === true);
   confere("a fila fica marcada como enviada", b.fila[0].situacao === "enviada");
+  // 1.5: a resposta que o PRÓPRIO robô mandou volta pelo WhatsApp como "append" (fromMe): não pode virar "de mim" no banco,
+  // senão o sistema acharia que o Danilo respondeu e pararia de responder aquele contato
+  const antes = b.guardadas.length;
+  await s.emitir("messages.upsert", { type: "append", messages: [{
+    key: { id: "M1", remoteJid: "5527933334444@s.whatsapp.net", fromMe: true }, messageTimestamp: 1764700100,
+    message: { conversation: "resposta do assistente" } }] });
+  // já a mensagem que o Danilo mandou do CELULAR dele enquanto o robô estava fora entra como "de mim"
+  await s.emitir("messages.upsert", { type: "append", messages: [{
+    key: { id: "D1", remoteJid: "5527933334444@s.whatsapp.net", fromMe: true }, messageTimestamp: 1764700200,
+    message: { conversation: "já estou indo" } }] });
+  await espera(60);
+  confere("a resposta do próprio robô não volta como 'de mim'", !b.guardadas.some((x) => x.msg_id === "M1"));
+  confere("a mensagem do celular do Danilo que chegou atrasada entra como 'de mim'",
+    b.guardadas.some((x) => x.msg_id === "D1" && x.de_mim === true) && b.guardadas.length === antes + 1);
   await m.parar();
 }
 
@@ -408,7 +435,8 @@ const recebida = (id, tel, texto = "oi", extra = {}) => ({
   const b = banco(), f = fabrica(); sessaoVinculada(b); const m = novo(b, f);
   await m.volta(); await espera();
   confere("o sinal leva versão, aparelho e contadores",
-    b.info && b.info.versao === VERSAO && b.info.aparelho === "Tablet da oficina" && "fora_do_filtro" in b.info,
+    b.info && b.info.versao === VERSAO && b.info.aparelho === "Tablet da oficina" && "fora_do_filtro" in b.info
+    && "recebidas_offline" in b.info && "sem_conteudo" in b.info && Array.isArray(b.info.log) && typeof b.info.conexoes === "number",
     JSON.stringify(b.info));
   confere("vinculado() reconhece a sessão feita por QR Code",
     vinculado({ me: { id: "x" } }) && !vinculado({}) && !vinculado(null));

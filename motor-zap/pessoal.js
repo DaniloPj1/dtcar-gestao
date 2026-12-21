@@ -28,7 +28,7 @@ import { paraGuardar, jidParaEnvio, enviarTexto, chaveTel, conversaIndividual, n
 import { versaoWaWeb } from "./motor.js";
 import { qrMatriz } from "../js/qr.js";
 
-export const VERSAO = "1.4";
+export const VERSAO = "1.5";
 export const PULSO_MS = 30000;          // sinal ao banco
 export const SEM_PULSO_MS = 70000;      // sem sinal aceito há isso: larga a conexão (a vez vence em 90 s)
 export const CLIENTES_MS = 30 * 60000;  // de quanto em quanto tempo conferir a lista de clientes (pelo hash)
@@ -78,13 +78,24 @@ export function criarMotorPessoal({ config, buscar = globalThis.fetch, criarSock
                                     versaoWa = versaoWaWeb, desenharQr = qrSvg, baixarMidia = downloadMediaMessage,
                                     esperar = (ms) => new Promise((r) => setTimeout(r, ms)) } = {}) {
   const id = randomUUID();
-  const log = (...a) => saida.log(hora(), ...a);
-  const blog = registro(saida);
+  // as últimas linhas do registro vão no sinal (motor_info.log), para a Central mostrar o que o tablet está vendo
+  const anotar = (...a) => {
+    const linha = (hora() + " " + a.map((x) => (x instanceof Error ? x.message : typeof x === "string" ? x : JSON.stringify(x))).join(" ")).slice(0, 240);
+    st.logs.push(linha); if (st.logs.length > 40) st.logs.splice(0, st.logs.length - 40);
+  };
+  const log = (...a) => { saida.log(hora(), ...a); anotar(...a); };
+  const blog = registro({ log: saida.log, error: (...a) => { saida.error(...a); anotar(...a.slice(1)); } });
   const st = { sock: null, aberto: false, conectando: false, parado: false, chaveRuim: false, pareando: false,
     ultimoPulsoOk: 0, tentativas: 0, proximaTentativa: 0, desde: null, numero: "", guarda: null,
     ligado: false, responder: false, chaves: new Set(), clientes: false, clientesChaves: new Set(),
     clientesHash: null, clientesEm: 0, qr: null, pedido: null, parearAte: 0,
     recebidas: 0, guardadas: 0, fora: 0, ultimaRecebida: null, enviadas: 0, erros: 0,
+    // 1.5: diagnóstico à distância (o tablet não tem como ser olhado da oficina do Danilo)
+    //  - recebidasOffline: as que chegaram enquanto o robô estava fora do ar e o WhatsApp entregou de uma vez ao reconectar
+    //  - semConteudo: chegou mensagem individual que não deu para decifrar (sessão estragada: só vincular de novo resolve)
+    //  - conexoes/ultimoFechamento: quantas vezes abriu desde que ligou e por que fechou da última vez
+    //  - enviadasIds: o que ESTE robô mandou (a resposta volta como "append" e não pode virar "de mim")
+    recebidasOffline: 0, semConteudo: 0, conexoes: 0, ultimoFechamento: null, enviadasIds: new Set(), logs: [],
     aGuardar: [], guardando: false, enviando: false, inicio: agora(),
     ligacoes: new Map(), ligPerdidas: 0, ligRecusadas: 0,
     // v78 (Central): áudio recebido sobe para a pasta privada do servidor (só se o banco avisar que está pronto no sinal)
@@ -238,8 +249,16 @@ export function criarMotorPessoal({ config, buscar = globalThis.fetch, criarSock
       s.ev.on("contacts.update", (lista) => { for (const c of lista || []) anotarContato(c); });
       s.ev.on("messaging-history.set", (h) => { for (const c of (h && h.contacts) || []) anotarContato(c); });
       s.ev.on("messages.upsert", ({ messages, type }) => {
-        if (type !== "notify") return;    // histórico do celular não vira aviso nem resposta
+        // "notify" = chegou agora. "append" = o WhatsApp entregou de uma vez o que ficou pendente enquanto o robô
+        // estava fora do ar. Até a 1.4 o "append" era descartado inteiro (como se fosse histórico do celular) — e
+        // monitorar é justamente não perder o que chegou com o robô caído. O histórico do celular não vem por aqui
+        // (syncFullHistory desligado). A mensagem que ESTE robô mandou também volta como "append": essa é descartada
+        // pelo id (enviadasIds), para não virar "de mim". Mensagem antiga demais não é respondida — essa regra é do
+        // banco (idade_max_min), não daqui.
+        if (type !== "notify" && type !== "append") return;
+        const offline = type === "append";
         for (const m of messages || []) {
+          if (offline && m.key && m.key.fromMe && st.enviadasIds.has(m.key.id)) continue;
           // reação do PRÓPRIO Danilo numa conversa individual: vai ao banco só para o cancelamento da
           // resposta de ligação recusada enxergar que ele se manifestou (v74). Reação de outra pessoa não entra.
           const cm = conteudo(m), rx = cm && cm.reactionMessage;
@@ -254,9 +273,15 @@ export function criarMotorPessoal({ config, buscar = globalThis.fetch, criarSock
             }
             continue;
           }
-          const g = paraGuardar(m);       // null = grupo, status, canal: nunca entram
-          if (!g || !conversaIndividual(m.key && m.key.remoteJid)) continue;
-          if (!m.key.fromMe) { st.recebidas++; st.ultimaRecebida = new Date().toISOString(); }
+          if (!m.key || !conversaIndividual(m.key.remoteJid)) continue;   // grupo, status, canal: nunca entram
+          if (!m.key.fromMe) { st.recebidas++; st.ultimaRecebida = new Date().toISOString(); if (offline) st.recebidasOffline++; }
+          const g = paraGuardar(m);       // null = aviso interno do WhatsApp ou mensagem que não deu para decifrar
+          if (!g) {
+            // sem conteúdo nenhum = o WhatsApp mandou cifrado e a sessão deste aparelho não abriu (fica como
+            // "mensagem sem conteúdo" no diagnóstico; se virar regra, é vincular de novo)
+            if (!m.key.fromMe && !conteudo(m)) { st.semConteudo++; if (st.semConteudo <= 5) log("mensagem sem conteúdo (não decifrada) de", telefoneDaChave(m.key) || m.key.remoteJid, "stub", m.messageStubType || 0); }
+            continue;
+          }
           // A PORTA: contato fora da lista branca não sai do tablet
           if (!liberado(g.telefone)) { st.fora++; continue; }
           // áudio de contato liberado: guarda a duração junto da mensagem e põe o arquivo na fila de subida (v78)
@@ -316,7 +341,7 @@ export function criarMotorPessoal({ config, buscar = globalThis.fetch, criarSock
     }
     if (u.connection === "open") {
       st.aberto = true; st.conectando = false; st.tentativas = 0; st.desde = new Date().toISOString();
-      st.numero = numeroDoSock(s); st.qr = ""; st.pareando = false;
+      st.numero = numeroDoSock(s); st.qr = ""; st.pareando = false; st.conexoes++;
       log("conectado ao WhatsApp", st.numero);
       await pulso("conectado", "Seu número está vinculado.").catch(() => {});
     }
@@ -327,7 +352,9 @@ export function criarMotorPessoal({ config, buscar = globalThis.fetch, criarSock
       // gera outro sozinho enquanto durar a janela do pedido (conectar() abaixo). Se o celular já leu (creds com "me"),
       // é a reconexão normal do WhatsApp depois do vínculo e nada disso vale.
       const semVinculo = st.pareando && !vinculado(s.authState && s.authState.creds);
-      fechar("o WhatsApp fechou (" + (motivo || "sem motivo") + ")");
+      const texto = u.lastDisconnect && u.lastDisconnect.error && u.lastDisconnect.error.message;
+      st.ultimoFechamento = { em: new Date().toISOString(), motivo: String(motivo || "sem motivo") + (texto ? " " + String(texto).slice(0, 80) : "") };
+      fechar("o WhatsApp fechou (" + st.ultimoFechamento.motivo + ")");
       if (semVinculo && motivo !== DisconnectReason.loggedOut) {
         await pulso("pareando", "O QR Code venceu; gerando outro…", "").catch(() => {});
       }
@@ -411,7 +438,9 @@ export function criarMotorPessoal({ config, buscar = globalThis.fetch, criarSock
           const jid = await jidParaEnvio(st.sock, prox.telefone);
           if (!jid) throw new Error("número sem WhatsApp");
           const r = await enviarTexto(st.sock, jid, prox.texto, esperar);
-          msgId = (r && r.key && r.key.id) || null; ok = true; st.enviadas++;
+          // enviarTexto devolve o id da mensagem (texto); até a 1.4 lia-se r.key.id e o id nunca chegava ao banco
+          msgId = (typeof r === "string" ? r : (r && r.key && r.key.id)) || null; ok = true; st.enviadas++;
+          if (msgId) { st.enviadasIds.add(msgId); if (st.enviadasIds.size > 300) st.enviadasIds.delete(st.enviadasIds.values().next().value); }
         } catch (e) { erro = e.message || String(e); log("não enviou a resposta:", erro); }
         await rpc("whatsapp_pessoal_motor_resultado", { ...base(), p_fila: prox.id, p_ok: ok, p_msg_id: msgId, p_erro: erro })
           .catch((e) => log("não gravou o resultado do envio:", e.message));
@@ -467,6 +496,8 @@ export function criarMotorPessoal({ config, buscar = globalThis.fetch, criarSock
       fora_do_filtro: st.fora, enviadas: st.enviadas, erros: st.erros,
       ligacoes_perdidas: st.ligPerdidas, ligacoes_recusadas: st.ligRecusadas,
       audios_feitos: st.audiosFeitos, audios_com_erro: st.audiosErro, audios_na_fila: st.audios.length,
+      recebidas_offline: st.recebidasOffline, sem_conteudo: st.semConteudo, conexoes: st.conexoes,
+      ultimo_fechamento: st.ultimoFechamento, ultima_recebida: st.ultimaRecebida, log: st.logs.slice(-25),
       ligado_em: new Date(st.inicio).toISOString() };
     const r = await rpc("whatsapp_pessoal_motor_pulso", { ...base(), p_info: info,
       p_situacao: situacao, p_numero: st.numero || null, p_detalhe: detalhe,

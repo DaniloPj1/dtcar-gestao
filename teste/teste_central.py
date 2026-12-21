@@ -123,6 +123,28 @@ try:
           pg.click(".ce-tab:has-text('Lidas')"); pg.wait_for_timeout(900)
           chk(T("Lidas abre já mostrando, sem trava e sem botão Abrir"), "Marcos A." in texto() and "Mostrar as conversas" not in texto() and pg.locator(".tela button:has-text('Abrir')").count() == 0 and pg.locator(".tela button:has-text('Esconder')").count() == 0, texto()[:200])
         ctx.close()
+    # Conexão: diagnóstico do motor 1.5 (contadores, registro do tablet e o aviso de sessão estragada) — página nova, porque a
+    # situação só é relida a cada 20 s
+    DOENTE = "{ versao: '1.5', aparelho: 'Tablet', ligado_em: new Date(Date.now() - 3600e3).toISOString(), recebidas: 6, recebidas_offline: 4, guardadas: 0, fora_do_filtro: 1, sem_conteudo: 5, conexoes: 3, ultima_recebida: new Date(Date.now() - 120e3).toISOString(), ultimo_fechamento: { em: new Date(Date.now() - 900e3).toISOString(), motivo: '428 Connection Terminated' }, log: ['21/12/2026 08:00:01 conectado ao WhatsApp 5527997696545', '21/12/2026 08:05:10 mensagem sem conteúdo (não decifrada) de 5527933334444 stub 2'] }"
+    SADIO = "{ versao: '1.5', aparelho: 'Tablet', ligado_em: new Date().toISOString(), recebidas: 6, recebidas_offline: 0, guardadas: 6, fora_do_filtro: 0, sem_conteudo: 0, conexoes: 1, log: [] }"
+    for nome, info in (("doente", DOENTE), ("sadio", SADIO)):
+      for vp in ({"width": 1400, "height": 950}, {"width": 390, "height": 800}):
+        ctx = b.new_context(viewport=vp); pg = ctx.new_page()
+        pg.on("pageerror", lambda e: erros.append("PAGEERR " + str(e)))
+        pg.add_init_script(path=os.path.join(RAIZ, "teste", "mock.js")); pg.add_init_script("window.__ZP_V78 = true;" + INI + "window.__ZP.motor_info = " + info + ";")
+        pg.goto(U + "#/central"); pg.wait_for_timeout(2200)
+        pg.click(".ce-tab:has-text('Conex')"); pg.wait_for_timeout(900)
+        t = pg.inner_text(".tela"); T2 = lambda n: "[%s %s] %s" % (nome, vp["width"], n)
+        if nome == "doente":
+          chk(T2("Conexão mostra os contadores do robô"), "6 recebidas" in t and "4 chegaram com o robô fora do ar" in t and "5 sem conteúdo" in t and "conectou 3×" in t and "última queda" in t and "428" in t, t[t.find("Aparelho"):][:500])
+          chk(T2("Conexão avisa quando as mensagens chegam sem conteúdo"), "não consegue ler" in t and "Vincular o meu número" in t)
+          chk(T2("Conexão tem o registro do tablet, fechado"), pg.locator("details:has-text('Registro do robô')").count() == 1 and "não decifrada" not in t)
+          pg.click("summary:has-text('Registro do robô')"); pg.wait_for_timeout(300)
+          chk(T2("…e aberto mostra as linhas"), "não decifrada" in pg.inner_text(".ce-log"))
+          pg.screenshot(path=SAIDA + "/central-conexao-diagnostico-%d.png" % vp["width"], full_page=True)
+        else:
+          chk(T2("robô sadio: sem aviso vermelho e sem registro vazio"), "não consegue ler" not in t and pg.locator("details:has-text('Registro do robô')").count() == 0 and "6 recebidas" in t and "sem conteúdo" not in t, t[t.find("Aparelho"):][:400])
+        ctx.close()
     # SEM o v78: avisa, ficha desligada, mas as conversas continuam (v72/v77)
     ctx = b.new_context(viewport={"width": 1400, "height": 950}); pg = ctx.new_page()
     pg.on("pageerror", lambda e: erros.append("PAGEERR " + str(e)))

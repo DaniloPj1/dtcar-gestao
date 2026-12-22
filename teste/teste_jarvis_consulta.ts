@@ -45,6 +45,20 @@ confere("linha pessoal do WhatsApp: ler/resumo/enviar passam; campo estranho e s
   const e = await Z.zapPessoal({ acao: "zap_pessoal_enviar", telefone: "27997696545", texto: "oi", confirmar: true }, { adm: {}, admin, enviosLigados: true });
   confere("zap pessoal: confirmar=true enfileira pela função do sistema", e.enviada === true && chamadas[0][0] === "whatsapp_pessoal_enviar" && chamadas[0][1].p_texto === "oi");
   confere("zap pessoal: envios desligados = 403", (await Z.zapPessoal({ acao: "zap_pessoal_enviar", telefone: "27997696545", texto: "oi", confirmar: true }, { adm: {}, admin, enviosLigados: false }).catch((x: any) => x)) instanceof Proibido);
+  // grupo só do Danilo (v96)
+  const gr = [{ jid: "1@g.us", nome: "Link", liberado: true, participantes: 1 }, { jid: "2@g.us", nome: "Novo", liberado: false, participantes: 1 }];
+  const adminG = async () => ({ rpc: async (fn: string, a: any) => { chamadas.push([fn, a]); return fn === "whatsapp_pessoal_grupos_listar" ? { data: gr, error: null } : { data: { id: 9, repetida: false }, error: null }; } });
+  const n0 = chamadas.length;
+  const pg = await Z.zapPessoal({ acao: "zap_pessoal_enviar_grupo", grupo: " link ", texto: "Teste do Jarvis, pode ignorar" }, { adm: {}, admin: adminG, enviosLigados: true });
+  confere("grupo: sem confirmar só dá a prévia (nome sem acento/caixa) e não enfileira", pg.ok && pg.enviada === false && pg.previa.grupo === "Link" && !chamadas.slice(n0).some((x: any) => x[0] === "whatsapp_pessoal_enviar_grupo"));
+  const pe = await Z.zapPessoal({ acao: "zap_pessoal_enviar_grupo", grupo: "Link", texto: "Teste", confirmar: true }, { adm: {}, admin: adminG, enviosLigados: true });
+  confere("grupo: confirmar=true enfileira pela função do sistema com o jid certo", pe.enviada === true && chamadas.some((x: any) => x[0] === "whatsapp_pessoal_enviar_grupo" && x[1].p_jid === "1@g.us"));
+  const nl = await Z.zapPessoal({ acao: "zap_pessoal_enviar_grupo", grupo: "Novo", texto: "x", confirmar: true }, { adm: {}, admin: adminG, enviosLigados: true });
+  confere("grupo: não liberado e inexistente são recusados sem enfileirar", nl.ok === false && /liberado/.test(nl.erro)
+    && (await Z.zapPessoal({ acao: "zap_pessoal_enviar_grupo", grupo: "Familia", texto: "x", confirmar: true }, { adm: {}, admin: adminG, enviosLigados: true })).ok === false);
+  confere("grupo: envios desligados = 403", (await Z.zapPessoal({ acao: "zap_pessoal_enviar_grupo", grupo: "Link", texto: "x", confirmar: true }, { adm: {}, admin: adminG, enviosLigados: false }).catch((x: any) => x)) instanceof Proibido);
+  confere("grupo: ações passam pela classificação e exigem o campo grupo", classificar({ acao: "zap_pessoal_grupos" }) === "zap_pessoal" && classificar({ acao: "zap_pessoal_enviar_grupo", grupo: "Link", texto: "x" }) === "zap_pessoal"
+    && lanca(() => classificar({ acao: "zap_pessoal_enviar_grupo", texto: "x" })) instanceof PedidoRuim && lanca(() => classificar({ acao: "zap_pessoal_enviar_grupo", grupo: "L", texto: "x", jid: "1@g.us" })) instanceof PedidoRuim);
   confere("zap pessoal: texto vazio e grande recusados", (await Z.zapPessoal({ acao: "zap_pessoal_enviar", telefone: "27997696545", texto: " " }, { adm: {}, admin, enviosLigados: true }).catch((x: any) => x)) instanceof PedidoRuim
     && (await Z.zapPessoal({ acao: "zap_pessoal_enviar", telefone: "27997696545", texto: "a".repeat(1201) }, { adm: {}, admin, enviosLigados: true }).catch((x: any) => x)) instanceof PedidoRuim);
 }

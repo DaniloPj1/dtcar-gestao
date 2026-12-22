@@ -577,3 +577,5 @@ select.inp{appearance:none;-webkit-appearance:none;background-image:url("data:im
 /* adm Prime na O.S. (28/11/2026): escolha do mecânico e o botão Iniciar na mesma linha */
 .prime .linha{display:flex;gap:8px;align-items:center}
 .prime .linha .inp{flex:1;min-width:0}
+/* bloco "Na fila" de Meus serviços: a linha do carro e, embaixo, o botão de finalizar */
+.mv-item { display: grid; gap: 6px; padding-bottom: 10px; }

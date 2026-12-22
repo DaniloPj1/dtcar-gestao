@@ -286,6 +286,17 @@ Tudo o que aparece na tela, nos textos e nos comentários do código fica em **p
   ao tablet com a etiqueta **`motor-v3.17`**; voltar atrás = `git tag motor-v3.18 motor-v3.16 && git push origin motor-v3.18` (a mais nova vale).
   Desfazer o banco: drop das 2 tabelas e das funções `whatsapp_pessoal_*grupo*`. Testes: `node teste/teste_pessoal.mjs` e
   `node --experimental-strip-types teste/teste_jarvis_consulta.ts`.
+  **v97 / motor 1.7 (22/12/2026) — MODO AUSENTE da linha pessoal.** O Danilo liga por voz, com hora para acabar e um recado; quem
+  escrever (conversa individual, qualquer contato) recebe UMA resposta por período: "Olá! Sou um assistente automático." + o recado
+  (sem nome nenhum). Exceções: `whatsapp_pessoal_contatos.resposta='nunca'` (família e quem ele disser, por voz; essas mensagens
+  são guardadas mas não respondidas). Estado em `config.dados.zapPessoal.ausente {ate,texto,desde}`; `whatsapp_pessoal_decidir`
+  ganhou o desvio, `whatsapp_pessoal_grupo` (2 argumentos) devolve o grupo "Ausente" a quem não está em grupo, e o sinal do motor
+  traz `ausente`. Ao vencer (cron de 1 min `whatsapp_pessoal_ausente_vigiar`) ou ao desligar sai o RESUMO (urgente primeiro, não
+  respondidos marcados), guardado em `whatsapp_pessoal_ausente_resumos` e avisado pelo `whatsapp_interno`. Funciona com o PC
+  desligado depois de ligado (só depende do banco e do tablet). O motor 1.7 só deixa sair mensagem de contato fora da lista
+  branca enquanto o modo está ligado; áudio continua só dos liberados. Etiqueta **`motor-v3.18`** (voltar = `git tag motor-v3.19 motor-v3.17`).
+  Desfazer o banco: `select whatsapp_pessoal_ausente_desligar()` e, para tirar de vez, restaurar `decidir` (v74), `grupo` de 2 argumentos
+  e `motor_pulso` (v76) e dropar as funções `whatsapp_pessoal_ausente_*`. Testes: `bash teste/teste_v97.sh`, `node teste/teste_pessoal.mjs`.
   **Duas travas que a revisão independente do PR #257 pegou, e que não podem voltar:** (1) as funções internas
   (`_cfg`, `_grupo`, `_pode_ler`, `_decidir`, `_excluido`, `_conferir`…) são `security definer` e leem a `config` e o
   cadastro de clientes por dentro — **sem `revoke … from public, anon, authenticated` elas ficam abertas pelo padrão do

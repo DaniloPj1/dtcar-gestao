@@ -61,6 +61,36 @@ confere("linha pessoal do WhatsApp: ler/resumo/enviar passam; campo estranho e s
     && lanca(() => classificar({ acao: "zap_pessoal_enviar_grupo", texto: "x" })) instanceof PedidoRuim && lanca(() => classificar({ acao: "zap_pessoal_enviar_grupo", grupo: "L", texto: "x", jid: "1@g.us" })) instanceof PedidoRuim);
   confere("zap pessoal: texto vazio e grande recusados", (await Z.zapPessoal({ acao: "zap_pessoal_enviar", telefone: "27997696545", texto: " " }, { adm: {}, admin, enviosLigados: true }).catch((x: any) => x)) instanceof PedidoRuim
     && (await Z.zapPessoal({ acao: "zap_pessoal_enviar", telefone: "27997696545", texto: "a".repeat(1201) }, { adm: {}, admin, enviosLigados: true }).catch((x: any) => x)) instanceof PedidoRuim);
+  // modo ausente (v97)
+  const cA: any[] = [];
+  const adminA = async () => ({ rpc: async (fn: string, a: any) => { cA.push([fn, a]);
+    if (fn === "whatsapp_pessoal_contato_buscar") return { data: a.p_nome === "mãe" ? [{ nome: "Mãe", telefone: "5527911110000" }] : a.p_nome === "ana" ? [{ nome: "Ana", telefone: "5527900000001" }, { nome: "Ana Paula", telefone: "5527900000002" }] : [], error: null };
+    if (fn === "whatsapp_pessoal_ausente_excecoes") return { data: [{ nome: "Mãe", final: "0000" }], error: null };
+    if (fn === "whatsapp_pessoal_ausente_desligar") return { data: { ativo: false, resumo: { texto: "resumo" } }, error: null };
+    return { data: { ativo: true }, error: null }; } });
+  const DA = { adm: {}, admin: adminA, enviosLigados: true };
+  const pa = await Z.zapPessoal({ acao: "zap_pessoal_ausente_ligar", horas: 3, recado: "Ele volta amanhã às 8h." }, DA);
+  confere("ausente: sem confirmar só dá a prévia; o texto abre com 'assistente automático' e não tem nome", pa.ok && pa.ligado === false && /^Olá! Sou um assistente automático\. Ele volta/.test(pa.previa.texto)
+    && !/jarvis|cl[aá]udia/i.test(pa.previa.texto) && !cA.some((x) => x[0] === "whatsapp_pessoal_ausente_ligar"));
+  const pl = await Z.zapPessoal({ acao: "zap_pessoal_ausente_ligar", horas: 3, recado: "Ele volta amanhã às 8h.", confirmar: true }, DA);
+  confere("ausente: confirmar liga pela função do banco com o texto completo", pl.ligado === true && cA.some((x) => x[0] === "whatsapp_pessoal_ausente_ligar" && /^Olá! Sou um assistente automático\./.test(x[1].p_texto)));
+  confere("ausente: envios desligados = 403", (await Z.zapPessoal({ acao: "zap_pessoal_ausente_ligar", horas: 3, recado: "Volto já.", confirmar: true }, { ...DA, enviosLigados: false }).catch((x: any) => x)) instanceof Proibido);
+  confere("ausente: sem recado, sem horário, muito curto e muito longo recusados",
+    (await Z.zapPessoal({ acao: "zap_pessoal_ausente_ligar", horas: 3, recado: " " }, DA).catch((x: any) => x)) instanceof PedidoRuim
+    && (await Z.zapPessoal({ acao: "zap_pessoal_ausente_ligar", recado: "Volto já." }, DA).catch((x: any) => x)) instanceof PedidoRuim
+    && (await Z.zapPessoal({ acao: "zap_pessoal_ausente_ligar", horas: 0.02, recado: "Volto já." }, DA).catch((x: any) => x)) instanceof PedidoRuim
+    && (await Z.zapPessoal({ acao: "zap_pessoal_ausente_ligar", horas: 60, recado: "Volto já." }, DA).catch((x: any) => x)) instanceof PedidoRuim);
+  const ex1 = await Z.zapPessoal({ acao: "zap_pessoal_ausente_excecao", nome: "mãe" }, DA);
+  confere("ausente: exceção por nome mostra quem é (sem telefone inteiro) e só marca com confirmar", ex1.ok && ex1.feito === false && ex1.previa.final === "0000" && !JSON.stringify(ex1).includes("5527911110000"));
+  const ex2 = await Z.zapPessoal({ acao: "zap_pessoal_ausente_excecao", nome: "mãe", confirmar: true }, DA);
+  confere("ausente: exceção confirmada chama a função do banco", ex2.feito === true && cA.some((x) => x[0] === "whatsapp_pessoal_ausente_excecao" && x[1].p_telefone === "5527911110000" && x[1].p_remover === false));
+  const ex3 = await Z.zapPessoal({ acao: "zap_pessoal_ausente_excecao", nome: "ana" }, DA);
+  confere("ausente: nome repetido pergunta qual (só o final do número)", ex3.ok === false && ex3.opcoes.length === 2 && !JSON.stringify(ex3).includes("5527900000001"));
+  confere("ausente: nome que não existe pede o número", (await Z.zapPessoal({ acao: "zap_pessoal_ausente_excecao", nome: "zé" }, DA)).ok === false);
+  const ds = await Z.zapPessoal({ acao: "zap_pessoal_ausente_desligar" }, DA);
+  confere("ausente: desligar devolve o resumo", ds.ok && ds.resumo.texto === "resumo");
+  confere("ausente: ações passam pela classificação e campo estranho é recusado", classificar({ acao: "zap_pessoal_ausente" }) === "zap_pessoal" && classificar({ acao: "zap_pessoal_ausente_resumo" }) === "zap_pessoal"
+    && lanca(() => classificar({ acao: "zap_pessoal_ausente_ligar", recado: "x", jid: "1" })) instanceof PedidoRuim);
 }
 
 // ---------- banco falso

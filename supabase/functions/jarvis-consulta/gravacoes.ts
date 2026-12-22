@@ -69,7 +69,7 @@ export function classificar(corpo: unknown): Tipo {
       soCampos(c, CAMPOS_CADASTRO); return "cadastro";
     }
     case "minhas_gravacoes": soCampos(c, CAMPOS_MINHAS); return "minhas_gravacoes";
-    case "zap_pessoal_resumo": case "zap_pessoal_grupos": case "zap_pessoal_enviar_grupo": case "zap_pessoal_ler": case "zap_pessoal_enviar": {   // linha pessoal do WhatsApp (zappessoal.ts)
+    case "zap_pessoal_resumo": case "zap_pessoal_grupos": case "zap_pessoal_enviar_grupo": case "zap_pessoal_ausente": case "zap_pessoal_ausente_ligar": case "zap_pessoal_ausente_desligar": case "zap_pessoal_ausente_excecao": case "zap_pessoal_ausente_resumo": case "zap_pessoal_ler": case "zap_pessoal_enviar": {   // linha pessoal do WhatsApp (zappessoal.ts)
       soCampos(c, CAMPOS_ZAP_PESSOAL[c.acao as string]);
       if (["zap_pessoal_ler", "zap_pessoal_enviar"].includes(c.acao as string) && typeof c.telefone !== "string") throw new PedidoRuim("Informe o telefone.");
       if (c.acao === "zap_pessoal_enviar_grupo" && typeof c.grupo !== "string") throw new PedidoRuim("Informe o grupo.");

@@ -333,7 +333,7 @@ class Fake:
             if '/rest/v1/veiculos' in u: return resp(route, VEI)
             if '/rest/v1/produtos' in u: return resp(route, PROD)
             if '/rest/v1/ordens' in u: return resp(route, ORD)
-            if '/rest/v1/os_itens' in u: return resp(route, ITENS)
+            if '/rest/v1/os_itens' in u: return resp(route, [] if getattr(s, 'sem_itens', False) else ITENS)
             if '/rest/v1/orcamentos' in u: return resp(route, s.orcs)
             if '/rest/v1/eventos' in u: return resp(route, [e for e in s.eventos if 'ordem_id=eq.' not in u or ('ordem_id=eq.' + e['ordem_id']) in u])
             if '/rest/v1/config' in u:
@@ -736,6 +736,24 @@ try:
         t(pg.locator('#mv-agora').count() == 1 and pg.locator('#mv-periodos .btn-chip').count() == 3 and pg.locator('#mv-periodos .btn-chip[aria-pressed=true]').count() == 1, 'tem o cartão Em andamento agora e as três opções de período')
         pg.click('#mv-periodos [data-periodo=anterior]'); pg.wait_for_timeout(800); t(len(f.rpc_meus) == 2 and f.rpc_meus[1]['p_fim'] < f.rpc_meus[0]['p_inicio'], 'trocar o período pede a quinzena anterior')
         t(not er, 'sem erro de script no serviço sem O.S.: %s' % er); ctx.close()
+        # NA FILA: O.S. no nome da pessoa e ainda não finalizada; finaliza dali, e só então grava o apontamento
+        antes = json.loads(json.dumps(ORD[1])); ORD[1]['mecanico_id'] = UID
+        f = Fake('mecanico', True, {UID: {'entra': True, 'telas': ['meus']}}); ctx, pg, er = abrir(br, f, URL, plugin=False); entrar(pg); tela(pg, 'meus'); pg.wait_for_selector('#mv-fila', timeout=8000)
+        t('Pendente' in pg.inner_text('#mv-fila') and '1920' in pg.inner_text('#mv-fila') and 'R$' not in pg.inner_text('#mv-fila'), 'Na fila mostra a O.S. pendente, sem valor')
+        pg.click('[data-fila-fim]'); pg.wait_for_selector('#sv-fim-ok'); pg.screenshot(path='/tmp/fila-fim.png'); pg.click('#sv-fim-ok ~ button'); pg.wait_for_timeout(600)
+        t(not f.apont and pg.locator('#sv-fim-ok').count() == 0, 'cancelar o finalizar não grava nada')
+        pg.screenshot(path='/tmp/fila-cel.png', full_page=True)
+        pg.click('[data-fila-fim]'); pg.wait_for_selector('#sv-fim-ok'); pg.click('#sv-fim-ok'); pg.wait_for_timeout(1500)
+        t(len(f.apont) == 1 and f.apont[0]['situacao'] == 'finalizado' and f.apont[0]['ordem_id'] == 'o2' and pg.locator('#mv-fila').count() == 0 and not er, 'finalizar da fila grava um apontamento finalizado e o carro sai da fila: %s %s' % (f.apont, er)); ctx.close()
+        ORD[1].clear(); ORD[1].update(antes)
+        # NA FILA: O.S. sem serviço lançado pergunta qual foi o serviço, e não finaliza em branco
+        ORD.append({**json.loads(json.dumps(antes)), 'id': 'o-vazia', 'numero': 1993, 'status': 'diagnostico', 'mecanico_id': UID, 'reclamacao': ''})
+        f = Fake('mecanico', True, {UID: {'entra': True, 'telas': ['meus']}}); f.sem_itens = True; ctx, pg, er = abrir(br, f, URL, plugin=False); entrar(pg); tela(pg, 'meus'); pg.wait_for_selector('[data-fila="o-vazia"]', timeout=8000)
+        pg.click('[data-fila-fim="o-vazia"]'); pg.wait_for_selector('#sv-feito'); pg.click('#sv-fim-ok'); pg.wait_for_timeout(600)
+        t(not f.apont and 'qual foi o serviço' in textos(pg).lower(), 'O.S. sem serviço: não finaliza sem dizer qual foi')
+        pg.fill('#sv-feito', 'Troca das pastilhas'); pg.screenshot(path='/tmp/fila-pergunta.png'); pg.click('#sv-fim-ok'); pg.wait_for_timeout(1500)
+        t(len(f.apont) == 1 and f.apont[0]['feito_texto'] == 'Troca das pastilhas' and f.apont[0]['situacao'] == 'finalizado' and not er, 'a resposta fica no apontamento: %s %s' % (f.apont, er)); ctx.close()
+        ORD.pop()
         # banco ainda sem o v93: o administrador é avisado; o mecânico segue com a lista dos apontamentos
         f = Fake(); f.sem_v93 = True; ctx, pg, er = abrir(br, f, URL, plugin=False); entrar(pg); tela(pg, 'meus'); pg.wait_for_timeout(1200)
         t('supabase/v93.sql' in textos(pg) and pg.locator('#mv-sem-v93').count() == 1, 'sem o v93 no banco: o administrador vê o que falta rodar'); ctx.close()

@@ -625,13 +625,14 @@ function OQueFazer({ o, os }) {
     <div class="sec"><h3>Serviços</h3>${os.erro ? html`<div class="nota">${os.erro}</div>` : !os.det ? html`<div class="nota">Carregando…</div>` : os.servicos.length ? os.servicos.map(i => html`<div class="check" key=${i.id}><${Ic} n="check" t=${16} sw=${2.4} />${i.descricao}${i.executado ? html` <span class="selo">Feito</span>` : null}</div>`) : html`<div class="nota">Nenhum serviço lançado ainda (veja o pedido acima).</div>`}</div>
     ${os.aOrcar.length ? html`<div class="sec"><h3>Itens a orçar (pedidos pelo app)</h3>${os.aOrcar.map(e => html`<div class="acrescimo" key=${e.id}>— ${e.usuario_nome || "App"}: ${e.texto}</div>`)}</div>` : null}`;
 }
-function ServicoAberto({ s, o, onMudou }) {
+function ServicoAberto({ s, o, onMudou, soFim }) {   // soFim (bloco "Na fila"): só o quadro de finalizar; o apontamento só é gravado ao confirmar
   const { perfil, dados, avisar } = useApp();
   const os = usarOS(o);
-  const [pausar, setPausar] = useState(false), [motivo, setMotivo] = useState(""), [outro, setOutro] = useState(""), [finalizar, setFinalizar] = useState(false), [feitos, setFeitos] = useState({}), [resp, setResp] = useState({}), [salvando, setSalvando] = useState(false);
+  const [pausar, setPausar] = useState(false), [motivo, setMotivo] = useState(""), [outro, setOutro] = useState(""), [finalizar, setFinalizar] = useState(!!soFim), [feitos, setFeitos] = useState({}), [resp, setResp] = useState({}), [salvando, setSalvando] = useState(false);
   const [feitoTxt, setFeitoTxt] = useState(s.feito_texto || "");
   const semOS = !s.ordem_id;   // começou pela placa e a O.S. ainda não foi aberta
   const veic = semOS ? (dados.veiculos.find(v => v.id === s.veiculo_id) || dados.veiculos.find(v => normPlaca(v.placa) === normPlaca(s.placa)) || { placa: s.placa }) : (o.veiculo || {});
+  const semServico = !semOS && !!os.det && !os.servicos.length;   // O.S. sem serviço lançado: o app pergunta qual foi (pedido do Danilo, 22/12/2026)
   const doOutro = s.perfil_id !== perfil.id;   // o administrador mexendo no serviço de um mecânico
   const pessoas = (dados.perfis || []).filter(p => p.id !== s.perfil_id && p.ativo !== false && p.papel !== "pendente");
   const agora = () => new Date().toISOString();
@@ -645,20 +646,35 @@ function ServicoAberto({ s, o, onMudou }) {
   const confirmarFim = async () => {
     const txt = feitoTxt.trim();
     if (semOS && !txt) return avisar("Escreva o que você fez no carro: é com isso que o serviço entra na O.S. depois.", true);
+    if (semServico && !txt) return avisar("Escreva qual foi o serviço feito neste carro.", true);
     const exec = os.servicos.filter(i => feitos[i.id]);
     const ind = os.servicos.filter(i => !feitos[i.id] && !i.executado && resp[i.id]).map(i => { const p = pessoas.find(x => x.id === resp[i.id]); return { item_id: i.id, descricao: i.descricao, para_id: p.id, para_nome: p.nome, em: agora(), visto_em: null }; });
     setFinalizar(false); setSalvando(true);
     try {
       // os itens feitos ficam marcados na O.S. (mesmo caminho do sistema: salvarItens); se falhar, o apontamento ainda guarda a lista
       // só a coluna "executado" vai para a O.S. (o upsert do PostgREST grava só o que é enviado): nada de preço, quantidade ou aprovação da cópia antiga
+      const id = s.id || (await api.apontamentos.abrir({ ordem_id: o.id, os_numero: o.numero, perfil_id: s.perfil_id, perfil_nome: s.perfil_nome })).id;
       if (exec.length) { try { await api.salvarItens(o.id, exec.map(i => ({ id: i.id, posicao: i.posicao, executado: true })), []); } catch (e) { avisar("Os itens não puderam ser marcados na O.S. (" + (e.message || e) + "), mas o serviço foi finalizado.", true); } }
       const ps = (Array.isArray(s.pausas) ? s.pausas : []).map((p, i, l) => i === l.length - 1 && !p.retomado_em ? { ...p, retomado_em: agora() } : p);
       const fim = { situacao: "finalizado", fim: agora(), motivo_pausa: "", pausas: ps, itens_executados: exec.map(i => i.id), indicacoes: (Array.isArray(s.indicacoes) ? s.indicacoes : []).concat(ind) };
-      if (s.avulso) fim.feito_texto = txt;
-      await api.apontamentos.atualizar(s.id, fim);
+      if (s.avulso || semServico) fim.feito_texto = txt;
+      await api.apontamentos.atualizar(id, fim);
       avisar("Serviço finalizado" + (ind.length ? ": " + ind.length + " etapa(s) indicada(s) a outro responsável." : ".")); await onMudou();
-    } catch (x) { avisar("Não deu para finalizar: " + (x.message || x), true); } finally { setSalvando(false); }
+    } catch (x) { avisar("Não deu para finalizar: " + (x.message || x), true); if (soFim) await onMudou(); } finally { setSalvando(false); }
   };
+  const fecharFim = () => { setFinalizar(false); if (soFim) onMudou(); };
+  const quadro = finalizar && (!soFim || os.det || os.erro) ? html`<${Quadro} titulo="Finalizar o serviço" onFechar=${fecharFim}>
+      ${semOS ? html`<p class="nota">${doOutro ? "Escreva o que " + s.perfil_nome + " fez. Quando a O.S. for aberta, o serviço entra nela no nome dele." : "Escreva o que você fez. Quando a O.S. for aberta, o serviço entra nela no seu nome."}</p>
+        <textarea id="sv-feito" class="inp livre" rows="4" placeholder="Ex.: troca da embreagem, peça trazida pela empresa" value=${feitoTxt} onInput=${e => setFeitoTxt(e.target.value)}></textarea>`
+      : html`<p class="nota">${doOutro ? "Marque o que " + s.perfil_nome + " executou." : "Marque o que você executou."} O que não é ${doOutro ? "dele" : "seu"}, indique o responsável: a pessoa recebe o aviso no app.</p>`}
+      ${semOS ? null : os.servicos.length ? os.servicos.map(i => html`<div class="fim-item" key=${i.id}>
+        <label class="marcar" style="min-height:40px"><input type="checkbox" data-feito=${i.id} checked=${!!feitos[i.id] || !!i.executado} disabled=${!!i.executado} onChange=${e => setFeitos(f => ({ ...f, [i.id]: e.target.checked }))} /><span>${i.descricao}${i.executado ? " (já feito)" : ""}</span></label>
+        ${!feitos[i.id] && !i.executado ? html`<select class="inp livre" data-resp=${i.id} value=${resp[i.id] || ""} onChange=${e => setResp(r => ({ ...r, [i.id]: e.target.value }))}><option value="">Responsável: ninguém indicado</option>${pessoas.map(p => html`<option key=${p.id} value=${p.id}>${p.nome}</option>`)}</select>` : null}</div>`)
+        : !os.det ? null : html`<label class="nota" for="sv-feito">Qual foi o serviço neste carro?</label>
+          <textarea id="sv-feito" class="inp livre" rows="4" placeholder="Ex.: troca das pastilhas e bieletas dianteiras" value=${feitoTxt} onInput=${e => setFeitoTxt(e.target.value)}></textarea>`}
+      <button type="button" class="btn-acao" id="sv-fim-ok" onClick=${confirmarFim}>Finalizar serviço</button>
+      <button type="button" class="link" onClick=${fecharFim}>Cancelar</button></${Quadro}>` : null;
+  if (soFim) return quadro;
   return html`<${Cartao} titulo=${(s.situacao === "pausado" ? "Pausado · " : "Em andamento · ") + (semOS ? "sem O.S." : numOS(o.numero))} id=${"sv-" + s.id}>
     ${doOutro ? html`<${KV} a="Mecânico" b=${s.perfil_nome} p />` : null}
     <${KV} a="Veículo" b=${[exPlaca(veic.placa), veic.marca, veic.modelo].filter(Boolean).join(" ") || "—"} p />
@@ -677,16 +693,7 @@ function ServicoAberto({ s, o, onMudou }) {
       ${motivo === "Outro motivo" ? html`<input id="sv-outro" class="inp livre" autocomplete="off" placeholder="Qual?" value=${outro} onInput=${e => setOutro(e.target.value)} />` : null}
       <button type="button" class="btn-acao" id="sv-pausar-ok" onClick=${confirmarPausa}>Pausar</button>
       <button type="button" class="link" onClick=${() => setPausar(false)}>Cancelar</button></${Quadro}>` : null}
-    ${finalizar ? html`<${Quadro} titulo="Finalizar o serviço" onFechar=${() => setFinalizar(false)}>
-      ${semOS ? html`<p class="nota">${doOutro ? "Escreva o que " + s.perfil_nome + " fez. Quando a O.S. for aberta, o serviço entra nela no nome dele." : "Escreva o que você fez. Quando a O.S. for aberta, o serviço entra nela no seu nome."}</p>
-        <textarea id="sv-feito" class="inp livre" rows="4" placeholder="Ex.: troca da embreagem, peça trazida pela empresa" value=${feitoTxt} onInput=${e => setFeitoTxt(e.target.value)}></textarea>`
-      : html`<p class="nota">${doOutro ? "Marque o que " + s.perfil_nome + " executou." : "Marque o que você executou."} O que não é ${doOutro ? "dele" : "seu"}, indique o responsável: a pessoa recebe o aviso no app.</p>`}
-      ${semOS ? null : os.servicos.length ? os.servicos.map(i => html`<div class="fim-item" key=${i.id}>
-        <label class="marcar" style="min-height:40px"><input type="checkbox" data-feito=${i.id} checked=${!!feitos[i.id] || !!i.executado} disabled=${!!i.executado} onChange=${e => setFeitos(f => ({ ...f, [i.id]: e.target.checked }))} /><span>${i.descricao}${i.executado ? " (já feito)" : ""}</span></label>
-        ${!feitos[i.id] && !i.executado ? html`<select class="inp livre" data-resp=${i.id} value=${resp[i.id] || ""} onChange=${e => setResp(r => ({ ...r, [i.id]: e.target.value }))}><option value="">Responsável: ninguém indicado</option>${pessoas.map(p => html`<option key=${p.id} value=${p.id}>${p.nome}</option>`)}</select>` : null}</div>`)
-        : html`<div class="nota">Esta O.S. ainda não tem serviços lançados. Finalize mesmo assim ou acrescente itens a orçar na consulta da O.S.</div>`}
-      <button type="button" class="btn-acao" id="sv-fim-ok" onClick=${confirmarFim}>Finalizar serviço</button>
-      <button type="button" class="link" onClick=${() => setFinalizar(false)}>Cancelar</button></${Quadro}>` : null}
+    ${quadro}
   </${Cartao}>`;
 }
 /** pausa o serviço que estava rodando quando a pessoa pega outro carro (regra do app 2.0: iniciar outro pausa o anterior sozinho) */
@@ -846,11 +853,26 @@ function MeusServicos() {
   const carros = useMemo(() => { const m = new Map(); (lista || []).forEach(i => { const k = i.ordem_id || "placa:" + normPlaca(i.placa); (m.get(k) || m.set(k, { k, os: i.os_numero, placa: i.placa, itens: [] }).get(k)).itens.push(i); });
     return [...m.values()].sort((a, b) => (b.os || 0) - (a.os || 0)); }, [lista]);
   const aberto = (dados.meusAbertos || []).filter(s => s.situacao === "andamento");
+  // NA FILA (pedido do Danilo, 22/12/2026): carros em que a pessoa é o responsável e ainda não finalizou. Sem valores e sem contar comissão:
+  // só entra na comissão quando for finalizado.
+  const { avisar, recarregarServicos } = useApp();
+  const [feitas, setFeitas] = useState(null), [fim, setFim] = useState(null);
+  const lerFeitas = () => api.apontamentos.listar({ perfil_id: perfil.id }).then(l => setFeitas(new Set((l || []).filter(a => a.situacao === "finalizado").map(a => a.ordem_id)))).catch(() => {});
+  useEffect(() => { lerFeitas(); recarregarServicos(); }, []);
+  const fila = feitas ? dados.ordens.filter(o => o.mecanico_id === perfil.id && ABERTA(o) && o.status !== "pronto" && !feitas.has(o.id) && !aberto.some(s => s.ordem_id === o.id))
+    .sort((a, b) => a.numero - b.numero) : [];
+  const finalizarDaFila = o => setFim({ o, s: (dados.meusAbertos || []).find(s => s.ordem_id === o.id) || { id: null, ordem_id: o.id, os_numero: o.numero, perfil_id: perfil.id, perfil_nome: perfil.nome, situacao: "andamento", inicio: new Date().toISOString(), pausas: [], indicacoes: [] } });
+  const fimFeito = async () => { setFim(null); await Promise.all([lerFeitas(), recarregarServicos()]); try { const r = await api.meusServicos(p.ini, p.fim); if (r) setLista(r); } catch (e) { avisar("A lista não atualizou (sem internet?).", true); } };
   const veicDe = c => { const x = dados.veiculos.find(v => normPlaca(v.placa) === normPlaca(c.placa)); return x ? nomeVeic(x) : ""; };
   const admin = perfil.papel === "admin";
   return html`<${Tela} tela="meus" ajuda="A mesma lista da comissão do sistema, por quinzena: cada carro uma vez, inclusive o que foi colocado no seu nome pelo sistema. Sem valores. “A lançar” é o que ainda não entrou na comissão; “Pago” já foi lançado.">
     <div class="chips" id="mv-periodos">${periodos.map(x => html`<button type="button" key=${x.id} class="btn-chip" data-periodo=${x.id} aria-pressed=${pid === x.id ? "true" : "false"} onClick=${() => setPid(x.id)}>${x.rotulo}</button>`)}</div>
     ${aberto.length ? html`<${Cartao} titulo="Em andamento agora" id="mv-agora">${aberto.map(s => { const o = dados.ordens.find(x => x.id === s.ordem_id) || {}; return html`<div class="os" key=${s.id}><span class="n">${s.os_numero || "—"}</span><span class="m"><b>${exPlaca(s.placa || (o.veiculo || {}).placa || "")}</b><span>Desde ${hhmm(s.inicio)} · ${tempoTxt(minutosAp(s))} trabalhados</span></span><span class="et exec">Em andamento</span></div>`; })}</${Cartao}>` : null}
+    ${fila.length ? html`<${Cartao} titulo=${"Na fila · " + fila.length + (fila.length === 1 ? " carro" : " carros")} id="mv-fila">
+      ${fila.map(o => { const v = o.veiculo || {}; return html`<div class="mv-item" key=${o.id} data-fila=${o.id}>
+        <div class="os"><span class="n">${o.numero}</span><span class="m"><b>${[exPlaca(v.placa || ""), v.modelo].filter(Boolean).join(" · ") || "Veículo a confirmar"}</b><span>${o.reclamacao || "Sem pedido escrito"}</span></span><span class="et orc">Pendente</span></div>
+        <button type="button" class="btn-barra claro" data-fila-fim=${o.id} onClick=${() => finalizarDaFila(o)}><${Ic} n="check" t=${20} />Finalizar</button></div>`; })}</${Cartao}>` : null}
+    ${fim ? html`<${ServicoAberto} key=${fim.o.id} s=${fim.s} o=${fim.o} onMudou=${fimFeito} soFim />` : null}
     ${erro ? html`<div class="erro">${erro}</div>` : !lista ? html`<div class="carregando">Carregando…</div>` : null}
     ${semV93 && admin ? html`<div class="info" id="mv-sem-v93">Falta rodar o <b>supabase/v93.sql</b> no banco: sem ele esta tela mostra só os seus apontamentos, não a lista da comissão.</div>` : null}
     ${lista && !carros.length ? html`<div class="vazio">Nenhum serviço neste período. Use “Iniciar serviço” quando pegar um carro.</div>` : null}

@@ -138,7 +138,7 @@ begin
     'excecoes', (select count(*) from public.whatsapp_pessoal_contatos ct where ct.resposta = 'nunca'));
 end $$;
 
-create or replace function public.whatsapp_pessoal_ausente_ligar(p_ate timestamptz, p_texto text) returns jsonb
+create or replace function public.whatsapp_pessoal_ausente_ligar(p_ate timestamptz, p_texto text, p_sem_excecoes boolean default false) returns jsonb
 language plpgsql security definer set search_path = public as $$
 declare v_txt text := btrim(coalesce(p_texto, '')); v_agora timestamptz := now();
 begin
@@ -147,6 +147,10 @@ begin
   if length(v_txt) > 600 then raise exception 'O texto passa de 600 letras.' using errcode = '22023'; end if;
   if p_ate is null or p_ate <= v_agora + interval '5 minutes' then raise exception 'O horário para acabar precisa ser daqui a pelo menos 5 minutos.' using errcode = '22023'; end if;
   if p_ate > v_agora + interval '48 hours' then raise exception 'O modo ausente dura no máximo 48 horas.' using errcode = '22023'; end if;
+  -- a primeira vez não liga sem a lista de exceções (família): ou há alguém marcado, ou o Danilo disse que não há
+  if not coalesce(p_sem_excecoes, false) and not exists (select 1 from public.whatsapp_pessoal_contatos where resposta = 'nunca') then
+    raise exception 'Nenhuma exceção cadastrada (família e quem não deve receber). Diga quem são, ou confirme que não há.' using errcode = '22023';
+  end if;
   perform public.whatsapp_pessoal_ausente_fechar('desligado');   -- se já havia um período aberto, fecha (e resume) antes
   update public.config
      set dados = jsonb_set(coalesce(dados, '{}'::jsonb), '{zapPessoal}',
@@ -265,7 +269,8 @@ end $$;
 -- ---------------------------------------------------------------------
 -- RESUMO do período: quando o horário vence ou ele desliga, quem escreveu e o que queria (urgente primeiro),
 -- incluindo quem ficou de fora da resposta automática (marcado "não respondido"). Um só por período, guardado
--- (nada se perde se o PC estiver desligado) e entregue pelo aviso do sistema no WhatsApp dele.
+-- (nada se perde se o PC estiver desligado), avisado no WhatsApp dele (sem o corte de fim de semana; só o silêncio da madrugada
+-- segura) e anunciado pelo Jarvis assim que ele puder falar (resumos_novos / resumo_visto).
 -- ---------------------------------------------------------------------
 create table if not exists public.whatsapp_pessoal_ausente_resumos (
   id bigserial primary key,
@@ -331,6 +336,22 @@ end $$;
 revoke all on function public.whatsapp_pessoal_ausente_montar(timestamptz, timestamptz, text),
   public.whatsapp_pessoal_ausente_urgente(text) from public, anon, authenticated;
 
+
+-- Aviso do resumo: entra na fila do número da oficina SEM o corte de fim de semana e SEM esperar o expediente
+-- (o resumo não pode ficar preso). Só o silêncio da madrugada da fila segura (22h–7h), como todo aviso interno.
+create or replace function public.whatsapp_pessoal_ausente_aviso(p_texto text) returns bigint
+language plpgsql security definer set search_path = public as $$
+declare v_tel text; v_id bigint;
+begin
+  select alerta_telefone into v_tel from public.whatsapp_conexao where id = 1;
+  if coalesce(v_tel, '') = '' then return null; end if;
+  insert into public.whatsapp_fila (telefone, texto, cliente_nome, origem, pedido_por, interno, fora_horario, liberar_em, status)
+  values (v_tel, left(btrim(p_texto), 2000), 'Danilo (aviso do sistema)', 'sistema', 'resumo do modo ausente', true, true, null, 'pendente')
+  returning id into v_id;
+  return v_id;
+end $$;
+revoke all on function public.whatsapp_pessoal_ausente_aviso(text) from public, anon, authenticated;
+
 -- Fecha o período: monta e guarda o resumo (um só por período), manda o aviso e tira o modo da configuração
 create or replace function public.whatsapp_pessoal_ausente_fechar(p_fim text) returns jsonb
 language plpgsql security definer set search_path = public as $$
@@ -345,7 +366,7 @@ begin
   values (v_desde, v_ate, case when p_fim = 'desligado' then 'desligado' else 'tempo' end, v_m -> 'contatos', v_m ->> 'texto')
   on conflict (desde) do nothing returning id into v_id;
   update public.config set dados = dados #- '{zapPessoal,ausente}' where id = 1;
-  if v_id is not null then perform public.whatsapp_interno(v_m ->> 'texto'); end if;
+  if v_id is not null then perform public.whatsapp_pessoal_ausente_aviso(v_m ->> 'texto'); end if;
   return jsonb_build_object('id', v_id, 'texto', v_m ->> 'texto', 'contatos', v_m -> 'contatos');
 end $$;
 revoke all on function public.whatsapp_pessoal_ausente_fechar(text) from public, anon, authenticated;
@@ -373,9 +394,25 @@ begin
   if not public.e_admin() then raise exception 'Só o administrador vê a linha pessoal.' using errcode = '42501'; end if;
   select * into r from public.whatsapp_pessoal_ausente_resumos order by id desc limit 1;
   if not found then return jsonb_build_object('tem', false); end if;
-  update public.whatsapp_pessoal_ausente_resumos set entregue_ao_jarvis_em = coalesce(entregue_ao_jarvis_em, now()) where id = r.id;
   return jsonb_build_object('tem', true, 'id', r.id, 'desde', r.desde, 'ate', r.ate, 'fim', r.fim, 'texto', r.texto, 'contatos', r.conteudo,
                             'ja_visto', r.entregue_ao_jarvis_em is not null);
+end $$;
+
+
+-- O Jarvis (PC e celular) busca o que ainda não anunciou, sem marcar; depois de falar, marca como visto
+create or replace function public.whatsapp_pessoal_ausente_resumos_novos() returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+begin
+  if not public.e_admin() then raise exception 'Só o administrador vê a linha pessoal.' using errcode = '42501'; end if;
+  return coalesce((select jsonb_agg(jsonb_build_object('id', r.id, 'desde', r.desde, 'ate', r.ate, 'fim', r.fim, 'texto', r.texto) order by r.id)
+                     from public.whatsapp_pessoal_ausente_resumos r where r.entregue_ao_jarvis_em is null), '[]'::jsonb);
+end $$;
+create or replace function public.whatsapp_pessoal_ausente_resumo_visto(p_id bigint) returns boolean
+language plpgsql security definer set search_path = public as $$
+begin
+  if not public.e_admin() then raise exception 'Só o administrador vê a linha pessoal.' using errcode = '42501'; end if;
+  update public.whatsapp_pessoal_ausente_resumos set entregue_ao_jarvis_em = coalesce(entregue_ao_jarvis_em, now()) where id = p_id;
+  return found;
 end $$;
 
 do $$ begin
@@ -387,10 +424,10 @@ end $$;
 create or replace function public.whatsapp_pessoal_tem_ausente() returns boolean
 language sql immutable as $$ select true $$;
 
-revoke all on function public.whatsapp_pessoal_ausente_ver(), public.whatsapp_pessoal_ausente_ligar(timestamptz, text),
+revoke all on function public.whatsapp_pessoal_ausente_ver(), public.whatsapp_pessoal_ausente_ligar(timestamptz, text, boolean),
   public.whatsapp_pessoal_ausente_desligar(), public.whatsapp_pessoal_ausente_excecao(text, text, boolean),
-  public.whatsapp_pessoal_ausente_excecoes(), public.whatsapp_pessoal_contato_buscar(text), public.whatsapp_pessoal_ausente_resumo_ver() from public, anon;
-grant execute on function public.whatsapp_pessoal_ausente_ver(), public.whatsapp_pessoal_ausente_ligar(timestamptz, text),
+  public.whatsapp_pessoal_ausente_excecoes(), public.whatsapp_pessoal_contato_buscar(text), public.whatsapp_pessoal_ausente_resumo_ver(), public.whatsapp_pessoal_ausente_resumos_novos(), public.whatsapp_pessoal_ausente_resumo_visto(bigint) from public, anon;
+grant execute on function public.whatsapp_pessoal_ausente_ver(), public.whatsapp_pessoal_ausente_ligar(timestamptz, text, boolean),
   public.whatsapp_pessoal_ausente_desligar(), public.whatsapp_pessoal_ausente_excecao(text, text, boolean),
-  public.whatsapp_pessoal_ausente_excecoes(), public.whatsapp_pessoal_contato_buscar(text), public.whatsapp_pessoal_ausente_resumo_ver(),
+  public.whatsapp_pessoal_ausente_excecoes(), public.whatsapp_pessoal_contato_buscar(text), public.whatsapp_pessoal_ausente_resumo_ver(), public.whatsapp_pessoal_ausente_resumos_novos(), public.whatsapp_pessoal_ausente_resumo_visto(bigint),
   public.whatsapp_pessoal_tem_ausente() to authenticated;

@@ -20,10 +20,10 @@ export const CAMPOS_ZAP_PESSOAL: Record<string, Set<string>> = {
   zap_pessoal_enviar_grupo: new Set(["acao", "grupo", "texto", "confirmar", "pedido"]),
   // modo ausente (v97)
   zap_pessoal_ausente: new Set(["acao"]),
-  zap_pessoal_ausente_ligar: new Set(["acao", "ate", "horas", "recado", "confirmar", "pedido"]),
+  zap_pessoal_ausente_ligar: new Set(["acao", "ate", "horas", "recado", "sem_excecoes", "confirmar", "pedido"]),
   zap_pessoal_ausente_desligar: new Set(["acao"]),
   zap_pessoal_ausente_excecao: new Set(["acao", "nome", "telefone", "remover", "confirmar", "pedido"]),
-  zap_pessoal_ausente_resumo: new Set(["acao"]),
+  zap_pessoal_ausente_resumo: new Set(["acao", "novos", "visto"]),
 };
 const digitos = (s: unknown) => String(s ?? "").replace(/\D/g, "");
 
@@ -100,6 +100,17 @@ async function ausente(c: Json, d: DepsZapPessoal) {
     return { ok: true, ...(v.data || {}), excecoes_lista: e.data || [] };
   }
   if (c.acao === "zap_pessoal_ausente_resumo") {
+    // novos=true: o que o Jarvis ainda não anunciou (sem marcar); visto=<id>: marca como anunciado depois de falar
+    if (c.visto !== undefined) {
+      const v = await a.rpc("whatsapp_pessoal_ausente_resumo_visto", { p_id: Number(c.visto) });
+      if (v.error) return { ok: false, erro: v.error.message };
+      return { ok: true, visto: !!v.data };
+    }
+    if (c.novos === true) {
+      const n = await a.rpc("whatsapp_pessoal_ausente_resumos_novos");
+      if (n.error) throw new Error("Não consegui ler os resumos novos: " + n.error.message);
+      return { ok: true, resumos: n.data || [] };
+    }
     const r = await a.rpc("whatsapp_pessoal_ausente_resumo_ver");
     if (r.error) throw new Error("Não consegui ler o resumo: " + r.error.message);
     return { ok: true, ...(r.data || {}) };
@@ -142,12 +153,16 @@ async function ausente(c: Json, d: DepsZapPessoal) {
   if (ate.getTime() > Date.now() + 48 * 3600000) throw new PedidoRuim("O modo ausente dura no máximo 48 horas.");
   const e = await a.rpc("whatsapp_pessoal_ausente_excecoes");
   const ex = (e.data || []) as Json[];
+  // a primeira vez não liga sem a lista de exceções (família): ou há alguém marcado, ou ele disse que não há
+  if (ex.length === 0 && c.sem_excecoes !== true) {
+    return { ok: false, precisa_excecoes: true, erro: "Nenhuma exceção cadastrada. Quem da família (e mais alguém) não deve receber a resposta? Ou diga que não há exceções." };
+  }
   if (c.confirmar !== true) {
     return { ok: true, ligado: false, previa: { ate: ate.toISOString(), texto, quem_recebe: "toda conversa individual, uma vez por pessoa, menos as exceções",
       excecoes: ex.map((x) => x.nome || ("final " + x.final)) } };
   }
   if (!d.enviosLigados) throw new Proibido("Os envios do Jarvis ainda estão desligados.");
-  const r = await a.rpc("whatsapp_pessoal_ausente_ligar", { p_ate: ate.toISOString(), p_texto: texto });
+  const r = await a.rpc("whatsapp_pessoal_ausente_ligar", { p_ate: ate.toISOString(), p_texto: texto, p_sem_excecoes: c.sem_excecoes === true });
   if (r.error) return { ok: false, erro: r.error.message };
   return { ok: true, ligado: true, ate: ate.toISOString() };
 }

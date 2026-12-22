@@ -20,6 +20,8 @@ update public.config set dados = jsonb_build_object('zapPessoal', jsonb_build_ob
   'grupos', jsonb_build_array(jsonb_build_object('id', 'g-cli', 'nome', 'Clientes', 'ler', true, 'responder', true, 'clientes', true, 'numeros', '[]'::jsonb, 'resposta', 'Resposta de cliente')))) where id = 1;
 insert into public.whatsapp_pessoal_conexao (id, numero) values (1, '5527997696545') on conflict (id) do update set numero = '5527997696545', respostas_dia = 0;
 
+update public.whatsapp_conexao set alerta_telefone = '5527900001111' where id = 1;
+delete from public.whatsapp_fila where pedido_por = 'resumo do modo ausente';
 -- 1) desligado: ninguém recebe (responder = não)
 select pg_temp.ok('desligado não responde', not (public.whatsapp_pessoal_decidir('5527988887777', now()) ->> 'responder')::boolean);
 select pg_temp.ok('ver desligado', not (public.whatsapp_pessoal_ausente_ver() ->> 'ativo')::boolean);
@@ -30,8 +32,9 @@ select pg_temp.erro('menos de 5 min', $$select public.whatsapp_pessoal_ausente_l
 select pg_temp.erro('mais de 48 h', $$select public.whatsapp_pessoal_ausente_ligar(now() + interval '49 hours', 'oi')$$);
 select pg_temp.erro('texto longo', format($$select public.whatsapp_pessoal_ausente_ligar(now() + interval '2 hours', %L)$$, repeat('a', 601)));
 
--- 3) liga
-select public.whatsapp_pessoal_ausente_ligar(now() + interval '3 hours', 'Olá! Sou um assistente automático. Ele volta amanhã às 8h.');
+-- 3) liga: sem nenhuma exceção cadastrada a primeira vez NÃO liga; com "não há exceção" liga
+select pg_temp.erro('sem exceções não liga', $$select public.whatsapp_pessoal_ausente_ligar(now() + interval '3 hours', 'oi')$$);
+select public.whatsapp_pessoal_ausente_ligar(now() + interval '3 hours', 'Olá! Sou um assistente automático. Ele volta amanhã às 8h.', true);
 select pg_temp.ok('ver ativo', (public.whatsapp_pessoal_ausente_ver() ->> 'ativo')::boolean);
 select pg_temp.ok('todos recebem (desconhecido)', (public.whatsapp_pessoal_decidir('5527988887777', now()) ->> 'responder')::boolean);
 select pg_temp.ok('texto é o ditado', public.whatsapp_pessoal_decidir('5527988887777', now()) ->> 'texto' like 'Olá! Sou um assistente automático.%');
@@ -86,14 +89,18 @@ select pg_temp.ok('urgente primeiro', position('Cliente Urgente' in (select r ->
 select pg_temp.ok('família marcada como não respondida', (select r -> 'resumo' ->> 'texto' from res) like '%Mãe*%NÃO respondido (exceção)%');
 select pg_temp.ok('Fulano marcado como respondido', (select r -> 'resumo' ->> 'texto' from res) like '%Fulano%assistente respondeu%');
 select pg_temp.ok('Beto: você já respondeu', (select r -> 'resumo' ->> 'texto' from res) like '%Beto%você já respondeu%');
+select pg_temp.ok('aviso do resumo entrou na fila sem esperar expediente/fim de semana', (select count(*) from public.whatsapp_fila where pedido_por = 'resumo do modo ausente' and status = 'pendente' and interno and liberar_em is null) = 1);
 select pg_temp.ok('um resumo guardado', (select count(*) from public.whatsapp_pessoal_ausente_resumos) = 1);
 select pg_temp.ok('modo saiu da config', not (public.whatsapp_pessoal_ausente_ver() ->> 'ativo')::boolean);
 select pg_temp.ok('ver_resumo', (public.whatsapp_pessoal_ausente_resumo_ver() ->> 'tem')::boolean);
+select pg_temp.ok('resumo novo para o Jarvis', jsonb_array_length(public.whatsapp_pessoal_ausente_resumos_novos()) = 1);
+select public.whatsapp_pessoal_ausente_resumo_visto((public.whatsapp_pessoal_ausente_resumos_novos() -> 0 ->> 'id')::bigint);
+select pg_temp.ok('depois de visto não aparece de novo', jsonb_array_length(public.whatsapp_pessoal_ausente_resumos_novos()) = 0);
 select pg_temp.ok('desligar de novo não duplica', public.whatsapp_pessoal_ausente_desligar() -> 'resumo' is null or (public.whatsapp_pessoal_ausente_desligar() ->> 'resumo') is null);
 select pg_temp.ok('ainda um resumo', (select count(*) from public.whatsapp_pessoal_ausente_resumos) = 1);
 
 -- 8) acaba sozinho e desliga
-select public.whatsapp_pessoal_ausente_ligar(now() + interval '3 hours', 'Olá! Sou um assistente automático. Segundo período.');
+select public.whatsapp_pessoal_ausente_ligar(now() + interval '3 hours', 'Olá! Sou um assistente automático. Segundo período.', true);
 update public.config set dados = jsonb_set(dados, '{zapPessoal,ausente,ate}', to_jsonb((now() - interval '1 minute')::text)) where id = 1;
 select pg_temp.ok('expirou', not (public.whatsapp_pessoal_ausente_ver() ->> 'ativo')::boolean);
 select pg_temp.ok('vigia fecha e resume', (public.whatsapp_pessoal_ausente_vigiar() ->> 'fechou')::boolean);
@@ -101,7 +108,7 @@ select pg_temp.ok('dois resumos (um por período)', (select count(*) from public
 select pg_temp.ok('vigia sem nada', not (public.whatsapp_pessoal_ausente_vigiar() ->> 'fechou')::boolean);
 select pg_temp.ok('expirou, não responde', not (public.whatsapp_pessoal_decidir('5527933332222', now()) ->> 'responder')::boolean);
 select pg_temp.ok('pulso sem ausente', not (public.whatsapp_pessoal_motor_pulso((select chave from k), 'motor1') ->> 'ausente')::boolean);
-select public.whatsapp_pessoal_ausente_ligar(now() + interval '1 hour', 'texto');
+select public.whatsapp_pessoal_ausente_ligar(now() + interval '1 hour', 'texto', true);
 select public.whatsapp_pessoal_ausente_desligar();
 select pg_temp.ok('desligado de novo', not (public.whatsapp_pessoal_ausente_ver() ->> 'ativo')::boolean);
 select pg_temp.ok('cliente segue com a regra de sempre (responder=false global)', not (public.whatsapp_pessoal_decidir('5527933332222', now()) ->> 'responder')::boolean);

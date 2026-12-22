@@ -62,13 +62,19 @@ confere("linha pessoal do WhatsApp: ler/resumo/enviar passam; campo estranho e s
   confere("zap pessoal: texto vazio e grande recusados", (await Z.zapPessoal({ acao: "zap_pessoal_enviar", telefone: "27997696545", texto: " " }, { adm: {}, admin, enviosLigados: true }).catch((x: any) => x)) instanceof PedidoRuim
     && (await Z.zapPessoal({ acao: "zap_pessoal_enviar", telefone: "27997696545", texto: "a".repeat(1201) }, { adm: {}, admin, enviosLigados: true }).catch((x: any) => x)) instanceof PedidoRuim);
   // modo ausente (v97)
-  const cA: any[] = [];
+  const cA: any[] = []; let semEx = true;
   const adminA = async () => ({ rpc: async (fn: string, a: any) => { cA.push([fn, a]);
     if (fn === "whatsapp_pessoal_contato_buscar") return { data: a.p_nome === "mãe" ? [{ nome: "Mãe", telefone: "5527911110000" }] : a.p_nome === "ana" ? [{ nome: "Ana", telefone: "5527900000001" }, { nome: "Ana Paula", telefone: "5527900000002" }] : [], error: null };
-    if (fn === "whatsapp_pessoal_ausente_excecoes") return { data: [{ nome: "Mãe", final: "0000" }], error: null };
+    if (fn === "whatsapp_pessoal_ausente_excecoes") return { data: semEx ? [] : [{ nome: "Mãe", final: "0000" }], error: null };
+    if (fn === "whatsapp_pessoal_ausente_resumos_novos") return { data: [{ id: 5, texto: "r" }], error: null };
     if (fn === "whatsapp_pessoal_ausente_desligar") return { data: { ativo: false, resumo: { texto: "resumo" } }, error: null };
     return { data: { ativo: true }, error: null }; } });
   const DA = { adm: {}, admin: adminA, enviosLigados: true };
+  const pv = await Z.zapPessoal({ acao: "zap_pessoal_ausente_ligar", horas: 3, recado: "Ele volta amanhã às 8h." }, DA);
+  confere("ausente: sem exceções cadastradas a primeira vez pergunta antes", pv.ok === false && pv.precisa_excecoes === true && !cA.some((x) => x[0] === "whatsapp_pessoal_ausente_ligar"));
+  const pn = await Z.zapPessoal({ acao: "zap_pessoal_ausente_ligar", horas: 3, recado: "Volto já.", sem_excecoes: true }, DA);
+  confere("ausente: 'não há exceções' libera a prévia", pn.ok && pn.ligado === false);
+  semEx = false;
   const pa = await Z.zapPessoal({ acao: "zap_pessoal_ausente_ligar", horas: 3, recado: "Ele volta amanhã às 8h." }, DA);
   confere("ausente: sem confirmar só dá a prévia; o texto abre com 'assistente automático' e não tem nome", pa.ok && pa.ligado === false && /^Olá! Sou um assistente automático\. Ele volta/.test(pa.previa.texto)
     && !/jarvis|cl[aá]udia/i.test(pa.previa.texto) && !cA.some((x) => x[0] === "whatsapp_pessoal_ausente_ligar"));
@@ -87,6 +93,9 @@ confere("linha pessoal do WhatsApp: ler/resumo/enviar passam; campo estranho e s
   const ex3 = await Z.zapPessoal({ acao: "zap_pessoal_ausente_excecao", nome: "ana" }, DA);
   confere("ausente: nome repetido pergunta qual (só o final do número)", ex3.ok === false && ex3.opcoes.length === 2 && !JSON.stringify(ex3).includes("5527900000001"));
   confere("ausente: nome que não existe pede o número", (await Z.zapPessoal({ acao: "zap_pessoal_ausente_excecao", nome: "zé" }, DA)).ok === false);
+  const rn = await Z.zapPessoal({ acao: "zap_pessoal_ausente_resumo", novos: true }, DA);
+  const rv = await Z.zapPessoal({ acao: "zap_pessoal_ausente_resumo", visto: 5 }, DA);
+  confere("ausente: resumos novos e marcar visto", rn.resumos.length === 1 && rv.ok && cA.some((x) => x[0] === "whatsapp_pessoal_ausente_resumo_visto" && x[1].p_id === 5));
   const ds = await Z.zapPessoal({ acao: "zap_pessoal_ausente_desligar" }, DA);
   confere("ausente: desligar devolve o resumo", ds.ok && ds.resumo.texto === "resumo");
   confere("ausente: ações passam pela classificação e campo estranho é recusado", classificar({ acao: "zap_pessoal_ausente" }) === "zap_pessoal" && classificar({ acao: "zap_pessoal_ausente_resumo" }) === "zap_pessoal"

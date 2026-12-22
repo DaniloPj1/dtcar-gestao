@@ -10,13 +10,20 @@ import { PedidoRuim, Proibido, type Db } from "./gravacoes.ts";
 
 type Json = Record<string, any>;
 const COLUNAS = "id,telefone,nome,de_mim,texto,tipo,em,grupo_nome";   // sem áudio e sem anexos
-export const ACOES_ZAP_PESSOAL = new Set(["zap_pessoal_resumo", "zap_pessoal_ler", "zap_pessoal_enviar", "zap_pessoal_grupos", "zap_pessoal_enviar_grupo"]);
+export const ACOES_ZAP_PESSOAL = new Set(["zap_pessoal_resumo", "zap_pessoal_ler", "zap_pessoal_enviar", "zap_pessoal_grupos", "zap_pessoal_enviar_grupo",
+  "zap_pessoal_ausente", "zap_pessoal_ausente_ligar", "zap_pessoal_ausente_desligar", "zap_pessoal_ausente_excecao", "zap_pessoal_ausente_resumo"]);
 export const CAMPOS_ZAP_PESSOAL: Record<string, Set<string>> = {
   zap_pessoal_resumo: new Set(["acao"]),
   zap_pessoal_ler: new Set(["acao", "telefone", "limite"]),
   zap_pessoal_enviar: new Set(["acao", "telefone", "texto", "confirmar", "pedido"]),
   zap_pessoal_grupos: new Set(["acao"]),
   zap_pessoal_enviar_grupo: new Set(["acao", "grupo", "texto", "confirmar", "pedido"]),
+  // modo ausente (v97)
+  zap_pessoal_ausente: new Set(["acao"]),
+  zap_pessoal_ausente_ligar: new Set(["acao", "ate", "horas", "recado", "sem_excecoes", "confirmar", "pedido"]),
+  zap_pessoal_ausente_desligar: new Set(["acao"]),
+  zap_pessoal_ausente_excecao: new Set(["acao", "nome", "telefone", "remover", "confirmar", "pedido"]),
+  zap_pessoal_ausente_resumo: new Set(["acao", "novos", "visto"]),
 };
 const digitos = (s: unknown) => String(s ?? "").replace(/\D/g, "");
 
@@ -57,6 +64,7 @@ export async function zapPessoal(c: Json, d: DepsZapPessoal) {
     if (r.error) return { ok: false, erro: r.error.message };
     return { ok: true, enviada: true, repetida: !!(r.data && r.data.repetida), fila_id: r.data?.id };
   }
+  if (String(c.acao).startsWith("zap_pessoal_ausente")) return await ausente(c, d);
   const tel = digitos(c.telefone);
   if (tel.length < 10 || tel.length > 13) throw new PedidoRuim("Número inválido (DDD + número).");
   if (c.acao === "zap_pessoal_ler") {
@@ -75,4 +83,86 @@ export async function zapPessoal(c: Json, d: DepsZapPessoal) {
   const { data, error } = await (await d.admin()).rpc("whatsapp_pessoal_enviar", { p_telefone: completo, p_texto: texto });
   if (error) return { ok: false, erro: error.message };
   return { ok: true, enviada: true, repetida: !!(data && data.repetida), fila_id: data?.id };
+}
+
+
+// ---------------------------------------------------------------------------
+// MODO AUSENTE (v97): liga/desliga por voz, com hora para acabar. A mensagem sempre começa por "assistente automático",
+// sem nome nenhum, e leva o recado que o Danilo ditou. Todos os contatos individuais recebem UMA vez por período,
+// menos as exceções (família e quem ele disser). Ao acabar o horário ou ao desligar, sai o resumo.
+const ABERTURA = "Olá! Sou um assistente automático.";
+async function ausente(c: Json, d: DepsZapPessoal) {
+  const a = await d.admin();
+  if (c.acao === "zap_pessoal_ausente") {
+    const v = await a.rpc("whatsapp_pessoal_ausente_ver");
+    if (v.error) throw new Error("Não consegui ver o modo ausente: " + v.error.message);
+    const e = await a.rpc("whatsapp_pessoal_ausente_excecoes");
+    return { ok: true, ...(v.data || {}), excecoes_lista: e.data || [] };
+  }
+  if (c.acao === "zap_pessoal_ausente_resumo") {
+    // novos=true: o que o Jarvis ainda não anunciou (sem marcar); visto=<id>: marca como anunciado depois de falar
+    if (c.visto !== undefined) {
+      const v = await a.rpc("whatsapp_pessoal_ausente_resumo_visto", { p_id: Number(c.visto) });
+      if (v.error) return { ok: false, erro: v.error.message };
+      return { ok: true, visto: !!v.data };
+    }
+    if (c.novos === true) {
+      const n = await a.rpc("whatsapp_pessoal_ausente_resumos_novos");
+      if (n.error) throw new Error("Não consegui ler os resumos novos: " + n.error.message);
+      return { ok: true, resumos: n.data || [] };
+    }
+    const r = await a.rpc("whatsapp_pessoal_ausente_resumo_ver");
+    if (r.error) throw new Error("Não consegui ler o resumo: " + r.error.message);
+    return { ok: true, ...(r.data || {}) };
+  }
+  if (c.acao === "zap_pessoal_ausente_desligar") {
+    const r = await a.rpc("whatsapp_pessoal_ausente_desligar");
+    if (r.error) return { ok: false, erro: r.error.message };
+    return { ok: true, ativo: false, resumo: r.data?.resumo || null };
+  }
+  if (c.acao === "zap_pessoal_ausente_excecao") {
+    const remover = c.remover === true;
+    let tel = digitos(c.telefone), nome = String(c.nome ?? "").trim();
+    if (tel.length >= 10 && tel.length <= 13) {
+      if (tel.length <= 11) tel = "55" + tel;
+    } else {
+      if (nome.length < 2) throw new PedidoRuim("Diga o nome do contato.");
+      const b = await a.rpc("whatsapp_pessoal_contato_buscar", { p_nome: nome });
+      if (b.error) throw new Error("Não consegui procurar o contato: " + b.error.message);
+      const lista = (b.data || []) as Json[];
+      if (lista.length === 0) return { ok: false, erro: "Não achei «" + nome + "» nos contatos do zap. Me diga o número (DDD + número)." };
+      if (lista.length > 1) return { ok: false, erro: "Achei mais de um «" + nome + "». Qual deles?", opcoes: lista.map((x) => ({ nome: x.nome, final: String(x.telefone || "").slice(-4) })) };
+      tel = digitos(lista[0].telefone); nome = String(lista[0].nome || nome);
+    }
+    if (c.confirmar !== true) return { ok: true, feito: false, previa: { contato: nome || ("final " + tel.slice(-4)), final: tel.slice(-4), acao: remover ? "voltar a responder" : "nunca responder no modo ausente" } };
+    const r = await a.rpc("whatsapp_pessoal_ausente_excecao", { p_telefone: tel, p_nome: nome, p_remover: remover });
+    if (r.error) return { ok: false, erro: r.error.message };
+    return { ok: true, feito: true, excecao: !remover };
+  }
+  // zap_pessoal_ausente_ligar
+  const recado = String(c.recado ?? "").trim();
+  if (recado.length < 3) throw new PedidoRuim("Qual recado devo dar a quem escrever?");
+  const texto = ABERTURA + " " + recado;
+  if (texto.length > 600) throw new PedidoRuim("O recado passa de 600 letras.");
+  let ate: Date;
+  if (c.ate) ate = new Date(String(c.ate));
+  else if (Number(c.horas) > 0) ate = new Date(Date.now() + Number(c.horas) * 3600000);
+  else throw new PedidoRuim("Até que horas fico no modo ausente?");
+  if (isNaN(ate.getTime())) throw new PedidoRuim("Horário inválido.");
+  if (ate.getTime() < Date.now() + 5 * 60000) throw new PedidoRuim("O horário para acabar precisa ser daqui a pelo menos 5 minutos.");
+  if (ate.getTime() > Date.now() + 48 * 3600000) throw new PedidoRuim("O modo ausente dura no máximo 48 horas.");
+  const e = await a.rpc("whatsapp_pessoal_ausente_excecoes");
+  const ex = (e.data || []) as Json[];
+  // a primeira vez não liga sem a lista de exceções (família): ou há alguém marcado, ou ele disse que não há
+  if (ex.length === 0 && c.sem_excecoes !== true) {
+    return { ok: false, precisa_excecoes: true, erro: "Nenhuma exceção cadastrada. Quem da família (e mais alguém) não deve receber a resposta? Ou diga que não há exceções." };
+  }
+  if (c.confirmar !== true) {
+    return { ok: true, ligado: false, previa: { ate: ate.toISOString(), texto, quem_recebe: "toda conversa individual, uma vez por pessoa, menos as exceções",
+      excecoes: ex.map((x) => x.nome || ("final " + x.final)) } };
+  }
+  if (!d.enviosLigados) throw new Proibido("Os envios do Jarvis ainda estão desligados.");
+  const r = await a.rpc("whatsapp_pessoal_ausente_ligar", { p_ate: ate.toISOString(), p_texto: texto, p_sem_excecoes: c.sem_excecoes === true });
+  if (r.error) return { ok: false, erro: r.error.message };
+  return { ok: true, ligado: true, ate: ate.toISOString() };
 }

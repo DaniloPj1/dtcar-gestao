@@ -135,7 +135,8 @@ function banco() {
       const pedido = vez ? b.con.pedido : null;
       if (vez && b.con.pedido) b.con.pedido = null;
       return resp({ vez, pedido, ligado: b.ligado, responder: b.responder, transcrever: true, audio: b.audio !== false,
-        chaves: b.chaves, clientes: b.clientes, contatos: !!b.contatos, clientes_hash: b.clientes ? b.clientesHash : null });
+        chaves: b.chaves, clientes: b.clientes, contatos: !!b.contatos, clientes_hash: b.clientes ? b.clientesHash : null,
+        ausente: !!b.ausente, ausente_nunca: b.ausenteNunca || [] });
     }
     if (nome === "whatsapp_pessoal_motor_contatos") {
       if (!b.contatos) return resp(0);
@@ -698,6 +699,29 @@ const recebida = (id, tel, texto = "oi", extra = {}) => ({
   await s.emitir("messages.upsert", { type: "notify", messages: [{ key: { id: "G1", remoteJid: "111@g.us", fromMe: false }, pushName: "x", messageTimestamp: 1764700000, message: { conversation: "oi grupo" } }] });
   await espera(40);
   confere("mensagem de grupo segue sem entrar", !b.guardadas.some((x) => x.msg_id === "G1"));
+  await m.parar();
+}
+
+// 1.7) MODO AUSENTE: com o banco avisando "ausente", mensagem de contato FORA da lista branca sai do tablet; sem o aviso, não.
+// O áudio de quem não é liberado nunca é baixado, e "sem grupo de propósito" continua de fora.
+{
+  const b = banco(), f = fabrica(); sessaoVinculada(b); const m = novo(b, f);
+  await m.volta(); await espera();
+  const s = f.sockets[0]; await s.emitir("connection.update", { connection: "open" }); await espera();
+  const msg = (id, tel, texto) => ({ key: { id, remoteJid: tel + "@s.whatsapp.net", fromMe: false }, pushName: "Fulano", messageTimestamp: 1764700000, message: { conversation: texto } });
+  await s.emitir("messages.upsert", { type: "notify", messages: [msg("AU0", "5527955550000", "oi, desconhecido")] }); await espera(40);
+  confere("sem o modo ausente, desconhecido não sai do tablet", !b.guardadas.some((x) => x.msg_id === "AU0"));
+  b.ausente = true; b.ausenteNunca = [chaveTel("27944440000")]; await m.volta(); await espera(40);
+  confere("o sinal do banco liga o modo no robô", m.estado.ausente === true && m.liberadoAusente("5527955550000") === true);
+  await s.emitir("messages.upsert", { type: "notify", messages: [msg("AU1", "5527955550000", "oi, estou chamando")] }); await espera(40);
+  confere("com o modo ausente, desconhecido sai do tablet", b.guardadas.some((x) => x.msg_id === "AU1"));
+  await s.emitir("messages.upsert", { type: "notify", messages: [msg("AU2", "5527944440000", "contato sem grupo de propósito")] }); await espera(40);
+  confere("'sem grupo de propósito' segue de fora", !b.guardadas.some((x) => x.msg_id === "AU2"));
+  await s.emitir("messages.upsert", { type: "notify", messages: [{ key: { id: "AU3", remoteJid: "111@g.us", fromMe: false }, pushName: "x", messageTimestamp: 1764700000, message: { conversation: "grupo" } }] }); await espera(40);
+  confere("grupo segue sem entrar no modo ausente", !b.guardadas.some((x) => x.msg_id === "AU3"));
+  b.ausente = false; await m.volta(); await espera(40);
+  await s.emitir("messages.upsert", { type: "notify", messages: [msg("AU4", "5527955550000", "depois do modo")] }); await espera(40);
+  confere("terminou o modo: volta a segurar o desconhecido", m.estado.ausente === false && !b.guardadas.some((x) => x.msg_id === "AU4"));
   await m.parar();
 }
 

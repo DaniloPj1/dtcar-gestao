@@ -28,7 +28,7 @@ import { paraGuardar, jidParaEnvio, enviarTexto, chaveTel, conversaIndividual, n
 import { versaoWaWeb } from "./motor.js";
 import { qrMatriz } from "../js/qr.js";
 
-export const VERSAO = "1.6";
+export const VERSAO = "1.7";
 export const PULSO_MS = 30000;          // sinal ao banco
 export const SEM_PULSO_MS = 70000;      // sem sinal aceito há isso: larga a conexão (a vez vence em 90 s)
 export const CLIENTES_MS = 30 * 60000;  // de quanto em quanto tempo conferir a lista de clientes (pelo hash)
@@ -87,7 +87,7 @@ export function criarMotorPessoal({ config, buscar = globalThis.fetch, criarSock
   const blog = registro({ log: saida.log, error: (...a) => { saida.error(...a); anotar(...a.slice(1)); } });
   const st = { sock: null, aberto: false, conectando: false, parado: false, chaveRuim: false, pareando: false,
     ultimoPulsoOk: 0, tentativas: 0, proximaTentativa: 0, desde: null, numero: "", guarda: null,
-    ligado: false, responder: false, chaves: new Set(), clientes: false, clientesChaves: new Set(),
+    ligado: false, responder: false, ausente: false, ausenteSem: new Set(), chaves: new Set(), clientes: false, clientesChaves: new Set(),
     clientesHash: null, clientesEm: 0, qr: null, pedido: null, parearAte: 0,
     recebidas: 0, guardadas: 0, fora: 0, ultimaRecebida: null, enviadas: 0, erros: 0,
     // 1.5: diagnóstico à distância (o tablet não tem como ser olhado da oficina do Danilo)
@@ -195,6 +195,15 @@ export function criarMotorPessoal({ config, buscar = globalThis.fetch, criarSock
     return st.clientes && st.clientesChaves.has(k);
   }
 
+  // 1.7 — MODO AUSENTE: enquanto o banco avisar que o modo está ligado, a conversa individual de QUALQUER contato pode
+  // sair do tablet (o banco decide a resposta e a guarda para o resumo). Só enquanto ligado; o áudio continua só
+  // dos contatos liberados de sempre (nada de baixar áudio de quem não está na lista) e "sem grupo de propósito" fica de fora.
+  function liberadoAusente(telefone) {
+    if (!st.ausente) return false;
+    const k = chaveTel(telefone);
+    return !!k && !st.ausenteSem.has(k);
+  }
+
   async function conferirClientes(hash) {
     if (!st.clientes) { st.clientesChaves = new Set(); st.clientesHash = null; return; }
     if (hash && hash === st.clientesHash && agora() - st.clientesEm < CLIENTES_MS) return;
@@ -284,9 +293,10 @@ export function criarMotorPessoal({ config, buscar = globalThis.fetch, criarSock
             continue;
           }
           // A PORTA: contato fora da lista branca não sai do tablet
-          if (!liberado(g.telefone)) { st.fora++; continue; }
+          const normal = liberado(g.telefone);
+          if (!normal && !liberadoAusente(g.telefone)) { st.fora++; continue; }
           // áudio de contato liberado: guarda a duração junto da mensagem e põe o arquivo na fila de subida (v78)
-          const md = !m.key.fromMe ? midiaParaBaixar(m) : null;
+          const md = !m.key.fromMe && normal ? midiaParaBaixar(m) : null;
           if (md && md.tipo === "audio") { g.audio_seg = md.segundos || null; if (st.audios.length < 50) st.audios.push({ ...md, m, tentativas: 0 }); }
           if (st.aGuardar.length < 500) st.aGuardar.push(g);
         }
@@ -565,6 +575,8 @@ export function criarMotorPessoal({ config, buscar = globalThis.fetch, criarSock
     const contatosAntes = st.contatos; st.contatos = !!(r && r.contatos);
     if (st.contatos && !contatosAntes) st.agendaEnviada.clear();   // acabou de ligar: manda tudo de novo
     st.chaves = new Set(((r && r.chaves) || []).filter(Boolean));
+    st.ausente = !!(r && r.ausente);
+    st.ausenteSem = new Set(((r && r.ausente_nunca) || []).filter(Boolean));
     st.pedido = (r && r.pedido) || null;
     if (r && r.vez) armarGuarda(); else desarmarGuarda();
     return r;
@@ -621,7 +633,7 @@ export function criarMotorPessoal({ config, buscar = globalThis.fetch, criarSock
       fechar("motor parado");
       try { await rpc("whatsapp_pessoal_motor_pulso", { ...base(), p_info: { versao: VERSAO, parado: true }, p_detalhe: "Motor parado." }); } catch (_) { /* fim */ }
     },
-    volta, pulso, liberado, enviarFila, guardarMensagens, conferirClientes,
+    volta, pulso, liberado, liberadoAusente, enviarFila, guardarMensagens, conferirClientes,
   };
 }
 

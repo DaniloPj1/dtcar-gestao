@@ -276,6 +276,16 @@ Tudo o que aparece na tela, nos textos e nos comentários do código fica em **p
   `decidirLigacao` em `js/zappessoal.js` ≡ `whatsapp_pessoal_decidir_ligacao` em SQL — mudou uma, mude a outra.
   `whatsapp_pessoal_tem_ligacao()` é a marca do v74 para a tela. O código do motor só chega ao tablet com a etiqueta
   **`motor-v3.12`**. Teste: `bash teste/teste_v74.sh`.
+  **v96 / motor 1.6 (22/12/2026) — ENVIO a grupo em que só o Danilo está, para o Jarvis.** Só ENVIO: o robô continua sem ler nem
+  responder grupo. O motor lista os grupos do número e manda ao banco SÓ os de um único participante (o próprio número) para
+  `whatsapp_pessoal_grupos`; o Danilo libera cada um (`whatsapp_pessoal_grupo_liberar`, nada liberado sozinho; mudou o grupo,
+  perde a liberação); `whatsapp_pessoal_enviar_grupo` (administrador, 20 na fila/60 por hora) põe na `whatsapp_pessoal_grupo_fila`;
+  na hora de enviar o motor lê os participantes DE NOVO (`conferirGrupoAgora`, a mesma do v65) e não envia se entrou alguém.
+  Tabelas e funções NOVAS, nada da oficina nem da fila de contatos mudou. Jarvis: ações `zap_pessoal_grupos` e `zap_pessoal_enviar_grupo`
+  (`jarvis-consulta/zappessoal.ts`; envio só com `confirmar=true`, depois do "sim", e `JARVIS_ENVIOS_LIGADO=1`). Código do motor só chega
+  ao tablet com a etiqueta **`motor-v3.17`**; voltar atrás = `git tag motor-v3.18 motor-v3.16 && git push origin motor-v3.18` (a mais nova vale).
+  Desfazer o banco: drop das 2 tabelas e das funções `whatsapp_pessoal_*grupo*`. Testes: `node teste/teste_pessoal.mjs` e
+  `node --experimental-strip-types teste/teste_jarvis_consulta.ts`.
   **Duas travas que a revisão independente do PR #257 pegou, e que não podem voltar:** (1) as funções internas
   (`_cfg`, `_grupo`, `_pode_ler`, `_decidir`, `_excluido`, `_conferir`…) são `security definer` e leem a `config` e o
   cadastro de clientes por dentro — **sem `revoke … from public, anon, authenticated` elas ficam abertas pelo padrão do

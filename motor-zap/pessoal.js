@@ -24,11 +24,11 @@ import { homedir, hostname, platform, release } from "node:os";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { randomUUID } from "node:crypto";
-import { paraGuardar, jidParaEnvio, enviarTexto, chaveTel, conversaIndividual, numeroDoSock, telefoneDaChave, conteudo, midiaParaBaixar } from "./whats.js";
+import { paraGuardar, jidParaEnvio, enviarTexto, chaveTel, conversaIndividual, numeroDoSock, telefoneDaChave, conteudo, midiaParaBaixar, conferirGrupoAgora, participantesDoGrupo } from "./whats.js";
 import { versaoWaWeb } from "./motor.js";
 import { qrMatriz } from "../js/qr.js";
 
-export const VERSAO = "1.5";
+export const VERSAO = "1.6";
 export const PULSO_MS = 30000;          // sinal ao banco
 export const SEM_PULSO_MS = 70000;      // sem sinal aceito há isso: larga a conexão (a vez vence em 90 s)
 export const CLIENTES_MS = 30 * 60000;  // de quanto em quanto tempo conferir a lista de clientes (pelo hash)
@@ -454,6 +454,60 @@ export function criarMotorPessoal({ config, buscar = globalThis.fetch, criarSock
     } finally { st.enviando = false; }
   }
 
+  // ---------- 1.6: ENVIO a grupo em que só o Danilo está (pedido de 22/12/2026) ----------
+  // Só ENVIO, e só para grupo cujo ÚNICO participante é o número desta linha. O robô continua sem ler nem responder grupo
+  // (mensagem de grupo segue descartada lá em cima). O banco só recebe a lista desses grupos "só eu"; para entrar na fila,
+  // o Danilo ainda precisa liberar o grupo na Central. Na hora de enviar, os participantes são lidos DE NOVO no WhatsApp:
+  // entrou alguém = a mensagem não sai (mesma conferência do envio a grupo da oficina, v65).
+  async function publicarGrupos() {
+    if (!st.aberto || !st.sock || typeof st.sock.groupFetchAllParticipating !== "function") return;
+    if (agora() - (st.gruposPublicadosEm || 0) < 600000) return;
+    st.gruposPublicadosEm = agora();
+    try {
+      const meu = chaveTel(st.numero || numeroDoSock(st.sock));
+      if (!meu) return;
+      const todos = await st.sock.groupFetchAllParticipating();
+      const lista = [];
+      for (const meta of Object.values(todos || {})) {
+        const p = participantesDoGrupo(meta);
+        // só "só eu": um participante, com número conhecido, e é este número
+        if (!meta || !String(meta.id || "").endsWith("@g.us") || p.total !== 1 || p.semNumero || p.numeros.length !== 1 || chaveTel(p.numeros[0]) !== meu) continue;
+        lista.push({ jid: meta.id, nome: String(meta.subject || "").slice(0, 80), ids: p.ids, numeros: p.numeros, total: p.total });
+      }
+      await rpc("whatsapp_pessoal_motor_grupos", { ...base(), p_lista: lista });
+    } catch (e) {
+      st.gruposPublicadosEm = agora() - 540000;   // tenta de novo em 1 minuto
+      if (chaveInvalida(e)) pararPorChave(e);
+      else if (!/function|does not exist|PGRST202/i.test(e.message || "")) log("grupos só meus (tenta de novo):", e.message);
+    }
+  }
+
+  async function enviarFilaGrupos() {
+    if (st.enviandoGrupo || !st.aberto || st.parado) return;
+    st.enviandoGrupo = true;
+    try {
+      for (let i = 0; i < 3; i++) {
+        const prox = await rpc("whatsapp_pessoal_motor_grupo_proxima", base());
+        if (!prox || !prox.tem) break;
+        let ok = false, msgId = null, erro = "";
+        try {
+          const c = await conferirGrupoAgora(st.sock, { jid: prox.jid, ids: prox.ids, numeros: prox.numeros }, st.numero || numeroDoSock(st.sock));
+          if (!c.ok) throw new Error("grupo não conferiu: " + c.motivo);
+          const r = await enviarTexto(st.sock, prox.jid, prox.texto, esperar);
+          msgId = (typeof r === "string" ? r : (r && r.key && r.key.id)) || null; ok = true; st.enviadas++;
+          if (msgId) { st.enviadasIds.add(msgId); if (st.enviadasIds.size > 300) st.enviadasIds.delete(st.enviadasIds.values().next().value); }
+        } catch (e) { erro = e.message || String(e); log("não enviou ao grupo:", erro); }
+        await rpc("whatsapp_pessoal_motor_grupo_resultado", { ...base(), p_fila: prox.id, p_ok: ok, p_msg_id: msgId, p_erro: erro })
+          .catch((e) => log("não gravou o resultado do envio ao grupo:", e.message));
+        if (!ok) break;
+        await esperar(3000);
+      }
+    } catch (e) {
+      if (chaveInvalida(e)) pararPorChave(e);
+      else if (!/não está com a linha|function|does not exist|PGRST202/i.test(e.message || "")) log("fila de grupos da linha pessoal:", e.message);
+    } finally { st.enviandoGrupo = false; }
+  }
+
   // ---------- sinal ----------
   // Contato da agenda -> { telefone, nome }. Só vale número de telefone de verdade (o "@lid" sem número não serve).
   function anotarContato(c) {
@@ -546,7 +600,7 @@ export function criarMotorPessoal({ config, buscar = globalThis.fetch, criarSock
       return;
     }
     if (!st.sock && agora() >= st.proximaTentativa) await conectar(false);
-    if (st.aberto) { await guardarMensagens(); await enviarFila(); subirAudios(); }
+    if (st.aberto) { await guardarMensagens(); await enviarFila(); await enviarFilaGrupos(); publicarGrupos(); subirAudios(); }
   }
 
   let timer = null;

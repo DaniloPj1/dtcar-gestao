@@ -10,11 +10,13 @@ import { PedidoRuim, Proibido, type Db } from "./gravacoes.ts";
 
 type Json = Record<string, any>;
 const COLUNAS = "id,telefone,nome,de_mim,texto,tipo,em,grupo_nome";   // sem áudio e sem anexos
-export const ACOES_ZAP_PESSOAL = new Set(["zap_pessoal_resumo", "zap_pessoal_ler", "zap_pessoal_enviar"]);
+export const ACOES_ZAP_PESSOAL = new Set(["zap_pessoal_resumo", "zap_pessoal_ler", "zap_pessoal_enviar", "zap_pessoal_grupos", "zap_pessoal_enviar_grupo"]);
 export const CAMPOS_ZAP_PESSOAL: Record<string, Set<string>> = {
   zap_pessoal_resumo: new Set(["acao"]),
   zap_pessoal_ler: new Set(["acao", "telefone", "limite"]),
   zap_pessoal_enviar: new Set(["acao", "telefone", "texto", "confirmar", "pedido"]),
+  zap_pessoal_grupos: new Set(["acao"]),
+  zap_pessoal_enviar_grupo: new Set(["acao", "grupo", "texto", "confirmar", "pedido"]),
 };
 const digitos = (s: unknown) => String(s ?? "").replace(/\D/g, "");
 
@@ -26,6 +28,34 @@ export async function zapPessoal(c: Json, d: DepsZapPessoal) {
     const { data, error } = await (await d.admin()).rpc("whatsapp_pessoal_resumo");
     if (error) throw new Error("Não consegui ler a linha pessoal: " + error.message);
     return { ok: true, conexao: cx || null, ...(data || {}) };
+  }
+  // Grupo em que só o Danilo está (v96): só ENVIO, e só os grupos que ele liberou. Nunca lê nem responde grupo.
+  if (c.acao === "zap_pessoal_grupos") {
+    const a = await d.admin();
+    const { data, error } = await a.rpc("whatsapp_pessoal_grupos_listar");
+    if (error) throw new Error("Não consegui listar os grupos: " + error.message);
+    const f = await a.rpc("whatsapp_pessoal_grupo_fila_ver", { p_limite: 5 });
+    return { ok: true, grupos: data || [], ultimos_envios: f.data || [] };
+  }
+  if (c.acao === "zap_pessoal_enviar_grupo") {
+    const texto = String(c.texto ?? "").trim();
+    if (!texto) throw new PedidoRuim("Escreva a mensagem.");
+    if (texto.length > 1200) throw new PedidoRuim("A mensagem passa de 1200 letras.");
+    const a = await d.admin();
+    const { data, error } = await a.rpc("whatsapp_pessoal_grupos_listar");
+    if (error) throw new Error("Não consegui listar os grupos: " + error.message);
+    const norm = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
+    const alvo = norm(String(c.grupo ?? ""));
+    const lista = ((data || []) as Json[]).filter((g) => norm(String(g.nome)) === alvo);
+    if (lista.length === 0) return { ok: false, erro: "Não achei o grupo «" + c.grupo + "» entre os grupos em que só você está." };
+    if (lista.length > 1) return { ok: false, erro: "Há mais de um grupo com esse nome. Não envio." };
+    const g = lista[0];
+    if (!g.liberado) return { ok: false, erro: "O grupo «" + g.nome + "» ainda não foi liberado para envio. Libere na Central." };
+    if (c.confirmar !== true) return { ok: true, enviada: false, previa: { grupo: g.nome, participantes: g.participantes, texto } };
+    if (!d.enviosLigados) throw new Proibido("Os envios do Jarvis ainda estão desligados.");
+    const r = await a.rpc("whatsapp_pessoal_enviar_grupo", { p_jid: g.jid, p_texto: texto });
+    if (r.error) return { ok: false, erro: r.error.message };
+    return { ok: true, enviada: true, repetida: !!(r.data && r.data.repetida), fila_id: r.data?.id };
   }
   const tel = digitos(c.telefone);
   if (tel.length < 10 || tel.length > 13) throw new PedidoRuim("Número inválido (DDD + número).");

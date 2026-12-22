@@ -172,6 +172,19 @@ function banco() {
       if (f) f.situacao = a.p_ok ? "enviada" : "erro";
       b.resultados.push(a); return resp();
     }
+    if (nome === "whatsapp_pessoal_motor_grupos") { b.gruposPublicados = a.p_lista; return resp(a.p_lista.length); }
+    if (nome === "whatsapp_pessoal_motor_grupo_proxima") {
+      if (!comVez()) return erro("O motor não está com a linha pessoal.", "55000");
+      const f = (b.filaGrupo || []).find((x) => x.situacao === "pendente");
+      if (!f || (b.filaGrupo || []).some((x) => x.situacao === "enviando")) return resp({ tem: false });
+      f.situacao = "enviando";
+      return resp({ tem: true, id: f.id, jid: f.jid, texto: f.texto, ids: f.ids, numeros: f.numeros });
+    }
+    if (nome === "whatsapp_pessoal_motor_grupo_resultado") {
+      const f = (b.filaGrupo || []).find((x) => x.id === a.p_fila);
+      if (f) { f.situacao = a.p_ok ? "enviada" : "erro"; f.erro = a.p_erro; }
+      return resp();
+    }
     return erro("função desconhecida: " + nome);
   };
   return b;
@@ -185,6 +198,7 @@ function fabrica() {
       emitir: async (n, v) => { for (const fn of ouvintes[n] || []) await fn(v); },
       end: () => { s.fechado = true; }, enviadas: [], presencas: [],
       onWhatsApp: async (n) => [{ exists: true, jid: n + "@s.whatsapp.net" }],
+      grupos: {}, groupFetchAllParticipating: async () => s.grupos, groupMetadata: async (jid) => { if (!s.grupos[jid]) throw new Error("grupo não existe"); return s.grupos[jid]; },
       presenceSubscribe: async () => {}, sendPresenceUpdate: async (p) => { s.presencas.push(p); },
       sendMessage: async (jid, c) => { if (s.falhaEnvio) throw new Error("sem rede");
         s.enviadas.push({ jid, texto: c.text }); return { key: { id: "M" + (s.enviadas.length) } }; } };
@@ -657,5 +671,36 @@ const recebida = (id, tel, texto = "oi", extra = {}) => ({
     && b3.chamadas.filter((c) => c === "zap:audio").length === 3, JSON.stringify([m3.estado.audios.length, m3.estado.audiosErro, b3.chamadas.filter((c) => c === "zap:audio").length]));
 }
 
-console.log(ok.map((x) => "OK " + x).join("\n")); console.log("FALHAS", JSON.stringify(falhas));
+// 1.6) ENVIO a grupo em que só o Danilo está: publica só esses grupos; envia só se continuar só ele; nunca lê grupo
+{
+  const b = banco(), f = fabrica(); sessaoVinculada(b); const m = novo(b, f);
+  await m.volta(); await espera();
+  const s = f.sockets[0]; await s.emitir("connection.update", { connection: "open" }); await espera();
+  const EU = "5527997696545@s.whatsapp.net";
+  s.grupos = {
+    "111@g.us": { id: "111@g.us", subject: "Link", participants: [{ id: EU, phoneNumber: EU }] },
+    "222@g.us": { id: "222@g.us", subject: "Família", participants: [{ id: EU, phoneNumber: EU }, { id: "5527911112222@s.whatsapp.net" }] },
+    "333@g.us": { id: "333@g.us", subject: "Sem número", participants: [{ id: "99999@lid" }] } };
+  m.estado.gruposPublicadosEm = 0; await m.volta(); await espera(40);
+  confere("publica só o grupo em que o único participante é o número da linha", (b.gruposPublicados || []).length === 1 && b.gruposPublicados[0].jid === "111@g.us" && b.gruposPublicados[0].nome === "Link",
+    JSON.stringify(b.gruposPublicados));
+  b.filaGrupo = [{ id: 1, jid: "111@g.us", texto: "Teste do Jarvis, pode ignorar", situacao: "pendente", ids: [EU], numeros: ["5527997696545"] }];
+  m.estado.aberto = true; await m.volta(); await espera(60);
+  confere("envia ao grupo quando continua só o número da linha", s.enviadas.some((x) => x.jid === "111@g.us" && /Teste do Jarvis/.test(x.texto)) && b.filaGrupo[0].situacao === "enviada",
+    JSON.stringify(s.enviadas) + b.filaGrupo[0].situacao);
+  // entrou alguém no grupo depois de liberado: NÃO envia
+  s.enviadas.length = 0;
+  s.grupos["111@g.us"].participants.push({ id: "5527911112222@s.whatsapp.net", phoneNumber: "5527911112222@s.whatsapp.net" });
+  b.filaGrupo.push({ id: 2, jid: "111@g.us", texto: "não pode sair", situacao: "pendente", ids: [EU], numeros: ["5527997696545"] });
+  await m.volta(); await espera(60);
+  confere("entrou alguém no grupo: a mensagem não sai e a fila marca erro", s.enviadas.length === 0 && b.filaGrupo[1].situacao === "erro" && /não conferiu/.test(b.filaGrupo[1].erro), b.filaGrupo[1].erro);
+  // grupo continua sem ser lido
+  await s.emitir("messages.upsert", { type: "notify", messages: [{ key: { id: "G1", remoteJid: "111@g.us", fromMe: false }, pushName: "x", messageTimestamp: 1764700000, message: { conversation: "oi grupo" } }] });
+  await espera(40);
+  confere("mensagem de grupo segue sem entrar", !b.guardadas.some((x) => x.msg_id === "G1"));
+  await m.parar();
+}
+
+console.log(ok.map((x) => "OK " + x).join("\n"));
+console.log("FALHAS", JSON.stringify(falhas));
 process.exit(falhas.length ? 1 : 0);

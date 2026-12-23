@@ -10,6 +10,7 @@
 -- Só muda permissão: nenhum dado é alterado. Idempotente. Desfazer: trocar e_gestor() por e_membro() nas políticas abaixo.
 -- Teste: bash teste/teste_v103.sh
 
+begin;
 do $$
 declare x text[];
 begin
@@ -32,5 +33,10 @@ end $$;
 alter policy eventos_incluir on public.eventos with check (public.e_gestor() or (public.e_membro() and tipo = 'a_orcar'));
 alter policy os_itens_excluir on public.os_itens using (public.e_gestor());
 alter policy fotos_excluir on public.fotos using (public.e_gestor());
+alter policy fotos_storage_incluir on storage.objects with check (bucket_id = 'fotos' and public.e_gestor());
+alter policy fotos_storage_excluir on storage.objects using (bucket_id = 'fotos' and public.e_gestor());
+-- funções internas dos gatilhos (security definer) que qualquer login podia chamar direto e mexer no estoque ou no recebido de uma O.S.
+revoke execute on function public.estoque_sincroniza_item(uuid, uuid), public.recalcular_recebido(uuid) from public, anon, authenticated;
 revoke execute on function public.whatsapp_grupos_gravar(jsonb), public.whatsapp_grupo_escolhido(text), public.whatsapp_grupo_por_jid(text) from public, anon, authenticated;
 grant execute on function public.whatsapp_grupos_gravar(jsonb), public.whatsapp_grupo_escolhido(text), public.whatsapp_grupo_por_jid(text) to service_role;
+commit;

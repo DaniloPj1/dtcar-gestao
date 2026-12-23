@@ -10,7 +10,7 @@
 -- Sem tabela nova (backup, réplica e exclusões: nada a mudar). Idempotente. Teste: bash teste/teste_v103.sh
 
 create or replace function public.sem_valor(t text) returns text
-language sql immutable set search_path = public as $$ select regexp_replace(t, 'R\$\s*-?[0-9][0-9.,]*', '(valor oculto)', 'g') $$;
+language sql immutable set search_path = public as $$ select regexp_replace(t, 'R\$[\s\u00A0]*-?[0-9][0-9.,]*', '(valor oculto)', 'g') $$;   -- \u00A0: o espaço duro que o navegador põe em "R$ 10,00"
 
 do $$
 declare
@@ -25,8 +25,9 @@ begin
       v_lista := v_lista || case when v_lista = '' then '' else ', ' end || case
         when r.c = any (v_zero) then format('0::numeric as %I', r.c)
         when r.c = any (v_vazio) then format('''''::text as %I', r.c)
+        when r.c = 'obs_internas' then format('regexp_replace(public.sem_valor(t.%1$I), ''[0-9]{1,3}(\.[0-9]{3})*,[0-9]{2}\M'', ''(valor oculto)'', ''g'') as %1$I', r.c)   -- anotação interna: número com centavos também some
         when r.c = any (v_texto) then format('public.sem_valor(t.%I) as %I', r.c, r.c)
-        when r.c = 'aprovacao' and r.d = 'jsonb' then format('public.sem_valor(t.%I::text)::jsonb as %I', r.c, r.c)
+        when r.c = 'aprovacao' and r.d = 'jsonb' then format('public.sem_valor((case when jsonb_typeof(t.%1$I) = ''object'' then t.%1$I - ''assinatura'' else t.%1$I end)::text)::jsonb as %1$I', r.c)
         else format('t.%I', r.c) end;
     end loop;
     execute format('drop view if exists public.%I', 'mec_' || v_tab);
@@ -55,6 +56,7 @@ begin
   if v_st in ('cancelado', 'recusado') then raise exception 'Esta O.S. está cancelada ou recusada.'; end if;
   if not public.e_gestor() and not exists (select 1 from public.servico_apontamentos a where a.ordem_id = p_ordem and a.perfil_id = auth.uid()) then
     raise exception 'Você não tem serviço iniciado nesta O.S.'; end if;
+  if v_st = 'entregue' and not public.e_gestor() then return 0; end if;   -- O.S. já entregue: nada a mudar por aqui
   update public.os_itens set executado = true where ordem_id = p_ordem and id = any (coalesce(p_itens, '{}')) and executado is not true and aprovado is not false;
   get diagnostics v_n = row_count;
   return v_n;
@@ -67,7 +69,7 @@ language plpgsql security definer set search_path = public as $$
 declare r public.veiculos;
 begin
   if not public.e_membro() then raise exception 'Sem permissão.'; end if;
-  update public.veiculos set km_atual = greatest(coalesce(km_atual, 0), coalesce(p_km, 0)), cliente_id = coalesce(cliente_id, p_cliente) where id = p_veiculo returning * into r;
+  update public.veiculos set km_atual = greatest(coalesce(km_atual, 0), case when p_km between 0 and 2000000 then p_km else 0 end), cliente_id = coalesce(cliente_id, p_cliente) where id = p_veiculo returning * into r;
   if r.id is null then raise exception 'Veículo não encontrado.'; end if;
   return to_jsonb(r);
 end $$;

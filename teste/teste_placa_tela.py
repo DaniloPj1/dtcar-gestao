@@ -229,9 +229,7 @@ try:
     pm.add_init_script(path=os.path.join(RAIZ, "teste", "mock.js"))
     pm.add_init_script("if (window.__DB) window.__DB.perfis[0].papel = 'mecanico';")
     pm.goto(U + "#/entrada"); pm.wait_for_timeout(2500)
-    pm.fill("#placa", "MEC1A11"); pm.wait_for_timeout(1600)
-    cm = pm.evaluate("((window.__PLACA || {}).chamadas || [])")
-    chk("mecânico: a Nova O.S. busca a básica pela placa", len(cm) == 1 and cm[0]["acao"] == "basico" and pm.input_value("#v-marca") == "Volkswagen", cm)
+    chk("mecânico não abre O.S. (23/12/2026: só administrador e consultor alteram)", pm.query_selector("#placa") is None)
     pm.goto(U + "#/veiculo/v1"); pm.wait_for_timeout(1500)
     if pm.query_selector("button:has-text('Editar ficha'), button:has-text('Ver ficha')"):
       pm.click("button:has-text('Editar ficha'), button:has-text('Ver ficha')"); pm.wait_for_timeout(600)

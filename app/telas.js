@@ -6,7 +6,7 @@
 // só na tela em que foi digitada (sair da tela sem gravar limpa tudo); o botão Voltar do celular volta de tela em tela e só sai do app no Início;
 // NENHUMA tela do sistema abre dentro do app: tudo (O.S., histórico, orçamento) é desenhado aqui, no leiaute do app, e sem preço para o mecânico.
 import { html, render, useState, useEffect, useRef, useMemo } from "../js/lib.js";
-import { api } from "../js/api.js";
+import { api, definirPapel } from "../js/api.js";
 import { soDig, norm, normPlaca, exPlaca, fmtTel, fmtData, fmtKm, hojeISO, numOS, numORC, reais, fmtDoc, lsGet, lsSet, linkWhats } from "../js/util.js";
 import { carregarCatalogo, pesquisar, pesquisarVeiculo, indiceEstoque, filtroParaMostrar, resumoOleo, periodoTexto, TIPOS_FILTRO, MARCAS_PRINCIPAIS } from "../js/catalogo.js";
 import { copiaClienteDig } from "../js/clientedig.js";
@@ -65,7 +65,7 @@ function usarEntrada(v, depois) {
       if (!v.id && feitos.current.vei) vei = feitos.current.vei;
       else if (!v.id) vei = feitos.current.vei = await api.veiculos.salvar({ placa: v.placa, marca: (v.marca || "").toUpperCase(), modelo: (v.modelo || "").toUpperCase(), ano: v.ano || "", ano_fab: +v.ano_fab || null, ano_mod: +v.ano_mod || null,
         ...(v.chassi ? { chassi: v.chassi } : {}), ...(v.renavam ? { renavam: v.renavam } : {}), cor: (v.cor || "").toUpperCase(), motor: (v.motor || "").toUpperCase(), combustivel: (v.combustivel || "").toUpperCase(), cliente_id: c.id, km_atual: km });
-      else if (!cli || km > (v.km_atual || 0)) vei = { ...v, ...(await api.veiculos.salvar({ id: v.id, cliente_id: c.id, km_atual: Math.max(km, v.km_atual || 0) })) };
+      else if (!cli || km > (v.km_atual || 0)) vei = { ...v, ...(await api.veiculoEntrada(v.id, c.id, km)) };
       const texto = [e.rec.trim(), "ENTRADA PELO APP · KM " + km, e.motor ? "SERVIÇO DE MOTOR" : ""].filter(Boolean).join("\n").toUpperCase();
       const r = await api.pedido.novo({ texto, placa: v.placa, veiculo_id: vei.id || "", cliente_id: c.id,
         veiculo: { marca: v.marca || "", modelo: v.modelo || "", ano: String(v.ano || "") }, cliente: { nome: c.nome, telefone: c.telefone || tel || "" }, itens: [] });
@@ -651,15 +651,14 @@ function ServicoAberto({ s, o, onMudou, soFim }) {   // soFim (bloco "Na fila"):
     const ind = os.servicos.filter(i => !feitos[i.id] && !i.executado && resp[i.id]).map(i => { const p = pessoas.find(x => x.id === resp[i.id]); return { item_id: i.id, descricao: i.descricao, para_id: p.id, para_nome: p.nome, em: agora(), visto_em: null }; });
     setFinalizar(false); setSalvando(true);
     try {
-      // os itens feitos ficam marcados na O.S. (mesmo caminho do sistema: salvarItens); se falhar, o apontamento ainda guarda a lista
-      // só a coluna "executado" vai para a O.S. (o upsert do PostgREST grava só o que é enviado): nada de preço, quantidade ou aprovação da cópia antiga
+      // os itens feitos ficam marcados na O.S. (só a marca de executado, os_itens_feitos do v102); se falhar, o apontamento ainda guarda a lista e o aviso fica
       const id = s.id || (await api.apontamentos.abrir({ ordem_id: o.id, os_numero: o.numero, perfil_id: s.perfil_id, perfil_nome: s.perfil_nome })).id;
-      if (exec.length) { try { await api.salvarItens(o.id, exec.map(i => ({ id: i.id, posicao: i.posicao, executado: true })), []); } catch (e) { avisar("Os itens não puderam ser marcados na O.S. (" + (e.message || e) + "), mas o serviço foi finalizado.", true); } }
+      let semMarca = ""; if (exec.length) { try { await api.itensFeitos(o.id, exec.map(i => i.id)); } catch (e) { semMarca = e.message || String(e); } }
       const ps = (Array.isArray(s.pausas) ? s.pausas : []).map((p, i, l) => i === l.length - 1 && !p.retomado_em ? { ...p, retomado_em: agora() } : p);
       const fim = { situacao: "finalizado", fim: agora(), motivo_pausa: "", pausas: ps, itens_executados: exec.map(i => i.id), indicacoes: (Array.isArray(s.indicacoes) ? s.indicacoes : []).concat(ind) };
       if (s.avulso || semServico) fim.feito_texto = txt;
       await api.apontamentos.atualizar(id, fim);
-      avisar("Serviço finalizado" + (ind.length ? ": " + ind.length + " etapa(s) indicada(s) a outro responsável." : ".")); await onMudou();
+      avisar(semMarca ? "Serviço finalizado, mas os itens não foram marcados na O.S. (" + semMarca + "). Avise o consultor." : "Serviço finalizado" + (ind.length ? ": " + ind.length + " etapa(s) indicada(s) a outro responsável." : "."), !!semMarca); await onMudou();
     } catch (x) { avisar("Não deu para finalizar: " + (x.message || x), true); if (soFim) await onMudou(); } finally { setSalvando(false); }
   };
   const fecharFim = () => { setFinalizar(false); if (soFim) onMudou(); };
@@ -970,6 +969,7 @@ function App({ usuario, nativo }) {
 
 /** chamado pelo app.js depois do login (e da digital) */
 export function montar(usuario, nativo) {
+  definirPapel(usuario.papel);   // mecânico: as leituras vêm sem valores (v102)
   if (!ROTAS_RE.test(location.hash)) location.hash = "#/inicio";
   const raiz = document.getElementById("raiz"); raiz.innerHTML = "";
   render(html`<${App} usuario=${usuario} nativo=${nativo} />`, raiz);

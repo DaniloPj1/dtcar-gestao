@@ -71,6 +71,13 @@ function fetchComLimite(url, opts = {}) {
     .catch(e => { clearTimeout(t); ativos.delete(ctl); if (opts.signal && opts.signal.aborted) throw e; throw semConexao(e && e.name === "AbortError" ? "tempo esgotado" : "sem resposta do servidor"); });
 }
 
+// O mecânico não vê valores (v102/v103, pedido do Danilo em 23/12/2026): o banco só entrega a ele as visões mec_*, com as mesmas colunas e o dinheiro zerado.
+// Quem confere o login é o banco; aqui só se escolhe de onde ler. As tabelas de dinheiro sem visão (recibos, parcelas, boletos…) voltam vazias para ele.
+const VISAO_MEC = ["ordens", "os_itens", "orcamentos", "orcamento_itens", "produtos", "servicos", "eventos", "config"];
+let ehMecanico = false;
+export const definirPapel = papel => { ehMecanico = papel === "mecanico"; };
+export const loginDeMecanico = () => ehMecanico;
+
 function criarApiSupabase() {
   const cx = conexao();
   if (!cx || !window.supabase) return null;
@@ -81,6 +88,8 @@ function criarApiSupabase() {
     : k === "catch" ? f => Promise.reject(semConexao("sem internet")).catch(f) : () => p, apply: () => p }); return p; };
   for (const [obj, nome] of [[sb, "from"], [sb, "rpc"], [sb.storage, "from"]]) { const orig = obj[nome].bind(obj); obj[nome] = (...a) => semRede ? recusa() : orig(...a); }
   const ok = r => { if (r.error) throw traduzErro(r.error); return r.data; };
+  // leitura (select) do mecânico vai para a visão; gravar continua na tabela, onde o banco decide
+  { const de = sb.from; sb.from = nome => { const q = de(nome); if (!ehMecanico || !VISAO_MEC.includes(nome) || semRede) return q; q.select = (...a) => de("mec_" + nome).select(...a); return q; }; }
   const COLS_ZAP = "id,situacao,numero,dono,detalhe,ultimo_teste,atualizado_em,qr_svg,dono_ate,motor_chave_em,motor_visto,motor_info,pedido"; // WhatsApp (v24)
   const urls = new Map();
   // por chave (id > último): exclusões entre uma página e outra não fazem pular linhas (o "offset" pulava)
@@ -144,7 +153,7 @@ function criarApiSupabase() {
       sair: async () => { try { await Promise.race([sb.auth.signOut({ scope: "local" }), new Promise(r => setTimeout(r, 4000))]); } catch (e) {}
         try { for (const k of Object.keys(localStorage)) if (/^sb-.*-auth-token$/.test(k)) localStorage.removeItem(k); } catch (e) {} },
     },
-    meuPerfil: async uid => ok(await sb.from("perfis").select("*").eq("id", uid).maybeSingle()),
+    meuPerfil: async uid => { const p = ok(await sb.from("perfis").select("*").eq("id", uid).maybeSingle()); if (p) definirPapel(p.papel); return p; },
     /** v50: lista do técnico responsável da O.S. (funcionários ativos + acessos sem ficha); sem o v50, null (a tela usa a lista antiga) */
     tecnicos: async () => { const r = await sb.rpc("tecnicos_lista"); if (r.error && /tecnicos_lista|schema cache|PGRST202|404/i.test(r.error.message || "")) return null; return ok(r) || []; },
     /** v50: desconto da O.S. numa transação (parcelas a receber acompanham); gravar=false só mostra o que aconteceria */
@@ -175,6 +184,8 @@ function criarApiSupabase() {
     temV91: () => temV91,
     // cadastros em letras maiúsculas (regra do Danilo, 15/11/2026): nome do cliente e descrição de produtos e serviços, o que quer que a tela mande
     clientes: { ...tabela("clientes"), salvar: async obj => tabela("clientes").salvar(typeof obj.nome === "string" ? { ...obj, nome: MAIUSC(obj.nome) } : obj) },
+    /** entrada do carro pelo app: sobe o KM e põe o dono se faltar, sem abrir o cadastro para o mecânico alterar (v102) */
+    veiculoEntrada: async (id, clienteId, km) => ok(await sb.rpc("veiculo_entrada", { p_veiculo: id, p_cliente: clienteId || null, p_km: km || 0 })),
     veiculos: tabela("veiculos"),
     produtos: { ...tabela("produtos"), salvar: async obj => tabela("produtos").salvar(typeof obj.descricao === "string" ? { ...obj, descricao: MAIUSC(obj.descricao) } : obj),
       // grupos de produtos: troca a categoria de vários produtos de uma vez (renomear/juntar grupos ou marcar itens na lista); uma instrução só
@@ -841,6 +852,8 @@ function criarApiSupabase() {
     excluirOrdem: async id => { const r = await sb.rpc("excluir_ordem", { p_id: id });
       if (r.error && /excluir_ordem|schema cache|PGRST202|404/i.test(r.error.message || "")) return ok(await sb.from("ordens").delete().eq("id", id));
       return ok(r); },
+    /** marca serviços como executados, e só isso (v102): o app não manda o item inteiro nem precisa poder alterar a O.S. Devolve quantos marcou */
+    itensFeitos: async (ordemId, ids) => ids.length ? ok(await sb.rpc("os_itens_feitos", { p_ordem: ordemId, p_itens: ids })) : 0,
     salvarItens: async (ordemId, itens, removidos) => {
       if (removidos && removidos.length) ok(await sb.from("os_itens").delete().in("id", removidos));
       if (!itens.length) return [];

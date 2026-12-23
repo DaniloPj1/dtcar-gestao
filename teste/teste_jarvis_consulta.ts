@@ -10,7 +10,7 @@ const AGORA = new Date("2026-12-08T15:00:00Z");
 
 const lanca = (f: () => unknown) => { try { f(); return null; } catch (e) { return e; } };
 // ---------- só as ações permitidas
-for (const a of ["aprovar", "recusar", "excluir", "whatsapp_enviar_direto", "orcamento_aprovar", "alterar_os", "receber_os", "desconto_os", "emitir_boleto", "boleto",
+for (const a of ["aprovar", "recusar", "excluir", "whatsapp_enviar_direto", "orcamento_aprovar", "alterar_os", "desconto_os", "emitir_boleto", "boleto",
   "movimentar_estoque", "produto", "whatsapp_enviar", "email_enviar", "saldo", "completa", "consultar", "transferir", ""]) {
   confere("403 para a ação " + (a || "(vazia)"), lanca(() => classificar({ acao: a })) instanceof Proibido);
 }
@@ -111,6 +111,7 @@ function bancoFalso(tabelas: Record<string, Linha[]>) {
     const q: any = {
       select: () => q, eq: (k: string, v: any) => { linhas = linhas.filter((l) => l[k] === v); return q; }, in: (k: string, v: any[]) => { linhas = linhas.filter((l) => v.includes(l[k])); return q; },
       like: (k: string, p: string) => { const re = new RegExp("^" + p.replace(/%/g, ".*") + "$"); linhas = linhas.filter((l) => re.test(l[k])); return q; },
+      gte: (k: string, v: any) => { linhas = linhas.filter((l) => l[k] >= v); return q; },
       order: () => q, limit: (n: number) => { linhas = linhas.slice(0, n); return q; },
       maybeSingle: () => Promise.resolve({ data: linhas[0] || null, error: null }),
       single: () => { if (inserir) { const l = { id: "novo-" + (gravados.length), ...inserir }; gravados.push({ tabela: t, linha: l }); (tabelas[t] ||= []).push(l); return Promise.resolve({ data: l, error: null }); } return Promise.resolve({ data: linhas[0], error: null }); },
@@ -149,8 +150,46 @@ const base = () => ({
   confere("os_tecnico manda só dados.tecnico", t.f === "alterar_os" && JSON.stringify(Object.keys(t.a).sort()) === JSON.stringify(["confirmar", "dados", "numero", "pedido"]) && t.a.dados.tecnico === "João" && t.a.confirmar === false, JSON.stringify(t));
   confere("os_tecnico: campo estranho e sem técnico: 400", lanca(() => classificar({ acao: "os_tecnico", numero: 1, tecnico: "a", dados: {} })) instanceof PedidoRuim && await osTecnico({ numero: 1, tecnico: "" }, dd).then(() => false, (e: any) => e instanceof PedidoRuim));
   const rr: any[] = []; const br = bancoRestrito({ rpc: (f: string) => { rr.push(f); return Promise.resolve({}); }, from: () => ({}) });
-  await br.rpc("agente_abrir_os", {}); await br.rpc("agente_lancar_itens_os", {}); const nega: any = await br.rpc("agente_receber_os", {});
+  await br.rpc("agente_abrir_os", {}); await br.rpc("agente_lancar_itens_os", {}); const nega: any = await br.rpc("agente_a_receber", {});
   confere("banco restrito liga só as duas funções novas", rr.join() === "jarvis_abrir_os,jarvis_lancar_itens_os" && !!nega.error);
+}
+
+// ---------- baixa de O.S. e desfazer (v98)
+{
+  confere("receber_os e cancelar_recibo (nomes do conector) passam", classificar({ acao: "receber_os", numero: 1, forma: "PIX" }) === "os_receber" && classificar({ acao: "cancelar_recibo", numero: 5 }) === "recibo_cancelar");
+  confere("os_cancelar e os_tirar_itens passam", classificar({ acao: "os_cancelar", numero: 1 }) === "os_cancelar" && classificar({ acao: "os_tirar_itens", numero: 1, desde: "2026-12-23T10:00:00Z" }) === "os_tirar_itens");
+  for (const [a, extra] of [["receber_os", { cliente_id: "x" }], ["cancelar_recibo", { forma: "PIX" }], ["os_cancelar", { dados: {} }], ["os_tirar_itens", { itens_remover: ["a"] }]] as any[]) {
+    confere("campo estranho em " + a + ": 400", lanca(() => classificar({ acao: a, numero: 1, ...extra })) instanceof PedidoRuim);
+  }
+  const ch: any[] = [];
+  const dd: any = { adm: bancoFalso(base()), chamar: async (f: string, a: any) => { ch.push({ f, a }); return { ok: true, dados: { gravado: a.confirmar === true, recibo: 77 } }; } };
+  let x: any = await G.osReceber({ acao: "receber_os", numero: 1957, forma: " pix ", valor: 200, pedido: "o Fulano pagou" }, dd);
+  confere("os_receber: prévia por padrão, forma obrigatória, pedido marcado", ch[0].f === "receber_os" && ch[0].a.confirmar === false && ch[0].a.forma === "pix" && ch[0].a.valor === 200 && ch[0].a.pedido.startsWith("[Jarvis]") && x.ok === true, JSON.stringify(ch[0]));
+  x = await G.osReceber({ numero: 1957, forma: "PIX", confirmar: true }, dd);
+  confere("os_receber: confirma só com confirmar=true", ch[1].a.confirmar === true && x.gravado === true);
+  confere("os_receber sem forma ou valor inválido: 400", await G.osReceber({ numero: 1, forma: "" }, dd).then(() => false, (e: any) => e instanceof PedidoRuim)
+    && await G.osReceber({ numero: 1, forma: "PIX", valor: -5 }, dd).then(() => false, (e: any) => e instanceof PedidoRuim)
+    && await G.osReceber({ forma: "PIX" }, dd).then(() => false, (e: any) => e instanceof PedidoRuim));
+  await G.reciboCancelar({ numero: 9, motivo: "engano" }, dd);
+  confere("recibo_cancelar: prévia por padrão e motivo", ch[2].f === "cancelar_recibo" && ch[2].a.confirmar === false && ch[2].a.numero === 9 && ch[2].a.motivo === "engano", JSON.stringify(ch[2]));
+  await G.osCancelar({ numero: 1990 }, dd);
+  confere("os_cancelar: alterar_os acao=cancelar com motivo padrão, prévia", ch[3].f === "alterar_os" && ch[3].a.acao === "cancelar" && ch[3].a.confirmar === false && ch[3].a.motivo.length > 5, JSON.stringify(ch[3]));
+  // itens: só os do histórico do Jarvis
+  const bd = base() as any;
+  bd.ordens = [{ id: "os1", numero: 1991, total: 400, status: "diagnostico" }];
+  bd.agente_acoes = [{ id: "ac1", em: "2026-12-23T10:00:00Z", ferramenta: "lancar_itens_os", registro: "os1", depois: { itens: [{ id: "i1" }, { id: "i2" }] }, desfeita_em: null },
+    { id: "ac2", em: "2026-12-23T11:00:00Z", ferramenta: "lancar_itens_os", registro: "os1", depois: { itens: [{ id: "i3" }] }, desfeita_em: "2026-12-23T12:00:00Z" }];
+  bd.os_itens = [{ id: "i1", descricao: "A", qtd: 1, valor_unit: 10 }, { id: "i2", descricao: "B", qtd: 1, valor_unit: 20 }, { id: "i9", descricao: "DA TELA", qtd: 1, valor_unit: 5 }];
+  const d3: any = { adm: bancoFalso(bd), chamar: dd.chamar };
+  x = await G.osTirarItens({ numero: 1991, desde: "2026-12-23T09:59:00Z" }, d3);
+  const t = ch[ch.length - 1];
+  confere("os_tirar_itens: só os ids do histórico, ainda vivos, que não foram desfeitos", t.f === "alterar_os" && JSON.stringify(t.a.itens_remover) === '["i1","i2"]' && t.a.confirmar === false, JSON.stringify(t));
+  confere("os_tirar_itens sem desde: 400", await G.osTirarItens({ numero: 1991 }, d3).then(() => false, (e: any) => e instanceof PedidoRuim));
+  const rr: any[] = []; const br = bancoRestrito({ rpc: (f: string) => { rr.push(f); return Promise.resolve({}); }, from: () => ({}) });
+  await br.rpc("agente_receber_os", {}); await br.rpc("agente_fazer", { p_acao: "cancelar_recibo", p: {} });
+  await br.rpc("agente_fazer", { p_acao: "alterar_os", p: { acao: "cancelar" } }); await br.rpc("agente_fazer", { p_acao: "alterar_os", p: { itens_remover: ["a"] } });
+  await br.rpc("agente_fazer", { p_acao: "alterar_os", p: { dados: { tecnico: "a" } } });
+  confere("banco restrito: baixa e desfazer em funções próprias; técnico segue na dele", rr.join() === "jarvis_receber_os,jarvis_fazer_desfazer,jarvis_fazer_desfazer,jarvis_fazer_desfazer,jarvis_fazer_os_tecnico", rr.join());
 }
 
 // ---------- cadastro (v89): só criar

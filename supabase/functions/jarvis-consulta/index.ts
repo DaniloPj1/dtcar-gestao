@@ -31,7 +31,7 @@ import * as placa from "../placa/index.ts";
 import * as cpf from "../cpf/index.ts";
 import { aprovarEnvio, bancoEnvio, enviar, prepararEnvio, type ChamarEnvio } from "./envios.ts";
 import { zapPessoal } from "./zappessoal.ts";
-import { agendar, cadastro, chamarDoConector, chamarFerramenta, classificar, minhasGravacoes, orcamentoBuscar, orcamentoSalvar, osAbrir, osCusto, osLancar, osTecnico, PedidoRuim, Proibido, type Chamar } from "./gravacoes.ts";
+import { agendar, cadastro, chamarDoConector, chamarFerramenta, classificar, minhasGravacoes, orcamentoBuscar, orcamentoSalvar, osAbrir, osCancelar, osCusto, osLancar, osReceber, osTecnico, osTirarItens, PedidoRuim, Proibido, reciboCancelar, type Chamar } from "./gravacoes.ts";
 
 // deno-lint-ignore no-explicit-any
 type Db = any;
@@ -195,6 +195,10 @@ export async function atender(req: Request, injetar: DepsAtender = {}): Promise<
     if (tipo === "os_lancar") return json(await osLancar(c, d));
     if (tipo === "os_tecnico") return json(await osTecnico(c, d));
     if (tipo === "os_custo") return json(await osCusto(c, d));
+    if (tipo === "os_receber") return json(await osReceber(c, d));
+    if (tipo === "recibo_cancelar") return json(await reciboCancelar(c, d));
+    if (tipo === "os_cancelar") return json(await osCancelar(c, d));
+    if (tipo === "os_tirar_itens") return json(await osTirarItens(c, d));
     if (tipo === "cadastro") return json(await cadastro(c, d));
     return json(await minhasGravacoes(c, d));
   } catch (e) {

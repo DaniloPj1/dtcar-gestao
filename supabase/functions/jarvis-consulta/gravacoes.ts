@@ -9,6 +9,7 @@
 //                        produto em quantidade inteira). O Jarvis informa o número da O.S. que ele mesmo abriu (assunto corrente do lado dele).
 //   salvar_cadastro    — a ferramenta salvar_cadastro do conector, SÓ para CRIAR cliente ou veículo (v89). Editar e excluir: 403.
 //   minhas_gravacoes   — lista o que o Jarvis gravou (histórico agente_acoes, linhas "jarvis:…").
+//   whatsapp_situacao  — (v99) SÓ LEITURA: situação da linha de WhatsApp da oficina para o vigia do Jarvis (jarvis_whatsapp_situacao: sem telefones, nomes e textos).
 // Tudo que não é isso (aprovar, recusar, excluir, enviar, O.S., estoque, dinheiro, boleto, WhatsApp, e-mail…) devolve 403.
 // A ferramenta do conector roda aqui dentro com um "banco restrito": só as tabelas e funções que ela precisa, nada de apagar,
 // e o histórico sai com a marca do Jarvis. Com confirmar=false só devolve a prévia; nada é gravado.
@@ -46,7 +47,7 @@ const txt = (s: unknown) => (typeof s === "string" || typeof s === "number" ? St
 const normPlaca = (p: unknown) => String(p ?? "").toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 7);
 const soCampos = (c: Json, ok: Set<string>) => { const x = Object.keys(c).find((k) => !ok.has(k)); if (x) throw new PedidoRuim("Campo não aceito: " + x + "."); };
 
-export type Tipo = "placa" | "cpf" | "agendar" | "orcamento_buscar" | "orcamento_salvar" | "os_abrir" | "os_lancar" | "os_tecnico" | "os_custo" | "cadastro" | "minhas_gravacoes" | "preparar_envio" | "aprovar_envio" | "enviar" | "email_buscar" | "zap_pessoal";
+export type Tipo = "placa" | "cpf" | "agendar" | "orcamento_buscar" | "orcamento_salvar" | "os_abrir" | "os_lancar" | "os_tecnico" | "os_custo" | "cadastro" | "whatsapp_situacao" | "minhas_gravacoes" | "preparar_envio" | "aprovar_envio" | "enviar" | "email_buscar" | "zap_pessoal";
 /** O pedido é de uma ação permitida? Ação desconhecida ou proibida: Proibido (403). Campo fora da lista: PedidoRuim (400). */
 export function classificar(corpo: unknown): Tipo {
   if (!corpo || typeof corpo !== "object" || Array.isArray(corpo)) throw new PedidoRuim("Pedido inválido.");
@@ -64,6 +65,7 @@ export function classificar(corpo: unknown): Tipo {
     case "lancar_itens_os": case "os_lancar": soCampos(c, CAMPOS_OS_LANCAR); return "os_lancar";
     case "os_tecnico": soCampos(c, CAMPOS_OS_TECNICO); return "os_tecnico";
     case "os_custo": soCampos(c, CAMPOS_OS_CUSTO); return "os_custo";
+    case "whatsapp_situacao": soCampos(c, new Set(["acao"])); return "whatsapp_situacao";
     case "salvar_cadastro": {
       if (["id", "codigo", "placa"].some((k) => k in c)) throw new Proibido("Editar e excluir cadastro não são permitidos ao Jarvis.");
       soCampos(c, CAMPOS_CADASTRO); return "cadastro";
@@ -235,6 +237,13 @@ export async function osCusto(c: Json, d: DepsGravar) {
   const args: Json = { numero: c.numero, itens_alterar: itens, confirmar: c.confirmar === true, pedido: ("[Jarvis] " + txt(c.pedido)).trim().slice(0, 300) };
   const r = await d.chamar("alterar_os", args);
   return r.ok ? { ok: true, ...(r.dados as Json) } : { ok: false, erro: r.erro };
+}
+
+/** Situação da linha de WhatsApp da oficina, só leitura e sem dado pessoal (v99). Não envia, não marca como lida, não grava. */
+export async function whatsappSituacao(_c: Json, d: DepsGravar) {
+  const { data, error } = await d.adm.rpc("jarvis_whatsapp_situacao");
+  if (error) return { ok: false, erro: "Não consegui ler a situação do WhatsApp." };
+  return { ok: true, ...(data as Json) };
 }
 
 /** Cliente ou veículo NOVO. A ação do conector é sempre "criar": nunca vem de fora. */

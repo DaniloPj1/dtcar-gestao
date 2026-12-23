@@ -153,6 +153,19 @@ const base = () => ({
   confere("banco restrito liga só as duas funções novas", rr.join() === "jarvis_abrir_os,jarvis_lancar_itens_os" && !!nega.error);
 }
 
+// ---------- vigia do WhatsApp (v99): só situação, só leitura
+{
+  confere("whatsapp_situacao passa; qualquer campo a mais: 400", classificar({ acao: "whatsapp_situacao" }) === "whatsapp_situacao"
+    && lanca(() => classificar({ acao: "whatsapp_situacao", telefone: "1" })) instanceof PedidoRuim);
+  for (const a of ["whatsapp_conversas", "whatsapp_ler", "whatsapp_enviar", "whatsapp_cancelar"]) confere("403 para " + a, lanca(() => classificar({ acao: a })) instanceof Proibido);
+  const rp: string[] = [];
+  const dw: any = { adm: { rpc: (f: string) => { rp.push(f); return Promise.resolve({ data: { situacao: "conectado", nao_lidas: 2 }, error: null }); } } };
+  const x: any = await G.whatsappSituacao({ acao: "whatsapp_situacao" }, dw);
+  confere("whatsapp_situacao chama só a função de leitura sem dado pessoal", rp.join() === "jarvis_whatsapp_situacao" && x.ok === true && x.situacao === "conectado");
+  const ruim: any = await G.whatsappSituacao({}, { adm: { rpc: () => Promise.resolve({ data: null, error: { message: "segredo interno" } }) } });
+  confere("erro do banco não vaza a mensagem", ruim.ok === false && !/segredo/.test(JSON.stringify(ruim)));
+}
+
 // ---------- cadastro (v89): só criar
 {
   confere("salvar_cadastro passa", classificar({ acao: "salvar_cadastro", tipo: "cliente", campos: { nome: "A" } }) === "cadastro");

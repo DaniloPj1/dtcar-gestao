@@ -1159,7 +1159,7 @@ export function criarServidor(db: Banco): McpServer {
       // faturamento e mecânicos: as mesmas contas da tela (agruparOS / faturadas em js/telas/relatorios.js)
       // deno-lint-ignore no-explicit-any
       const linhas = await todasLinhas(() => { const q: any = db.rpc("relatorio_itens", { p_ini: tIni, p_fim: tFim, p_base: "entrega" }); return typeof q.order === "function" ? q.order("numero").order("item_id") : q; });
-      const oss = agruparOS(linhas).filter((o) => ["entregue", "recusado"].includes(String(o.status)) && n(o.total) > 0);
+      const oss = agruparOS(linhas).filter((o) => (o.status === "entregue" || (o.status === "recusado" && !o.legado)) && n(o.total) > 0); // recusado do sistema antigo nunca foi recebido (v101)
       if (tipo === "mecanicos") {
         const g = new Map<string, Record<string, number | string>>();
         for (const o of oss.filter((x) => x.status === "entregue")) {
@@ -1196,7 +1196,7 @@ export function criarServidor(db: Banco): McpServer {
     const m = new Map<string, Record<string, unknown>>();
     for (const l of linhas) {
       let o = m.get(String(l.ordem_id));
-      if (!o) { o = { numero: l.numero, status: l.status, entregue_em: l.entregue_em, cliente: l.cliente, mecanico: l.mecanico || "", forma: l.forma_pagamento || "",
+      if (!o) { o = { numero: l.numero, status: l.status, legado: l.legado === true, entregue_em: l.entregue_em, cliente: l.cliente, mecanico: l.mecanico || "", forma: l.forma_pagamento || "",
         total: n(l.ordem_total), desconto: n(l.ordem_desconto), itens: [] as Array<Record<string, unknown>> }; m.set(String(l.ordem_id), o); }
       if (l.item_id) (o.itens as Array<Record<string, unknown>>).push(l);
     }

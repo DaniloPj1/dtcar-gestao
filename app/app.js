@@ -98,11 +98,10 @@
 
   // confere o acesso: cadastro de acessos (perfis) + o que o administrador liberou para o app em Sistema › Equipe (config.appAcessos, js/appacesso.js)
   function aposLogin(user, origem) {
-    return Promise.all([
-      sb.from('perfis').select('id,nome,papel,ativo').eq('id', user.id).maybeSingle(),
-      sb.from('config').select('dados').eq('id', 1).maybeSingle(),
-      import('../js/appacesso.js')
-    ]).then(function (rs) {
+    // o papel vem primeiro: o mecânico lê os Ajustes pela visão sem valores (mec_config, v102)
+    return sb.from('perfis').select('id,nome,papel,ativo').eq('id', user.id).maybeSingle().then(function (r) {
+      return Promise.all([r, sb.from(r.data && r.data.papel === 'mecanico' ? 'mec_config' : 'config').select('dados').eq('id', 1).maybeSingle(), import('../js/appacesso.js')]);
+    }).then(function (rs) {
       var r = rs[0], cfg = (rs[1] && rs[1].data && rs[1].data.dados) || {}, acesso = rs[2].acessoApp(cfg, r.data);
       if (r.error || (rs[1] && rs[1].error)) { E.ocupado = false; E.tela = 'login'; E.erro = 'Não consegui conferir o seu acesso. Confira a internet e tente de novo.'; desenhar(); return; }
       var pf = r.data;

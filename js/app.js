@@ -300,7 +300,7 @@ function App() {
   }, [dados.ordens, offline]);
   // banco do PC (programa para Windows): mantém a réplica de todas as tabelas igual ao online (3 s após carregar, depois a cada 5 min)
   useEffect(() => {
-    if (!replicaDisponivel() || !dados.carregado || !doServidor.current || offline) return;
+    if (!replicaDisponivel() || !dados.carregado || !doServidor.current || offline || (perfil && perfil.papel === "mecanico")) return; // mecânico recebe os valores zerados: não pode encher o banco do PC com eles
     const rodar = async () => {
       if (estaSemRede() || !loginOnline()) return; // réplica só com login feito com internet
       // alterações feitas sem internet ainda na fila: envia primeiro; o que sobrar (conflito) é aplicado de novo no banco do PC

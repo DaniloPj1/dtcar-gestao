@@ -16,7 +16,7 @@ import { LancarFicha } from "./lancarficha.js";
 import { guardarChegadaAgenda } from "./entrada.js";
 import { MSG, itensDaMensagem, primeiroNome as primeiroNomeCli } from "../mensagens.js";
 import { osQuitada } from "../osrecibo.js";
-import { MAIUSC } from "../maiusculas.js";
+import { MAIUSC, itemMaiusc } from "../maiusculas.js";
 import { perfilNoApp } from "../modoapp.js";
 import { PecasVeiculo } from "./pecasveiculo.js";
 import { codigoParaItem } from "../pecas.js";
@@ -71,14 +71,14 @@ export function ItemModal({ item, tabela, onSalvar, onExcluir, onFechar, orcamen
     if (!orcamento && semEstoque && !prod.vender_sem_estoque) return setErroEst(`Estoque insuficiente: há ${qtdFmt(disponivel)} ${prod.unidade}. Este produto está marcado para não ser vendido sem estoque.`);
     if (conta && !conta.vencimento) return setErroEst("Informe o vencimento da conta do prestador.");
     if (conta && !(Number(i.custo_unit) > 0)) return setErroEst("Informe o custo do prestador para lançar a conta a pagar.");
-    onSalvar({ ...i, _conta: i.tipo === "terceiro" && !i.conta_id && conta ? conta : undefined });
+    onSalvar({ ...itemMaiusc(i), _conta: i.tipo === "terceiro" && !i.conta_id && conta ? conta : undefined });
   };
   const qtdInp = html`<${Campo} id="it-qtd" rotulo="Quantidade"><input id="it-qtd" class="inp" inputmode="decimal" value=${String(i.qtd).replace(".", ",")} onInput=${e => set({ qtd: Number(e.target.value.replace(",", ".")) || 0 })} /></${Campo}>`;
   const plural = i.tipo === "servico" ? "serviços" : i.tipo === "terceiro" ? "serviços de terceiros" : "produtos";
   if (etapa === "catalogo") return html`<${Modal} titulo=${"Incluir " + NOME_TIPO[i.tipo]} largo onFechar=${onFechar}>
     <div class="cat-topo"><input id="cat-busca" class="inp" type="search" autofocus autocomplete="off" aria-label=${"Buscar " + plural}
         placeholder=${i.tipo === "servico" ? "Buscar serviço: alinhamento, pastilha…" : i.tipo === "terceiro" ? "Buscar serviço de terceiro: retífica, torno, guincho…" : "Buscar por descrição, código, referência, marca ou aplicação"} value=${busca} onInput=${e => setBusca(e.target.value)} />
-      <button type="button" class="btn" onClick=${() => { set({ produto_id: null, descricao: busca.trim(), ...(i.tipo === "terceiro" && !i.valor_unit ? { custo_unit: 0, valor_unit: 0 } : {}) }); setEtapa("detalhe"); }}>+ Cadastrar só ${doc}</button>
+      <button type="button" class="btn" onClick=${() => { set({ produto_id: null, descricao: MAIUSC(busca), ...(i.tipo === "terceiro" && !i.valor_unit ? { custo_unit: 0, valor_unit: 0 } : {}) }); setEtapa("detalhe"); }}>+ Cadastrar só ${doc}</button>
       ${temVeiculo ? html`<button type="button" class="btn btn-pri" id="cat-pecas-veic" onClick=${() => setEtapa("pecasveic")}>Peças deste veículo</button>` : null}</div>
     <span class="dica">Tabela de preço: ${TABELAS_PRECO[tabela].toLowerCase()}. ${cat.length === 80 ? "Mostrando os 80 primeiros; refine a busca." : cat.length + " " + plural + " no cadastro."}</span>
     <div class="catalogo">${cat.map(p => { const est = p.tipo === "produto" && p.controla_estoque; const zerado = est && Number(p.estoque_atual) <= 0;
@@ -92,7 +92,7 @@ export function ItemModal({ item, tabela, onSalvar, onExcluir, onFechar, orcamen
     ${true ? (prod ? html`<div class="info item-origem"><span>Do cadastro: cód. ${prod.codigo}${prod.tipo === "produto" && prod.controla_estoque ? " · disponível " + qtdFmt(disponivel) + " " + prod.unidade : ""}</span>
         ${item._novo ? html`<button type="button" class="btn-link" onClick=${() => setEtapa("catalogo")}>Trocar</button>` : null}</div>`
       : html`<div class="info item-origem"><span>Item só ${orcamento ? "deste orçamento" : "desta O.S."}: não entra no cadastro de ${plural}${i.tipo === "peca" ? " nem no estoque" : ""}.</span>${item._novo ? html`<button type="button" class="btn-link" onClick=${() => setEtapa("catalogo")}>Escolher do cadastro</button>` : null}</div>`) : null}
-    <${Campo} id="it-desc" rotulo="Descrição" obrig><${Texto} id="it-desc" valor=${i.descricao} onMuda=${v => set({ descricao: v })} /></${Campo}>
+    <${Campo} id="it-desc" rotulo="Descrição" obrig><${Texto} id="it-desc" class="inp maiusc" valor=${i.descricao} onMuda=${v => set({ descricao: v })} /></${Campo}>
     ${i.tipo === "servico" ? html`
       <${Seg} rotulo="Forma de cobrança" opcoes=${[["Preço fechado", "info"], ["Por hora", "info"]]} valor=${porHora ? "Por hora" : "Preço fechado"}
         onEscolha=${v => v === "Por hora" ? set({ horas: i.horas || 1, qtd: i.horas || 1, valor_unit: Number(cfg.valorHora) || i.valor_unit }) : set({ horas: null, qtd: 1 })} />
@@ -413,7 +413,7 @@ export function Ordem({ id, params = {} }) {
     if (!await confirmar({ titulo: "Orçamento recusado", texto: taxa ? `O orçamento será marcado como recusado e a taxa de diagnóstico de ${reais(taxa)} será lançada para a retirada.` : "O orçamento será marcado como recusado. O veículo fica aguardando retirada.", botao: "Marcar como recusado", perigo: true })) return;
     acao("recusar", async () => {
       let novos = itens.map(i => ({ ...i, aprovado: i.aprovado === true ? true : false }));
-      if (taxa) novos = novos.concat([{ id: uuid(), tipo: "servico", descricao: "Taxa de diagnóstico", codigo: "", fornecedor: "", qtd: 1, valor_unit: taxa, custo_unit: 0, desconto: 0, horas: null, servico_id: null, produto_id: null, fornecida_cliente: false, qualidade: "", adicional: true, aprovado: true, executado: true }]);
+      if (taxa) novos = novos.concat([{ id: uuid(), tipo: "servico", descricao: "TAXA DE DIAGNÓSTICO", codigo: "", fornecedor: "", qtd: 1, valor_unit: taxa, custo_unit: 0, desconto: 0, horas: null, servico_id: null, produto_id: null, fornecida_cliente: false, qualidade: "", adicional: true, aprovado: true, executado: true }]);
       const t = totais(novos, 0, true);
       await api.salvarItens(o.id, novos, removidos);
       await api.atualizarOrdem(o.id, { status: "recusado", total: t.total, custo: t.custo, desconto: 0 });

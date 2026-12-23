@@ -3,7 +3,7 @@ import { local, erroDeRede, semTabelaComissao, semTabelaApontamentos, semV66 } f
 import { replicaDisponivel, replicaPronta, replicaProntaJa, leitorLocal as L, tabelaLocal, removerLocal, gravarLocal, trocarOrdemLocal } from "./replica.js";
 import { versaoOS, tocarOS } from "./fila.js";
 import { alterarOrdemOffline, salvarItensOffline, eventoOffline, iguais, temPendente, comTrava, podeAlterarSemInternet } from "./alteracoes.js";
-import { MAIUSC } from "./maiusculas.js";
+import { MAIUSC, itemMaiusc } from "./maiusculas.js";
 
 const LS_CONEXAO = "dtcar-conexao";
 export function conexao() {
@@ -343,14 +343,14 @@ function criarApiSupabase() {
     notas: {
       existe: async chave => chave ? ok(await sb.from("notas_entrada").select("id,numero,criado_em,usuario_nome").eq("chave", chave).maybeSingle()) : null,
       listar: async () => ok(await sb.from("notas_entrada").select("id,chave,numero,serie,fornecedor_id,emissao,valor_total,usuario_nome,criado_em,itens").order("criado_em", { ascending: false }).limit(200)),
-      importar: async p => ok(await sb.rpc("importar_nfe", { p })),
+      importar: async p => ok(await sb.rpc("importar_nfe", { p: { ...p, itens: (p.itens || []).map(i => i.novo ? { ...i, novo: itemMaiusc(i.novo) } : i) } })),
     },
     vendas: {
       listar: async ({ de, ate } = {}) => { let q = sb.from("vendas").select("*"); if (de) q = q.gte("criado_em", de); if (ate) q = q.lt("criado_em", ate); return ok(await q.order("numero", { ascending: false }).limit(1000)); },
       /** o período inteiro, sem o teto de 1.000 (Painel Financeiro, DRE e Inteligência leem o ano todo) */
       periodo: async ({ de, ate } = {}) => todos(() => { let q = sb.from("vendas").select("*"); if (de) q = q.gte("criado_em", de); if (ate) q = q.lt("criado_em", ate); return q.order("numero"); }),
       uma: async id => { const v = ok(await sb.from("vendas").select("*").eq("id", id).single()); v.itens = ok(await sb.from("venda_itens").select("*").eq("venda_id", id).order("posicao")); return v; },
-      finalizar: async p => ok(await sb.rpc("finalizar_venda", { p })),
+      finalizar: async p => ok(await sb.rpc("finalizar_venda", { p: { ...p, itens: (p.itens || []).map(itemMaiusc) } })),
       cancelar: async (id, motivo) => ok(await sb.rpc("cancelar_venda", { p_id: id, p_motivo: motivo || "" })),
     },
     contas: {
@@ -378,7 +378,7 @@ function criarApiSupabase() {
       listar: async () => todos(() => sb.from("orcamentos").select("*").order("numero", { ascending: false })),
       um: async id => { const o = ok(await sb.from("orcamentos").select("*").eq("id", id).maybeSingle()); if (!o) return null;
         return { ...o, itens: ok(await sb.from("orcamento_itens").select("*").eq("orcamento_id", id).order("posicao")) }; },
-      salvar: async orc => ok(await sb.rpc("orcamento_salvar", { p: orc })),
+      salvar: async orc => ok(await sb.rpc("orcamento_salvar", { p: Array.isArray(orc.itens) ? { ...orc, itens: orc.itens.map(itemMaiusc) } : orc })),
       /** v53: aprova e vira O.S. (itensFora = ids que o cliente NÃO aprovou). gravar = false só confere e devolve o resumo */
       aprovar: async (id, { itensFora = [], por = "", forma = "", gravar = false } = {}) => ok(await sb.rpc("orcamento_aprovar", { p_orcamento: id, p_itens_fora: itensFora, p_por: por, p_forma: forma, p_gravar: gravar })),
       excluir: async id => { ok(await sb.from("orcamentos").delete().eq("id", id)); },
@@ -846,7 +846,7 @@ function criarApiSupabase() {
       if (!itens.length) return [];
       // O upsert em lote do Supabase usa a união das colunas de todas as linhas e grava NULL no que falta numa linha. Item novo (sem criado_em)
       // junto de item já salvo (com criado_em) dava "null value in column criado_em". Cada grupo de linhas com as mesmas colunas vai num pedido.
-      const linhas = itens.map((i, n) => ({ ...Object.fromEntries(Object.entries(i).filter(([k, v]) => !k.startsWith("_") && v !== undefined)), ordem_id: ordemId, posicao: i.posicao ?? n }));
+      const linhas = itens.map(itemMaiusc).map((i, n) => ({ ...Object.fromEntries(Object.entries(i).filter(([k, v]) => !k.startsWith("_") && v !== undefined)), ordem_id: ordemId, posicao: i.posicao ?? n }));
       const grupos = new Map();
       for (const l of linhas) { const k = Object.keys(l).sort().join(","); if (!grupos.has(k)) grupos.set(k, []); grupos.get(k).push(l); }
       const saida = [];

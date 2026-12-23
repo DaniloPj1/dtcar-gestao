@@ -12,6 +12,7 @@
 import { fila } from "./fila.js";
 import { gravarLocal, removerLocal, umLocal, porOrdemLocal, metaLocal } from "./replica.js";
 import { uuid } from "./util.js";
+import { itemMaiusc } from "./maiusculas.js";
 
 const FECHADAS = ["entregue", "cancelado"];
 // campos da entrega/retirada (inclusive de O.S. recusada, que continua "recusado"): só com internet
@@ -67,7 +68,7 @@ export const salvarItensOffline = (ordemId, itens, removidos, opt) => comTrava((
 async function salvarItens(ordemId, itens, removidos = [], { sempre = false } = {}) {
   const o = await ordemAberta(ordemId);
   const atuais = new Map((await porOrdemLocal("os_itens", ordemId)).map(i => [String(i.id), i]));
-  const linhas = itens.map((i, n) => {
+  const linhas = itens.map(itemMaiusc).map((i, n) => {
     const l = { ...Object.fromEntries(Object.entries(i).filter(([k]) => !k.startsWith("_"))), ordem_id: ordemId, posicao: i.posicao ?? n };
     if (!l.id) l.id = uuid();
     return l;

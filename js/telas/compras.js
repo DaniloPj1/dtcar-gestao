@@ -51,7 +51,7 @@ function ItemNota({ it, i, set, dados, cfg, ver }) {
       <button type="button" class="btn btn-sm" onClick=${() => setEscolher(true)}>Trocar</button></div>` : null}
     ${it.acao === "novo" && sug.length ? html`<div class="aviso nf-sug">Parecidos no cadastro: ${sug.map(p => html`<button type="button" key=${p.id} class="btn-link" onClick=${() => set({ acao: "vincular", produto_id: p.id, como: "manual" })}>${p.descricao} (cód. ${p.codigo})</button>`)}. Se for o mesmo produto de outro fornecedor, toque nele para integrar.</div>` : null}
     ${it.acao === "novo" ? html`<div class="grade nf-novo">
-      <${Campo} id=${"nf-d-" + i} rotulo="Descrição no cadastro"><${Texto} id=${"nf-d-" + i} valor=${n.descricao} onMuda=${v => setN({ descricao: v })} /></${Campo}>
+      <${Campo} id=${"nf-d-" + i} rotulo="Descrição no cadastro"><${Texto} id=${"nf-d-" + i} class="inp maiusc" valor=${n.descricao} onMuda=${v => setN({ descricao: v })} /></${Campo}>
       <${Campo} id=${"nf-r-" + i} rotulo="Referência"><${Texto} id=${"nf-r-" + i} valor=${n.referencia} onMuda=${v => setN({ referencia: v })} /></${Campo}>
       <${Campo} id=${"nf-m-" + i} rotulo="Marca"><${Texto} id=${"nf-m-" + i} list="nf-marcas" valor=${n.marca} onMuda=${v => setN({ marca: v })} /></${Campo}>
       <${Campo} id=${"nf-c-" + i} rotulo="Grupo" dica=${n.grupo_sugerido && n.categoria ? "Sugerido pelo cadastro (mesma referência ou produto parecido)." : ""}><${Texto} id=${"nf-c-" + i} list="nf-cats" valor=${n.categoria} onMuda=${v => setN({ categoria: v, grupo_sugerido: false })} /></${Campo}>

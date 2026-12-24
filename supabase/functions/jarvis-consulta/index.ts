@@ -168,6 +168,31 @@ export async function atender(req: Request, injetar: DepsAtender = {}): Promise<
       }));
     }
     const d = { adm, chamar: injetar.chamar || chamarDoConector(adm) };
+    if (tipo === "vigia_camera_pulso") {   // só o sinal de vida; o aviso de queda sai do banco (vigia_camera_vigiar, v106)
+      const info: Json = {};
+      for (const k of ["manual", "vigiando", "camera_ok", "camera_sem_s"]) if (c[k] !== undefined) info[k] = c[k];
+      const { error } = await adm.rpc("vigia_camera_pulso_gravar", { p_origem: "pc", p_info: info });
+      return json(error ? { ok: false, erro: "Não consegui gravar o sinal de vida." } : { ok: true });
+    }
+    if (tipo === "vigia_camera_aviso") {   // alarme da vigia pelo WhatsApp da oficina, só para o telefone de alertas (v106); sai também fora do horário
+      let arquivo: Json | null = null, path = "";
+      if (typeof c.pdf_b64 === "string" && c.pdf_b64) {
+        let bytes: Uint8Array;
+        try { bytes = Uint8Array.from(atob(String(c.pdf_b64).replace(/\s+/g, "")), (ch) => ch.charCodeAt(0)); } catch { return json({ ok: false, erro: "pdf_b64 inválido." }, 400); }
+        if (bytes.length < 200 || bytes.length > 1_500_000 || String.fromCharCode(...bytes.slice(0, 5)) !== "%PDF-") return json({ ok: false, erro: "Só PDF de até 1,5 MB." }, 400);
+        const agora = new Date();
+        path = agora.getUTCFullYear() + "/" + String(agora.getUTCMonth() + 1).padStart(2, "0") + "/" + crypto.randomUUID() + ".pdf";
+        const nome = String(c.nome || "vigia-fotos").replace(/\.pdf$/i, "").slice(0, 50) + ".pdf";
+        const { error } = await adm.storage.from("whatsapp-envio").upload(path, bytes, { contentType: "application/pdf", upsert: false });
+        if (error) { path = ""; } else arquivo = { path, nome, tipo: "application/pdf", bytes: bytes.length, origem: "vigia" };
+      }
+      const { data, error } = await adm.rpc("vigia_camera_alerta_na_fila", { p_texto: String(c.texto).trim(), p_arquivo: arquivo });
+      if (error || !data) {
+        if (path) await adm.storage.from("whatsapp-envio").remove([path]).catch(() => {});
+        return json({ ok: false, erro: "Não consegui pôr o aviso na fila do WhatsApp." });
+      }
+      return json({ ok: true, fila_id: data, com_pdf: !!arquivo });
+    }
     if (tipo === "zap_pessoal") return json(await zapPessoal(c, { adm, admin: () => sessaoAdmin(adm), enviosLigados: !!injetar.chamarEnvio || Deno.env.get("JARVIS_ENVIOS_LIGADO") === "1" }));
     if (tipo === "email_conectar") {   // só o endereço de login da caixa pessoal (conta 2, só leitura); a autorização é do Danilo, na Microsoft
       const { data, error } = await bancoEnvio(await sessaoAdmin(adm)).functions.invoke("email", { body: { acao: "conectar", conta: 2 } });

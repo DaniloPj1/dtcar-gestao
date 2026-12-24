@@ -392,13 +392,15 @@ function App() {
   useEffect(() => {
     if (!membro) return;
     let ultimaCompleta = Date.now();
-    const atualiza = () => {
-      if (document.visibilityState !== "visible" || Date.now() - ultimaCarga.current < 30000) return;
+    const atualiza = (minimo = 30000) => {
+      if (document.visibilityState !== "visible" || Date.now() - ultimaCarga.current < minimo) return;
       const completo = Date.now() - ultimaCompleta > 15 * 60000; if (completo) ultimaCompleta = Date.now();
       recarregar(SINC, { completo });
     };
-    document.addEventListener("visibilitychange", atualiza); const t = setInterval(atualiza, 60000);
-    return () => { document.removeEventListener("visibilitychange", atualiza); clearInterval(t); };
+    // voltou para esta janela (vinha da internet, do app ou de outro programa): busca já o que mudou, sem esperar o próximo minuto
+    const voltou = () => atualiza(3000);
+    document.addEventListener("visibilitychange", voltou); window.addEventListener("focus", voltou); const t = setInterval(() => atualiza(), 60000);
+    return () => { document.removeEventListener("visibilitychange", voltou); window.removeEventListener("focus", voltou); clearInterval(t); };
   }, [membro]);
   useEffect(() => { if (!toast) return; const t = setTimeout(() => setToast(null), toast.erro ? 6000 : 3000); return () => clearTimeout(t); }, [toast]);
 

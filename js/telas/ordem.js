@@ -252,6 +252,16 @@ export function Ordem({ id, params = {} }) {
   const [sujo, setSujo] = useState(false);
   // aviso ao sair com alteração não salva (o app.js pergunta antes de trocar de tela)
   const guardaSaida = useRef({ pendente: false, salvar: null });
+  useEffect(() => {
+    let ult = 0;
+    const saiu = () => { const f = guardaSaida.current.aoSairDaJanela; if (f) f(); };
+    const voltou = () => { if (document.visibilityState !== "visible" || Date.now() - ult < 3000) return; ult = Date.now(); const f = guardaSaida.current.aoVoltar; if (f) f(); };
+    const visivel = () => (document.visibilityState === "hidden" ? saiu() : voltou());
+    // fechar ou recarregar a aba com alteração por salvar: o navegador pergunta antes. No programa do Windows não: lá o aviso travaria o fechar
+    const fechar = e => { if (!window.dtcarDesktop && guardaSaida.current.pendente) { e.preventDefault(); e.returnValue = ""; } };
+    window.addEventListener("blur", saiu); window.addEventListener("focus", voltou); document.addEventListener("visibilitychange", visivel); window.addEventListener("beforeunload", fechar);
+    return () => { window.removeEventListener("blur", saiu); window.removeEventListener("focus", voltou); document.removeEventListener("visibilitychange", visivel); window.removeEventListener("beforeunload", fechar); };
+  }, []);
   useEffect(() => { window.dtcarSaida = { pendente: () => !!guardaSaida.current.pendente, salvar: () => guardaSaida.current.salvar() }; return () => { window.dtcarSaida = null; }; }, []);
   const [modal, setModal] = useState(null);
   const [gravando, setGravando] = useState(false); // gravação automática do item em andamento: a tela espera (a recarga do fim apagaria o que fosse mexido no meio)
@@ -684,7 +694,17 @@ export function Ordem({ id, params = {} }) {
   const nItens = itens.filter(i => i.aprovado !== false).length;
 
   const podeSalvar = sujo && (editaInfo || st === "execucao" || editaItens);
-  guardaSaida.current = { pendente: podeSalvar, salvar: async () => { setGravando(true); try { await salvar({}, true); } finally { setGravando(false); } } }; // "Salvar e sair": a tela espera também
+  // trocar de aba/janela (do Chrome para o programa do computador, por exemplo) salva sozinho o que foi digitado. Item retirado e desconto mexem no
+  // valor: esses continuam esperando o "Salvar O.S." (e o navegador avisa se a aba for fechada)
+  const mexeuNoValor = removidos.length > 0 || String(Number(campos.desconto) || 0) !== String(Number(o.desconto) || 0) || itens.some(i => i._novo);
+  guardaSaida.current = { pendente: podeSalvar, aoSairDaJanela: async () => {
+      if (gravando || ocupado || modal || estaSemRede()) return;
+      if (podeSalvar) { if (mexeuNoValor) return; setGravando(true); try { await acao("salvar", () => salvar({}, false)); } finally { setGravando(false); } }
+    }, aoVoltar: async () => { // voltou para esta janela sem nada por salvar: mostra o que foi feito nesta O.S. em outro lugar
+      if (gravando || ocupado || modal || sujo || estaSemRede()) return;
+      const r = await api.ordem(o.id).catch(() => null);
+      if (r && !guardaSaida.current.pendente && (r.atualizado_em !== o.atualizado_em || juntarItens({ base: o.itens || [], meus: itens, servidor: r.itens || [], removidos: [] }).mudou)) await carregar();
+    }, salvar: async () => { setGravando(true); try { await salvar({}, true); } finally { setGravando(false); } } }; // "Salvar e sair": a tela espera também
   const abas = [["principal", "Principais informações"], ["veiculo", "Veículo"], ["itens", "Produtos e serviços" + (nItens ? " (" + nItens + ")" : "")], ["obs", "Observações"], ["entrada", ck.feito ? "Checklist ✓" : "Checklist"], ["historico", "Histórico"]];
   const corpo = { principal: abaPrincipal, veiculo: abaVeiculo, itens: abaItens, obs: abaObs, entrada: abaEntrada, historico: abaHist }[aba] || abaPrincipal;
   const minhasOff = filaPend.filter(op => op.ordem_id === o.id), conflitoOff = minhasOff.filter(op => op.conflito || op.erro);

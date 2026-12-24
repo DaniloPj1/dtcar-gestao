@@ -17,7 +17,7 @@ import { guardarChegadaAgenda } from "./entrada.js";
 import { MSG, itensDaMensagem, primeiroNome as primeiroNomeCli } from "../mensagens.js";
 import { osQuitada } from "../osrecibo.js";
 import { MAIUSC, itemMaiusc } from "../maiusculas.js";
-import { juntarItens } from "../juntaos.js";
+import { juntarItens, mesmoItem } from "../juntaos.js";
 import { perfilNoApp } from "../modoapp.js";
 import { PecasVeiculo } from "./pecasveiculo.js";
 import { codigoParaItem } from "../pecas.js";
@@ -251,16 +251,20 @@ export function Ordem({ id, params = {} }) {
   const [campos, setCampos] = useState({});
   const [sujo, setSujo] = useState(false);
   // aviso ao sair com alteração não salva (o app.js pergunta antes de trocar de tela)
-  const guardaSaida = useRef({ pendente: false, salvar: null });
+  const guardaSaida = useRef({ pendente: false, salvar: null }), automatico = useRef(false), idAtual = useRef(id); idAtual.current = id;
   useEffect(() => {
-    let ult = 0;
-    const saiu = () => { const f = guardaSaida.current.aoSairDaJanela; if (f) f(); };
-    const voltou = () => { if (document.visibilityState !== "visible" || Date.now() - ult < 3000) return; ult = Date.now(); const f = guardaSaida.current.aoVoltar; if (f) f(); };
+    let esperas = [];
+    const para = () => { esperas.forEach(clearTimeout); esperas = []; };
+    const saiu = () => { para(); const f = guardaSaida.current.aoSairDaJanela; if (f) f(); };
+    const conferir = () => { const f = guardaSaida.current.aoVoltar; if (f && document.visibilityState === "visible") f(); };
+    // a outra janela ainda pode estar terminando de salvar quando esta volta: confere na hora e de novo logo depois
+    const voltou = () => { para(); esperas = [0, 2000, 5000, 10000].map(t => setTimeout(conferir, t)); };
+    const sempre = setInterval(conferir, 30000);
     const visivel = () => (document.visibilityState === "hidden" ? saiu() : voltou());
     // fechar ou recarregar a aba com alteração por salvar: o navegador pergunta antes. No programa do Windows não: lá o aviso travaria o fechar
     const fechar = e => { if (!window.dtcarDesktop && guardaSaida.current.pendente) { e.preventDefault(); e.returnValue = ""; } };
     window.addEventListener("blur", saiu); window.addEventListener("focus", voltou); document.addEventListener("visibilitychange", visivel); window.addEventListener("beforeunload", fechar);
-    return () => { window.removeEventListener("blur", saiu); window.removeEventListener("focus", voltou); document.removeEventListener("visibilitychange", visivel); window.removeEventListener("beforeunload", fechar); };
+    return () => { para(); clearInterval(sempre); window.removeEventListener("blur", saiu); window.removeEventListener("focus", voltou); document.removeEventListener("visibilitychange", visivel); window.removeEventListener("beforeunload", fechar); };
   }, []);
   useEffect(() => { window.dtcarSaida = { pendente: () => !!guardaSaida.current.pendente, salvar: () => guardaSaida.current.salvar() }; return () => { window.dtcarSaida = null; }; }, []);
   const [modal, setModal] = useState(null);
@@ -278,12 +282,11 @@ export function Ordem({ id, params = {} }) {
   const carregarParcelas = () => verValores && api.receber && (!api.temV12 || api.temV12()) ? api.receber.daOrdem(id).then(setParcs).catch(() => {}) : null;
 
   const carregarRecibos = () => verValores ? api.recibos.listar({ ordemId: id }).then(setRecibos).catch(() => {}) : null;
-  const carregar = async () => {
-    try { const r = await api.ordem(id); setO(r); setItens(r.itens); setRemovidos([]); setSujo(false);
+  const mostrar = r => { setO(r); setItens(r.itens); setRemovidos([]); setSujo(false);
       setCampos({ diagnostico: r.diagnostico, reclamacao: r.reclamacao, previsao_entrega: r.previsao_entrega || "", previsao_hora: r.previsao_hora || "", condicoes_pagamento: r.condicoes_pagamento, desconto: Number(r.desconto) || 0,
         obs_execucao: r.obs_execucao, obs_internas: r.obs_internas || "", box: r.box || "", contato: r.contato || "", situacao: r.situacao || "", tabela_preco: r.tabela_preco || "vista" });
-    } catch (e) { setErroCarga(e.message); }
   };
+  const carregar = async () => { try { mostrar(await api.ordem(id)); } catch (e) { setErroCarga(e.message); } };
   useEffect(() => { setO(null); carregar(); carregarRecibos(); carregarParcelas(); }, [id]);
   // etapa 3: alterações desta O.S. feitas sem internet foram enviadas: recarrega (agora do online)
   useEffect(() => { const f = () => { if (!sujo) carregar(); }; window.addEventListener("dtcar-fila-enviada", f); return () => window.removeEventListener("dtcar-fila-enviada", f); }, [id, sujo]);
@@ -460,7 +463,9 @@ export function Ordem({ id, params = {} }) {
   };
   const marcarExecutado = (it, v) => acao("exec", async () => {
     const novos = itens.map(i => i.id === it.id ? { ...i, executado: v } : i); setItens(novos);
-    await api.salvarItens(o.id, [{ ...novos.find(i => i.id === it.id) }].map(({ _novo, ...i }) => i), []);
+    const { _novo, ...gravado } = novos.find(i => i.id === it.id);
+    await api.salvarItens(o.id, [gravado], []);
+    setO(x => ({ ...x, itens: (x.itens || []).map(i => i.id === it.id ? gravado : i) })); // já está no banco: não conta como alteração por salvar
   });
   // v50: a escolha grava o funcionário (tecnico_id), o acesso dele, se tiver (mecanico_id), e o nome (impressão e relatórios)
   const salvarMecanico = v => acao("mec", async () => {
@@ -696,14 +701,20 @@ export function Ordem({ id, params = {} }) {
   const podeSalvar = sujo && (editaInfo || st === "execucao" || editaItens);
   // trocar de aba/janela (do Chrome para o programa do computador, por exemplo) salva sozinho o que foi digitado. Item retirado e desconto mexem no
   // valor: esses continuam esperando o "Salvar O.S." (e o navegador avisa se a aba for fechada)
-  const mexeuNoValor = removidos.length > 0 || String(Number(campos.desconto) || 0) !== String(Number(o.desconto) || 0) || itens.some(i => i._novo);
-  guardaSaida.current = { pendente: podeSalvar, aoSairDaJanela: async () => {
-      if (gravando || ocupado || modal || estaSemRede()) return;
-      if (podeSalvar) { if (mexeuNoValor) return; setGravando(true); try { await acao("salvar", () => salvar({}, false)); } finally { setGravando(false); } }
-    }, aoVoltar: async () => { // voltou para esta janela sem nada por salvar: mostra o que foi feito nesta O.S. em outro lugar
-      if (gravando || ocupado || modal || sujo || estaSemRede()) return;
-      const r = await api.ordem(o.id).catch(() => null);
-      if (r && !guardaSaida.current.pendente && (r.atualizado_em !== o.atualizado_em || juntarItens({ base: o.itens || [], meus: itens, servidor: r.itens || [], removidos: [] }).mudou)) await carregar();
+  const daCarga = new Map((o.itens || []).map(i => [i.id, i]));
+  const mexeuNoValor = removidos.length > 0 || String(Number(campos.desconto) || 0) !== String(Number(o.desconto) || 0) || itens.some(i => !daCarga.has(i.id) || !mesmoItem(i, daCarga.get(i.id)));
+  guardaSaida.current = { ocupada: gravando || !!ocupado || !!modal, pendente: podeSalvar, sujo, aoSairDaJanela: async () => {
+      if (!podeSalvar || mexeuNoValor || gravando || ocupado || modal || automatico.current || estaSemRede()) return;
+      // a tela espera enquanto salva e depois devolve o cursor para onde estava
+      const c = document.activeElement, id = c && c.id, sel = id && "selectionStart" in c ? [c.selectionStart, c.selectionEnd] : null;
+      automatico.current = true; setGravando(true);
+      try { await acao("salvar", () => salvar({}, true)); } finally { automatico.current = false; setGravando(false); }
+      if (id) setTimeout(() => { const n = document.getElementById(id); if (!n || (document.activeElement && document.activeElement !== document.body)) return; n.focus({ preventScroll: true }); try { if (sel && sel[0] !== null) n.setSelectionRange(...sel); } catch (e) { /* campo de data ou número não tem seleção */ } }, 60);
+    }, aoVoltar: async () => { // sem nada por salvar: mostra o que foi feito nesta O.S. em outro lugar
+      if (gravando || ocupado || modal || sujo || automatico.current || estaSemRede()) return;
+      const r = await api.ordem(o.id).catch(() => null), g = guardaSaida.current;
+      if (!r || r._local || r._pendente || r.id !== idAtual.current || g.ocupada || g.sujo || automatico.current) return; // começou a mexer enquanto lia: não troca nada
+      if (r.atualizado_em !== o.atualizado_em || juntarItens({ base: o.itens || [], meus: itens, servidor: r.itens || [], removidos: [] }).mudou) mostrar(r);
     }, salvar: async () => { setGravando(true); try { await salvar({}, true); } finally { setGravando(false); } } }; // "Salvar e sair": a tela espera também
   const abas = [["principal", "Principais informações"], ["veiculo", "Veículo"], ["itens", "Produtos e serviços" + (nItens ? " (" + nItens + ")" : "")], ["obs", "Observações"], ["entrada", ck.feito ? "Checklist ✓" : "Checklist"], ["historico", "Histórico"]];
   const corpo = { principal: abaPrincipal, veiculo: abaVeiculo, itens: abaItens, obs: abaObs, entrada: abaEntrada, historico: abaHist }[aba] || abaPrincipal;
@@ -739,7 +750,7 @@ export function Ordem({ id, params = {} }) {
     </section>
     <${Abas} abas=${abas} ativa=${aba} onTroca=${setAba} />
     ${corpo}
-    ${podeSalvar ? html`<div class="rodape-acoes"><div class="in"><button type="button" class="btn" onClick=${carregar}>Descartar alterações</button><button type="button" class="btn btn-pri" disabled=${!!ocupado} onClick=${() => acao("salvar", () => salvar())}>${ocupado === "salvar" ? "Salvando…" : "Salvar O.S."}</button></div></div>` : null}
+    ${podeSalvar ? html`<div class="rodape-acoes"><div class="in"><button type="button" class="btn" disabled=${!!ocupado} onClick=${() => { setGravando(true); acao("descartar", carregar).finally(() => setGravando(false)); }}>Descartar alterações</button><button type="button" class="btn btn-pri" disabled=${!!ocupado} onClick=${() => acao("salvar", () => salvar())}>${ocupado === "salvar" ? "Salvando…" : "Salvar O.S."}</button></div></div>` : null}
 
     ${modal && modal.tipo === "notas" ? html`<${NotasOSModal} o=${o} onFechar=${() => setModal(null)} onMudou=${setNNotas} />` : null}
     ${modal && modal.tipo === "ficha" && vCad ? html`<${LancarFicha} o=${o} v=${vCad} itens=${itens} tabela=${campos.tabela_preco || "vista"} onFechar=${() => setModal(null)} onLancar=${lancarFicha} />` : null}

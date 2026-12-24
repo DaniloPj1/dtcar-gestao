@@ -47,7 +47,7 @@ const txt = (s: unknown) => (typeof s === "string" || typeof s === "number" ? St
 const normPlaca = (p: unknown) => String(p ?? "").toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 7);
 const soCampos = (c: Json, ok: Set<string>) => { const x = Object.keys(c).find((k) => !ok.has(k)); if (x) throw new PedidoRuim("Campo não aceito: " + x + "."); };
 
-export type Tipo = "placa" | "cpf" | "agendar" | "orcamento_buscar" | "orcamento_salvar" | "os_abrir" | "os_lancar" | "os_tecnico" | "os_custo" | "cadastro" | "whatsapp_situacao" | "minhas_gravacoes" | "preparar_envio" | "aprovar_envio" | "enviar" | "email_buscar" | "zap_pessoal";
+export type Tipo = "placa" | "cpf" | "agendar" | "orcamento_buscar" | "orcamento_salvar" | "os_abrir" | "os_lancar" | "os_tecnico" | "os_custo" | "cadastro" | "whatsapp_situacao" | "minhas_gravacoes" | "preparar_envio" | "aprovar_envio" | "enviar" | "email_buscar" | "zap_pessoal" | "vigia_camera_pulso";
 /** O pedido é de uma ação permitida? Ação desconhecida ou proibida: Proibido (403). Campo fora da lista: PedidoRuim (400). */
 export function classificar(corpo: unknown): Tipo {
   if (!corpo || typeof corpo !== "object" || Array.isArray(corpo)) throw new PedidoRuim("Pedido inválido.");
@@ -71,6 +71,14 @@ export function classificar(corpo: unknown): Tipo {
       soCampos(c, CAMPOS_CADASTRO); return "cadastro";
     }
     case "minhas_gravacoes": soCampos(c, CAMPOS_MINHAS); return "minhas_gravacoes";
+    case "vigia_camera_pulso": {   // sinal de vida da vigia de pessoas (PC do Jarvis): só grava o sinal; quem avisa é o banco (v106)
+      soCampos(c, new Set(["acao", "manual", "vigiando", "camera_ok", "camera_sem_s"]));
+      if (c.manual !== undefined && typeof c.manual !== "boolean") throw new PedidoRuim("manual: verdadeiro ou falso.");
+      if (c.camera_ok !== undefined && typeof c.camera_ok !== "boolean") throw new PedidoRuim("camera_ok: verdadeiro ou falso.");
+      if (c.vigiando !== undefined && !["", "nao", "manual", "horario", "teste"].includes(String(c.vigiando))) throw new PedidoRuim("vigiando inválido.");
+      if (c.camera_sem_s !== undefined && (!Number.isInteger(c.camera_sem_s) || (c.camera_sem_s as number) < 0 || (c.camera_sem_s as number) > 86400 * 30)) throw new PedidoRuim("camera_sem_s inválido.");
+      return "vigia_camera_pulso";
+    }
     case "zap_pessoal_resumo": case "zap_pessoal_grupos": case "zap_pessoal_enviar_grupo": case "zap_pessoal_ausente": case "zap_pessoal_ausente_ligar": case "zap_pessoal_ausente_desligar": case "zap_pessoal_ausente_excecao": case "zap_pessoal_ausente_resumo": case "zap_pessoal_ler": case "zap_pessoal_enviar": {   // linha pessoal do WhatsApp (zappessoal.ts)
       soCampos(c, CAMPOS_ZAP_PESSOAL[c.acao as string]);
       if (["zap_pessoal_ler", "zap_pessoal_enviar"].includes(c.acao as string) && typeof c.telefone !== "string") throw new PedidoRuim("Informe o telefone.");

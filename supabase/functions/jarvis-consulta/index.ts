@@ -168,6 +168,12 @@ export async function atender(req: Request, injetar: DepsAtender = {}): Promise<
       }));
     }
     const d = { adm, chamar: injetar.chamar || chamarDoConector(adm) };
+    if (tipo === "vigia_camera_pulso") {   // só o sinal de vida; o aviso de queda sai do banco (vigia_camera_vigiar, v106)
+      const info: Json = {};
+      for (const k of ["manual", "vigiando", "camera_ok", "camera_sem_s"]) if (c[k] !== undefined) info[k] = c[k];
+      const { error } = await adm.rpc("vigia_camera_pulso_gravar", { p_origem: "pc", p_info: info });
+      return json(error ? { ok: false, erro: "Não consegui gravar o sinal de vida." } : { ok: true });
+    }
     if (tipo === "zap_pessoal") return json(await zapPessoal(c, { adm, admin: () => sessaoAdmin(adm), enviosLigados: !!injetar.chamarEnvio || Deno.env.get("JARVIS_ENVIOS_LIGADO") === "1" }));
     if (tipo === "email_conectar") {   // só o endereço de login da caixa pessoal (conta 2, só leitura); a autorização é do Danilo, na Microsoft
       const { data, error } = await bancoEnvio(await sessaoAdmin(adm)).functions.invoke("email", { body: { acao: "conectar", conta: 2 } });

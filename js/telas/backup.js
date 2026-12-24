@@ -3,14 +3,8 @@ import { html, useState, useEffect } from "../lib.js";
 import { api, estaSemRede } from "../api.js";
 import { useApp, Vazio, Campo, Texto } from "../ui.js";
 import { fmtDataHora } from "../util.js";
+import { TABELAS, OPCIONAIS } from "../backuptabelas.js";
 
-// ordem de restauração: quem é referenciado vem antes
-const TABELAS = [["fornecedores", "Fornecedores"], ["clientes", "Clientes"], ["veiculos", "Veículos"], ["servicos", "Serviços (cadastro antigo)"], ["produtos", "Produtos e serviços"],
-  ["produto_fornecedor", "Códigos dos fornecedores"], ["notas_entrada", "Notas de entrada"], ["ordens", "Ordens de serviço"], ["os_itens", "Itens das O.S."], ["eventos", "Histórico das O.S."],
-  ["fotos", "Fotos (referências)"], ["recibos", "Recibos"], ["vendas", "Vendas de balcão"], ["venda_itens", "Itens das vendas"], ["estoque_mov", "Movimentos de estoque"],
-  ["estoque_reserva", "Estoque reservado em O.S."], ["contas", "Contas a pagar"], ["nfe_recebidas", "Notas da SEFAZ"], ["nfe_os_vinculos", "Notas vinculadas às O.S."], ["funcionarios", "Funcionários"], ["funcionario_lanc", "Lançamentos dos funcionários"], ["receber", "Contas a receber"], ["transferencias", "Transferências entre contas"], ["estornos_saldo", "Estornos no saldo das contas"], ["pre_notas", "Pré-notas (compras sem NF)"], ["pre_notas_itens", "Itens das pré-notas"], ["agente_regras", "Regras do agente"], ["agente_acoes", "Histórico do agente"], ["boletos", "Boletos Sicredi"], ["boletos_arquivos", "Arquivos de remessa e retorno (antigo, sem uso desde 19/12/2026)"], ["orcamentos", "Orçamentos"], ["orcamento_itens", "Itens dos orçamentos"], ["agendamentos", "Agenda da oficina"],
-  ["compras_fornecedores", "Compras: fornecedores conectados"], ["compras_precos", "Compras: preços por fornecedor"], ["compras_carrinho", "Compras: carrinho"], ["compras_pedidos", "Compras: pedidos"], ["compras_pedido_itens", "Compras: itens dos pedidos"], ["servico_apontamentos", "Serviços apontados pelo app (início, pausa, fim)"], ["obd_leituras", "Diagnóstico OBD: leituras e apagamentos registrados"], ["comissoes", "Comissões lançadas por quinzena"], ["comissao_itens", "Serviços de cada comissão"], ["veiculo_figuras", "Fotos dos carros (cartões das O.S.)"]];
-const OPCIONAIS = t => t === "servicos" || t.startsWith("funcionario") || t === "receber" || t === "transferencias" || t === "estornos_saldo" || t.startsWith("pre_notas") || t.startsWith("agente_") || t.startsWith("boletos") || t.startsWith("orcamento") || t === "agendamentos" || t.startsWith("compras_") || t === "servico_apontamentos" || t === "obd_leituras" || t.startsWith("comiss") || t === "veiculo_figuras"; // tabelas que podem não existir no banco
 
 /** origem do arquivo inteiro (nunca mistura): "pc" = programa sem internet com o banco do PC carregado; senão, servidor */
 export const origemBackup = () => (api.bancoDoPC && api.bancoPronto && api.backup && api.backup.doPC && estaSemRede() ? "pc" : "servidor");
@@ -113,6 +107,26 @@ async function lerArquivo(arq) {
   return JSON.parse(new TextDecoder().decode(buf));
 }
 
+/* ---------------- backup automático que restaura (v106): todo dia às 18h30, guardado no servidor ---------------- */
+function Automaticos({ onRestaurar }) {
+  const { avisar } = useApp();
+  const [lista, setLista] = useState(null), [erro, setErro] = useState(""), [fazendo, setFazendo] = useState("");
+  const semRede = estaSemRede();
+  useEffect(() => { if (!semRede && api.backup.automaticos) api.backup.automaticos().then(setLista).catch(e => setErro(e.message)); }, []);
+  const pegar = (a, fim) => async () => { setFazendo(a.nome); setErro(""); try { await fim(await api.backup.baixarAutomatico(a.nome), a); } catch (e) { setErro("Não foi possível abrir o backup: " + e.message); } finally { setFazendo(""); } };
+  const baixar = (blob, a) => { const l = document.createElement("a"); l.href = URL.createObjectURL(blob); l.download = a.nome; document.body.appendChild(l); l.click(); l.remove(); setTimeout(() => URL.revokeObjectURL(l.href), 60000); avisar("Backup baixado: " + a.nome); };
+  const velho = lista && (!lista.length || Date.now() - new Date(lista[0].em) > 2 * 86400000);
+  return html`<section class=${"card" + (velho || erro ? " card-alerta" : "")}>
+    <h3>Backup automático (todo dia às 18h30)</h3>
+    <p>O arquivo completo, que <b>volta para o sistema</b>. Ficam guardados os 7 últimos dias e o primeiro de cada mês. Se um dia falhar, chega um aviso no WhatsApp.</p>
+    ${semRede ? html`<div class="aviso">Precisa de internet para ver os backups guardados.</div>` : erro ? html`<div class="erros">${erro}</div>` : !lista ? html`<div class="carregando">Carregando…</div>`
+      : lista.length ? html`<ul class="ranking bk-auto">${lista.map(a => html`<li key=${a.nome}><span>${fmtDataHora(a.em)} · ${kb(a.tamanho)}</span>
+        <span class="acoes"><button type="button" class="btn btn-sm" disabled=${!!fazendo} onClick=${pegar(a, baixar)}>${fazendo === a.nome ? "Abrindo…" : "Baixar"}</button><button type="button" class="btn btn-sm" disabled=${!!fazendo} onClick=${pegar(a, async b => onRestaurar(new File([b], a.nome)))}>Restaurar deste</button></span></li>`)}</ul>`
+      : html`<${Vazio}>Nenhum backup automático guardado ainda.</${Vazio}>`}
+    <span class="dica">“Restaurar deste” primeiro compara e mostra o que está faltando; nada muda antes de você confirmar.</span>
+  </section>`;
+}
+
 export function Backup() {
   const { cfg, perfil, avisar, recarregar, confirmar } = useApp();
   const [prog, setProg] = useState(null), [erro, setErro] = useState("");
@@ -172,8 +186,9 @@ export function Backup() {
         ${prog.fim ? html`<div class="aviso ok">Arquivo <b>${prog.fim.nomeArq}</b> salvo na pasta de downloads: ${prog.fim.total.toLocaleString("pt-BR")} registros, ${kb(prog.fim.tamanho)}.</div>` : null}` : null}
       <span class="dica">As fotos e assinaturas continuam guardadas no Supabase; o arquivo leva só a referência delas. O arquivo tem dados de clientes: guarde em local protegido (LGPD).</span>
     </section>
+    <${Automaticos} onRestaurar=${async a => { await abrir(a); setTimeout(() => { const e = document.getElementById("bk-restaurar"); if (e) e.scrollIntoView({ behavior: "smooth", block: "start" }); }, 50); }} />
     <${CopiaLeitura} />
-    <section class="card">
+    <section class="card" id="bk-restaurar">
       <h3>Restaurar de um backup</h3>
       <p>Use se algum registro foi apagado por engano. O sistema compara o arquivo com o que existe hoje e inclui só o que estiver faltando. Nada que já existe é alterado ou apagado.</p>
       <div class="acoes"><label class="btn" for="bk-arq">Escolher arquivo de backup</label><input id="bk-arq" class="vh" type="file" accept=".gz,.json,application/json,application/gzip" onChange=${e => { const a = e.target.files[0]; e.target.value = ""; if (a) abrir(a); }} /></div>

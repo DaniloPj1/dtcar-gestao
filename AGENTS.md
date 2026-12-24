@@ -459,6 +459,11 @@ Tudo o que aparece na tela, nos textos e nos comentários do código fica em **p
   (`email/site.ts`, juntados no Deploy, jsPDF 2.5.1 = vendor; o Supabase recusa importar do endereço do site: "Requires import access"): esses arquivos (e `util.js`, `regras.js`, `cnab.js`, `qr.js`) não podem usar `window`/`document` no carregamento; `pdf.js`
   aceita leitor de imagem trocável (`usarLeitorImagem`). **Mudou um deles? Troque o commit no `site.ts` pelo da main com a mudança e publique a função "email" de novo.**
   Datas de `util.js` sempre no fuso de Brasília (a função roda em UTC). Teste: `deno run -A teste/teste_anexos.ts` (PDFs de verdade).
+- **Backup que restaura, automático (v106, 23/12/2026):** `worker/backup.mjs`, no workflow `backup.yml`, gera todo dia às 18h30 o mesmo `.json.gz` da tela Backup e guarda na pasta privada
+  `backup-restauravel` (7 últimos dias + o primeiro de cada um dos 6 últimos meses; só administrador lê). Quem dispara é o banco (`backup_restauravel_disparar`, chave do GitHub do v49); às 19h10 em dia
+  de semana `backup_restauravel_vigiar` avisa no WhatsApp se o do dia não estiver lá. A lista de tabelas é uma só, `js/backuptabelas.js`: **tabela nova entra lá e em `restaurar_tabela`** (as da comissão tinham
+  ficado fora da função e paravam a restauração). Aos domingos, ou com `testar`, `worker/restauracao.mjs` restaura tudo num banco vazio e compara linha por linha. O registro do GitHub é público: esses dois
+  arquivos nunca imprimem dado nem mensagem do banco. Testes: `node teste/teste_backup_auto.mjs`, `python3 teste/teste_backup_tela.py`.
 - **Backup de leitura por e-mail (v35, pedido do Danilo em 05/11/2026): cópia que se lê SEM o sistema no ar.** `js/backupleitura.js` monta
   (sem biblioteca e sem `window`/`document`: roda na função e, no Grau 2, no programa do PC) as páginas HTML navegáveis (`ABRIR-AQUI.html` com busca
   por O.S./placa/cliente com os dados dentro da página; O.S. abertas um arquivo por O.S. em pastas por situação, fechadas um arquivo por mês de

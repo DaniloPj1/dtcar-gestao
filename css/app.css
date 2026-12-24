@@ -3449,3 +3449,4 @@ aside.pv{display:none}
   /* Equipe: nome em cima, papel e botões embaixo (o nome virava uma letra por linha) */
   .linha-equipe{flex-wrap:wrap;row-gap:8px}.linha-equipe .meio{flex:1 1 100%}.linha-equipe .inp-curto{flex:1 1 100%;max-width:none}.linha-equipe .btn{flex:1 1 0;min-height:40px}
 }
+.bk-auto li{align-items:center;flex-wrap:wrap;gap:8px}

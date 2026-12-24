@@ -1,0 +1,75 @@
+name: Backup que restaura
+# Todo dia às 18h30 (de Brasília) o Supabase dispara este workflow (v106); o agendamento abaixo é a reserva: se o arquivo do dia já existe, não faz de novo.
+# Guarda o mesmo arquivo da tela Sistema › Backup na pasta privada "backup-restauravel" (worker/backup.mjs).
+# Aos domingos, ou quando pedido, prova a restauração inteira num banco vazio que só existe durante o teste (worker/restauracao.mjs).
+on:
+  schedule:
+    - cron: "47 21 * * *"
+  workflow_dispatch:
+    inputs:
+      testar:
+        description: "Provar também a restauração"
+        type: boolean
+        default: false
+      forcar:
+        description: "Refazer o de hoje"
+        type: boolean
+        default: false
+concurrency:
+  group: backup
+  cancel-in-progress: false
+permissions:
+  contents: read
+jobs:
+  guardar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      domingo: ${{ steps.dia.outputs.domingo }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          sparse-checkout: |
+            worker
+            js
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - run: npm install --no-audit --no-fund --silent --prefix worker
+      - name: Gerar, guardar e conferir
+        run: node worker/backup.mjs ${{ inputs.forcar && '--forcar' || '' }}
+        env:
+          SUPABASE_URL: https://vbbklawlbxznsemkgtvg.supabase.co
+          SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+      - id: dia
+        run: echo "domingo=$([ "$(TZ=America/Sao_Paulo date +%u)" = 7 ] && echo sim || echo nao)" >> "$GITHUB_OUTPUT"
+  provar:
+    needs: guardar
+    if: inputs.testar || needs.guardar.outputs.domingo == 'sim'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: teste
+        ports: ["5432:5432"]
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      PGHOST: localhost
+      PGUSER: postgres
+      PGPASSWORD: teste
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - run: npm install --no-audit --no-fund --silent --prefix worker && npm install --no-save --no-audit --no-fund --silent --prefix worker pg@8
+      - name: Montar o banco vazio
+        run: bash teste/montar_banco.sh dtcar_prova
+      - name: Restaurar e comparar linha por linha
+        run: node worker/restauracao.mjs
+        env:
+          PGDATABASE: dtcar_prova
+          SUPABASE_URL: https://vbbklawlbxznsemkgtvg.supabase.co
+          SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}

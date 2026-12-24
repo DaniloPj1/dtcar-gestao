@@ -772,6 +772,10 @@ function criarApiSupabase() {
     backup: {
       tabela: async nome => todosPorChave(() => sb.from(nome).select("*"), nome === "estoque_reserva" ? "item_id" : "id"),
       restaurar: async (nome, linhas) => ok(await sb.rpc("restaurar_tabela", { p_tabela: nome, p_linhas: linhas })),
+      /** backups automáticos guardados no servidor (v106), do mais novo para o mais velho; só administrador */
+      automaticos: async () => (ok(await sb.storage.from("backup-restauravel").list("", { limit: 100 })) || []).filter(a => /^dtcar-backup-.*\.json\.gz$/.test(a.name))
+        .map(a => ({ nome: a.name, em: a.updated_at || a.created_at, tamanho: (a.metadata && a.metadata.size) || 0 })).sort((a, b) => b.nome.localeCompare(a.nome)),
+      baixarAutomatico: async nome => ok(await sb.storage.from("backup-restauravel").download(nome)),
     },
     relatorioVendidos: async (ini, fim) => ok(await sb.rpc("relatorio_vendidos", { p_ini: ini, p_fim: fim })),
     painel: async (ini, fim, grupo) => ok(await sb.rpc("painel_resumo", { p_ini: ini, p_fim: fim, p_grupo: grupo })),

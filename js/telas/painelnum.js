@@ -14,8 +14,9 @@ const MESES_EXT = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "
 const curto = v => { const x = Math.abs(n(v)); return x >= 1000 ? "R$ " + (n(v) / 1000).toLocaleString("pt-BR", { maximumFractionDigits: 1 }) + " mil" : reais(v); };
 const pct = (a, b) => (n(b) ? Math.round((n(a) / n(b)) * 100) : 0);
 
-// cache por ano: as seis janelas do painel carregam uma vez só
-let cache = { ano: null, dados: null, promessa: null };
+// cache por ano: as seis janelas do painel carregam juntas, uma vez, e valem 2 minutos (recebimento da tarde aparece); falhou, tenta de novo
+const VALE_MS = 2 * 60000;
+let cache = { ano: null, dados: null, promessa: null, em: 0 };
 
 /** Carrega (ou reaproveita) os números do ano. Devolve null enquanto carrega e false se falhou. */
 export function useNumeros() {
@@ -24,10 +25,16 @@ export function useNumeros() {
   const [d, setD] = useState(cache.ano === ano ? cache.dados : null);
   useEffect(() => {
     let vivo = true;
-    if (cache.ano === ano && cache.dados) { setD(cache.dados); return; }
-    if (cache.ano !== ano) { cache = { ano, dados: null, promessa: carregarAno(ano, cfg, { agruparOS, faturadas }) }; }
-    cache.promessa.then(x => { cache.dados = x; if (vivo) setD(x); }).catch(() => { if (vivo) setD(false); });
-    return () => { vivo = false; };
+    const ler = () => {
+      if (cache.ano !== ano || !cache.promessa || Date.now() - cache.em > VALE_MS) {
+        const c = { ano, dados: cache.ano === ano ? cache.dados : null, em: Date.now(), promessa: carregarAno(ano, cfg, { agruparOS, faturadas }) }; cache = c;
+        c.promessa.then(x => { c.dados = x; }, () => { if (cache === c) cache = { ...c, promessa: null }; });
+      }
+      if (cache.dados) setD(cache.dados);
+      cache.promessa.then(x => { if (vivo) setD(x); }).catch(() => { if (vivo) setD(a => a || false); }); // com número já na tela, uma falha não apaga
+    };
+    ler(); const t = setInterval(() => { if (!document.hidden) ler(); }, VALE_MS + 1000);
+    return () => { vivo = false; clearInterval(t); };
   }, [ano]);
   return d;
 }

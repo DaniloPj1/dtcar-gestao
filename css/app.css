@@ -3439,3 +3439,13 @@ aside.pv{display:none}
 .lista-simples span::before{content:"• ";color:var(--muted)}
 /* no celular os botões da tela de Boletos quebram linha em vez de estourar a largura (só esta tela) */
 @media (max-width:640px){.acoes-bol{flex-wrap:wrap;width:100%}.acoes-bol .dia-liq{flex:1 1 130px}}
+/* revisão de 23/12/2026 */
+/* botões da janela sempre à vista: em 1366x768 o "Confirmar" ficava embaixo da dobra */
+.modal:focus{outline:none}.modal>.ag-modal>.ag-acoes{display:contents}.modal-perde{position:sticky;top:-16px;z-index:4;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.modal>.acoes:last-child,.modal>.ag-modal>.ag-acoes>.acoes:last-child{position:sticky;bottom:calc(-18px - env(safe-area-inset-bottom,0px));z-index:3;background:var(--surface);margin:0 -16px calc(-18px - env(safe-area-inset-bottom,0px));padding:12px 16px calc(14px + env(safe-area-inset-bottom,0px));border-top:1px solid var(--line)}
+@media (max-width:640px){
+  /* busca de Produtos e Fornecedores numa linha só dela (sobravam 85 px) */
+  .busca-larga{flex-wrap:wrap}.busca-larga .inp{flex:1 1 100%}.busca-larga .btn{flex:1 1 auto}
+  /* Equipe: nome em cima, papel e botões embaixo (o nome virava uma letra por linha) */
+  .linha-equipe{flex-wrap:wrap;row-gap:8px}.linha-equipe .meio{flex:1 1 100%}.linha-equipe .inp-curto{flex:1 1 100%;max-width:none}.linha-equipe .btn{flex:1 1 0;min-height:40px}
+}

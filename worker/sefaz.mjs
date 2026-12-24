@@ -13,6 +13,9 @@ import https from "node:https";
 import tls from "node:tls";
 import http from "node:http";
 import zlib from "node:zlib";
+import { X509Certificate } from "node:crypto";
+import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
 import forge from "node-forge";
 import { createClient } from "@supabase/supabase-js";
 
@@ -20,7 +23,6 @@ const URL_DIST = "https://www1.nfe.fazenda.gov.br/NFeDistribuicaoDFe/NFeDistribu
 const URL_EVENTO = "https://www.nfe.fazenda.gov.br/NFeRecepcaoEvento4/NFeRecepcaoEvento4.asmx";
 const ACAO_DIST = "http://www.portalfiscal.inf.br/nfe/wsdl/NFeDistribuicaoDFe/nfeDistDFeInteresse";
 const ACAO_EVENTO = "http://www.portalfiscal.inf.br/nfe/wsdl/NFeRecepcaoEvento4/nfeRecepcaoEvento";
-const RAIZES_ICP = ["v5", "v10", "v11", "v12"].map(v => `http://acraiz.icpbrasil.gov.br/credenciadas/RAIZ/ICP-Brasil${v}.crt`);
 const ESPERA_MIN = 62;
 // Horários da consulta automática (hora de Brasília, UTC-3 o ano todo desde 2019).
 export const HORARIOS = [8, 16];
@@ -64,14 +66,43 @@ export function abrirPfx(buf, senha) {
 }
 
 /* ---------------- HTTPS com certificado do cliente (aceita renegociação) ---------------- */
-let CA = null;
-function baixar(u) { return new Promise(ok => { http.get(u, r => { const b = []; r.on("data", c => b.push(c)); r.on("end", () => ok(r.statusCode === 200 ? Buffer.concat(b) : null)); }).on("error", () => ok(null)); }); }
-async function raizes() {
-  if (CA) return CA;
-  const extra = [];
-  for (const u of RAIZES_ICP) { const b = await baixar(u); if (b) extra.push(b[0] === 0x2d ? b.toString() : "-----BEGIN CERTIFICATE-----\n" + b.toString("base64").replace(/.{64}/g, "$&\n") + "\n-----END CERTIFICATE-----\n"); }
-  CA = [...tls.rootCertificates, ...extra]; return CA;
+// raízes confiáveis: as do Node e as da ICP-Brasil guardadas em raizes-icp.pem (o arquivo vem no repositório; nada de raiz baixada na hora)
+const RAIZES = [...tls.rootCertificates, ...(readFileSync(new URL("./raizes-icp.pem", import.meta.url), "utf8").match(/-----BEGIN CERTIFICATE-----[\s\S]+?-----END CERTIFICATE-----/g) || [])];
+function baixar(u) { return new Promise(ok => { http.get(u, { timeout: 15000 }, r => { const b = []; r.on("data", c => b.push(c)); r.on("end", () => ok(r.statusCode === 200 ? Buffer.concat(b) : null)); }).on("timeout", function () { this.destroy(); }).on("error", () => ok(null)); }); }
+/** o arquivo do emissor vem como .crt (um certificado) ou .p7b (vários): devolve em PEM */
+export function lerCertificados(buf) {
+  const pems = t => String(t).match(/-----BEGIN CERTIFICATE-----[\s\S]+?-----END CERTIFICATE-----/g) || [];
+  if (/BEGIN CERTIFICATE/.test(buf.toString("latin1"))) return pems(buf);
+  try { return [new X509Certificate(buf).toString()]; } catch { /* não é um certificado só: tenta como .p7b */ }
+  for (const forma of ["DER", "PEM"]) try { const l = pems(execFileSync("openssl", ["pkcs7", "-inform", forma, "-print_certs"], { input: buf, stdio: ["pipe", "pipe", "ignore"] })); if (l.length) return l; } catch { /* outro formato */ }
+  return [];
 }
+/**
+ * A SEFAZ às vezes não manda os certificados intermediários (foi o que parou a ciência em 02/12/2026: "unable to get local issuer certificate").
+ * Aqui o robô faz como o navegador: lê no certificado do servidor o endereço do emissor e sobe até a raiz. O que é baixado só serve de degrau:
+ * certificado que assina a si mesmo é descartado, então a raiz continua tendo de ser uma das RAIZES. Esta conexão só lê o certificado (não envia nada).
+ */
+export async function intermediarios(host, { conectar = lerDoServidor, pegar = baixar } = {}) {
+  const achados = [], vistos = new Set(); let fila = await conectar(host), passo = 0;
+  while (fila.length && passo++ < 5) {
+    const prox = [];
+    for (const x of fila) for (const [, u] of String(x.infoAccess || "").matchAll(/CA Issuers - URI:(http:\/\/[^\s"]+)/g)) {
+      if (vistos.has(u)) continue; vistos.add(u);
+      const b = await pegar(u); if (!b) { log("não foi possível baixar o certificado do emissor:", u); continue; }
+      for (const pem of lerCertificados(b)) { const c = new X509Certificate(pem); if (c.ca && !c.checkIssued(c) && !achados.includes(pem)) { achados.push(pem); prox.push(c); } }
+    }
+    fila = prox;
+  }
+  return achados;
+}
+function lerDoServidor(host) {
+  return new Promise((ok, erro) => { const s = tls.connect({ host, port: 443, servername: host, rejectUnauthorized: false, minVersion: "TLSv1.2", timeout: 20000 }, () => {
+    const l = [], c = s.getPeerCertificate(true); for (let x = c; x && x.raw && l.length < 6; x = x.issuerCertificate === x ? null : x.issuerCertificate) l.push(new X509Certificate(x.raw));
+    s.end(); log("certificado de", host, "emitido por", (l[0] && l[0].issuer || "?").replace(/\n/g, ", ")); ok(l); });
+    s.on("timeout", () => s.destroy(new Error("sem resposta ao ler o certificado de " + host))); s.on("error", erro); });
+}
+const CADEIAS = {};
+const cadeia = host => CADEIAS[host] ||= intermediarios(host).then(l => [...RAIZES, ...l]).catch(e => { delete CADEIAS[host]; log("não foi possível montar a cadeia de", host + ":", e.message); return RAIZES; });
 function postar(url, acao, corpo, c, ca) {
   return new Promise((ok, erro) => {
     const u = new URL(url);
@@ -87,7 +118,7 @@ async function soap(url, acao, corpo, c) {
   const env = `<?xml version="1.0" encoding="utf-8"?><soap12:Envelope xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:soap12="http://www.w3.org/2003/05/soap-envelope"><soap12:Body>${corpo}</soap12:Body></soap12:Envelope>`;
   let r;
   try { r = await postar(url, acao, env, c); }
-  catch (e) { if (/certificate|issuer|self.signed|UNABLE_TO/i.test(String(e.code || "") + e.message)) r = await postar(url, acao, env, c, await raizes()); else throw e; }
+  catch (e) { if (/certificate|issuer|self.signed|UNABLE_TO/i.test(String(e.code || "") + e.message)) r = await postar(url, acao, env, c, await cadeia(new URL(url).hostname)); else throw e; }
   if (r.status >= 400 && !/<(\w+:)?cStat>/.test(r.corpo)) throw new Error(`SEFAZ respondeu ${r.status}: ${tag(r.corpo, "Text") || tag(r.corpo, "faultstring") || r.corpo.slice(0, 200)}`);
   return r.corpo;
 }

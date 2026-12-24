@@ -200,7 +200,7 @@ export function FornecedoresLista() {
   const [q, setQ] = useState(""), [ed, setEd] = useState(null);
   const lista = dados.fornecedores.filter(f => !q || norm(f.razao).includes(norm(q)) || norm(f.fantasia).includes(norm(q)) || (soDig(q) && (f.cnpj || "").includes(soDig(q)))).sort((a, b) => (a.fantasia || a.razao || "").localeCompare(b.fantasia || b.razao || ""));
   return html`
-    <div class="linha-add"><input id="busca-forn" class="inp" aria-label="Buscar fornecedor" placeholder="Nome ou CNPJ" value=${q} onInput=${e => setQ(e.target.value)} />
+    <div class="linha-add busca-larga"><input id="busca-forn" class="inp" aria-label="Buscar fornecedor" placeholder="Nome ou CNPJ" value=${q} onInput=${e => setQ(e.target.value)} />
       ${pode(perfil, "cadastrar") ? html`<button type="button" class="btn" onClick=${() => ir("/nfe")}>Entrada de nota (XML)</button><button type="button" class="btn btn-pri" onClick=${() => setEd({})}>+ Novo</button>` : null}</div>
     <section class="card"><h3>${lista.length} fornecedor(es)</h3>
       ${lista.length ? html`<div class="lista">${lista.map(f => html`<button type="button" key=${f.id} class="linha" onClick=${() => setEd(f)}><span class="meio"><strong>${f.fantasia || f.razao}</strong><span>${[f.prestador ? "prestador de serviço" : "", f.fantasia ? f.razao : "", fmtDoc(f.cnpj), [f.cidade, f.uf].filter(Boolean).join("/"), f.telefone ? fmtTel(f.telefone) : ""].filter(Boolean).join(" · ")}</span></span></button>`)}</div>`

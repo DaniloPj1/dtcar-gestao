@@ -47,7 +47,7 @@ const txt = (s: unknown) => (typeof s === "string" || typeof s === "number" ? St
 const normPlaca = (p: unknown) => String(p ?? "").toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 7);
 const soCampos = (c: Json, ok: Set<string>) => { const x = Object.keys(c).find((k) => !ok.has(k)); if (x) throw new PedidoRuim("Campo não aceito: " + x + "."); };
 
-export type Tipo = "placa" | "cpf" | "agendar" | "orcamento_buscar" | "orcamento_salvar" | "os_abrir" | "os_lancar" | "os_tecnico" | "os_custo" | "cadastro" | "whatsapp_situacao" | "minhas_gravacoes" | "preparar_envio" | "aprovar_envio" | "enviar" | "email_buscar" | "zap_pessoal" | "vigia_camera_pulso";
+export type Tipo = "placa" | "cpf" | "agendar" | "orcamento_buscar" | "orcamento_salvar" | "os_abrir" | "os_lancar" | "os_tecnico" | "os_custo" | "cadastro" | "whatsapp_situacao" | "minhas_gravacoes" | "preparar_envio" | "aprovar_envio" | "enviar" | "email_buscar" | "zap_pessoal" | "vigia_camera_pulso" | "vigia_camera_aviso";
 /** O pedido é de uma ação permitida? Ação desconhecida ou proibida: Proibido (403). Campo fora da lista: PedidoRuim (400). */
 export function classificar(corpo: unknown): Tipo {
   if (!corpo || typeof corpo !== "object" || Array.isArray(corpo)) throw new PedidoRuim("Pedido inválido.");
@@ -78,6 +78,13 @@ export function classificar(corpo: unknown): Tipo {
       if (c.vigiando !== undefined && !["", "nao", "manual", "horario", "teste"].includes(String(c.vigiando))) throw new PedidoRuim("vigiando inválido.");
       if (c.camera_sem_s !== undefined && (!Number.isInteger(c.camera_sem_s) || (c.camera_sem_s as number) < 0 || (c.camera_sem_s as number) > 86400 * 30)) throw new PedidoRuim("camera_sem_s inválido.");
       return "vigia_camera_pulso";
+    }
+    case "vigia_camera_aviso": {   // alarme da vigia: texto (e, opcional, 1 PDF com as fotos) SÓ para o telefone de alertas do Danilo; ninguém escolhe o número
+      soCampos(c, new Set(["acao", "texto", "pdf_b64", "nome"]));
+      if (typeof c.texto !== "string" || c.texto.trim().length < 3 || c.texto.length > 900) throw new PedidoRuim("texto: de 3 a 900 caracteres.");
+      if (c.pdf_b64 !== undefined && (typeof c.pdf_b64 !== "string" || c.pdf_b64.length > 2_000_000 || !/^[A-Za-z0-9+/=\s]+$/.test(c.pdf_b64))) throw new PedidoRuim("pdf_b64 inválido ou grande demais.");
+      if (c.nome !== undefined && (typeof c.nome !== "string" || !/^[A-Za-z0-9._ -]{1,60}$/.test(c.nome))) throw new PedidoRuim("nome do arquivo inválido.");
+      return "vigia_camera_aviso";
     }
     case "zap_pessoal_resumo": case "zap_pessoal_grupos": case "zap_pessoal_enviar_grupo": case "zap_pessoal_ausente": case "zap_pessoal_ausente_ligar": case "zap_pessoal_ausente_desligar": case "zap_pessoal_ausente_excecao": case "zap_pessoal_ausente_resumo": case "zap_pessoal_ler": case "zap_pessoal_enviar": {   // linha pessoal do WhatsApp (zappessoal.ts)
       soCampos(c, CAMPOS_ZAP_PESSOAL[c.acao as string]);

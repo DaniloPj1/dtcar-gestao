@@ -32,14 +32,17 @@ language sql stable set search_path = public as $$
 $$;
 
 -- aviso urgente na fila do WhatsApp da oficina para o telefone de alertas do Danilo (sai também fora do horário comercial)
-create or replace function public.vigia_camera_alerta_na_fila(p_texto text) returns bigint
+-- p_arquivo (opcional): um PDF já guardado na pasta whatsapp-envio ({path, nome, tipo, bytes, origem}); sai logo depois do texto (v34).
+-- O destino é SEMPRE o telefone de alertas do Danilo: nenhum parâmetro escolhe número.
+create or replace function public.vigia_camera_alerta_na_fila(p_texto text, p_arquivo jsonb default null) returns bigint
 language plpgsql security definer set search_path = public as $$
-declare v_tel text; v_id bigint;
+declare v_tel text; v_id bigint; v_arq jsonb := case when jsonb_typeof(p_arquivo) = 'object' then p_arquivo end;
 begin
   select alerta_telefone into v_tel from public.whatsapp_conexao where id = 1;
   if coalesce(v_tel, '') = '' then return null; end if;
-  insert into public.whatsapp_fila (telefone, texto, cliente_nome, origem, pedido_por, fora_horario)
-  values (v_tel, left(p_texto, 1000), 'Alerta do sistema', 'sistema', 'alerta da vigia da câmera', true)
+  if v_arq is not null and not public.whatsapp_arquivo_valido(v_arq) then v_arq := null; end if;   -- arquivo inválido: o texto sai sozinho
+  insert into public.whatsapp_fila (telefone, texto, cliente_nome, origem, pedido_por, fora_horario, arquivo)
+  values (v_tel, left(p_texto, 1000), 'Alerta do sistema', 'sistema', 'alerta da vigia da câmera', true, v_arq)
   returning id into v_id;
   return v_id;
 end $$;
@@ -94,10 +97,10 @@ begin
 end $$;
 
 revoke all on function public.vigia_camera_pulso_gravar(text, jsonb) from public, anon, authenticated;
-revoke all on function public.vigia_camera_alerta_na_fila(text) from public, anon, authenticated;
+revoke all on function public.vigia_camera_alerta_na_fila(text, jsonb) from public, anon, authenticated;
 revoke all on function public.vigia_camera_vigiar() from public, anon, authenticated;
 grant execute on function public.vigia_camera_pulso_gravar(text, jsonb) to service_role;
-grant execute on function public.vigia_camera_alerta_na_fila(text) to service_role;
+grant execute on function public.vigia_camera_alerta_na_fila(text, jsonb) to service_role;
 grant execute on function public.vigia_camera_vigiar() to service_role;
 grant execute on function public.vigia_camera_noite(timestamptz) to service_role;
 

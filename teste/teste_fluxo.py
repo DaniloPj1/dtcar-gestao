@@ -761,7 +761,7 @@ try:
     chk("desconto: o mesmo valor não dá para aplicar (nada mudaria)", pg.evaluate("document.querySelector('[role=dialog] .acoes .btn-pri').disabled"))
     pg.fill("#dsc-v", "400,00"); pg.wait_for_timeout(1000)
     chk("desconto: maior que o valor dos itens é recusado na prévia", "não pode passar" in pg.inner_text("[role=dialog]") and pg.evaluate("document.querySelector('[role=dialog] .acoes .btn-pri').disabled"))
-    pg.keyboard.press("Escape"); pg.wait_for_timeout(300)
+    pg.click("[role=dialog] .fechar"); pg.wait_for_timeout(300)
     # no quadro de receber: muda pelo %, o botão principal espera aplicar, o saldo atualiza
     pg.click("button:has-text('Receber e fechar')"); pg.wait_for_timeout(1500)
     chk("receber: desconto numa linha só (fechado), com o valor atual", pg.query_selector("[role=dialog] #enc-desc") is None and "35,00" in pg.inner_text("[role=dialog] .enc-desc-resumo"))

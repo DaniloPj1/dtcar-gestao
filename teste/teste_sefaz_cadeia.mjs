@@ -1,0 +1,20 @@
+// Robô da SEFAZ: servidor que não manda o certificado intermediário (queda de 02/12/2026). node teste/teste_sefaz_cadeia.mjs
+import { execFileSync as ex } from "node:child_process"; import { mkdtempSync, readFileSync, writeFileSync } from "node:fs"; import { tmpdir } from "node:os"; import tls from "node:tls"; import { X509Certificate } from "node:crypto";
+import { intermediarios, lerCertificados } from "../worker/sefaz.mjs";
+let ok = 0, falhas = 0; const c = (n, a) => { if (a) ok++; else { falhas++; console.log("FALHOU", n); } };
+const d = mkdtempSync(tmpdir() + "/cadeia-"), o = (...a) => ex("openssl", a, { cwd: d, stdio: "pipe" });
+const ca = (n, pai, ext) => { o("req", "-new", "-newkey", "rsa:2048", "-nodes", "-keyout", n + ".key", "-out", n + ".csr", "-subj", "/CN=" + n); writeFileSync(d + "/" + n + ".ext", ext);
+  o("x509", "-req", "-in", n + ".csr", "-days", "30", "-out", n + ".pem", "-extfile", n + ".ext", ...(pai ? ["-CA", pai + ".pem", "-CAkey", pai + ".key", "-CAcreateserial"] : ["-signkey", n + ".key"])); };
+const CA = "basicConstraints=critical,CA:TRUE\n";
+ca("raiz", null, CA); ca("falsa", null, CA); ca("meio", "raiz", CA + "authorityInfoAccess=caIssuers;URI:http://x/raiz.crt\n"); ca("site", "meio", "subjectAltName=DNS:localhost\nauthorityInfoAccess=caIssuers;URI:http://x/meio.p7b\n");
+o("crl2pkcs7", "-nocrl", "-certfile", "meio.pem", "-certfile", "falsa.pem", "-outform", "DER", "-out", "meio.p7b"); o("x509", "-in", "raiz.pem", "-outform", "DER", "-out", "raiz.crt");
+const le = f => readFileSync(d + "/" + f), srv = tls.createServer({ key: le("site.key"), cert: le("site.pem") }, s => s.end()).listen(0); await new Promise(r => srv.once("listening", r));
+const tenta = lista => new Promise(r => { const s = tls.connect({ port: srv.address().port, host: "localhost", servername: "localhost", ca: lista }, () => { s.end(); r("ok"); }); s.on("error", e => r(e.code || e.message)); });
+c("lê .p7b com vários", lerCertificados(le("meio.p7b")).length === 2); c("lê .crt em DER", lerCertificados(le("raiz.crt")).length === 1);
+c("sem o degrau: é o erro da oficina", /UNABLE_TO/.test(await tenta([le("raiz.pem")])));
+const l = await intermediarios("x", { conectar: async () => [new X509Certificate(le("site.pem"))], pegar: async u => le(u.split("/").pop()) });
+c("só o intermediário entra (raiz e falsa baixadas ficam fora)", l.length === 1 && new X509Certificate(l[0]).subject === "CN=meio");
+c("com o degrau e a raiz confiável: conecta", await tenta([le("raiz.pem"), ...l]) === "ok");
+c("com o degrau e sem a raiz confiável: recusa", await tenta([le("falsa.pem"), ...l]) !== "ok");
+c("emissor fora do ar: não quebra", (await intermediarios("x", { conectar: async () => [new X509Certificate(le("site.pem"))], pegar: async () => null })).length === 0);
+srv.close(); console.log(ok + " OK, " + falhas + " falhas"); process.exit(falhas ? 1 : 0);

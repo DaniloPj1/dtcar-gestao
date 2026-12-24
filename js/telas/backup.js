@@ -112,7 +112,7 @@ function Automaticos({ onRestaurar }) {
   const { avisar } = useApp();
   const [lista, setLista] = useState(null), [erro, setErro] = useState(""), [fazendo, setFazendo] = useState("");
   const semRede = estaSemRede();
-  useEffect(() => { if (!semRede && api.backup.automaticos) api.backup.automaticos().then(setLista).catch(e => setErro(e.message)); }, []);
+  useEffect(() => { if (!semRede && api.backup && api.backup.automaticos) api.backup.automaticos().then(setLista).catch(e => setErro(e.message)); }, []);
   const pegar = (a, fim) => async () => { setFazendo(a.nome); setErro(""); try { await fim(await api.backup.baixarAutomatico(a.nome), a); } catch (e) { setErro("Não foi possível abrir o backup: " + e.message); } finally { setFazendo(""); } };
   const baixar = (blob, a) => { const l = document.createElement("a"); l.href = URL.createObjectURL(blob); l.download = a.nome; document.body.appendChild(l); l.click(); l.remove(); setTimeout(() => URL.revokeObjectURL(l.href), 60000); avisar("Backup baixado: " + a.nome); };
   const velho = lista && (!lista.length || Date.now() - new Date(lista[0].em) > 2 * 86400000);

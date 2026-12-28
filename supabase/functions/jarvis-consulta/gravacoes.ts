@@ -47,7 +47,7 @@ const txt = (s: unknown) => (typeof s === "string" || typeof s === "number" ? St
 const normPlaca = (p: unknown) => String(p ?? "").toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 7);
 const soCampos = (c: Json, ok: Set<string>) => { const x = Object.keys(c).find((k) => !ok.has(k)); if (x) throw new PedidoRuim("Campo não aceito: " + x + "."); };
 
-export type Tipo = "placa" | "cpf" | "agendar" | "orcamento_buscar" | "orcamento_salvar" | "os_abrir" | "os_lancar" | "os_tecnico" | "os_custo" | "cadastro" | "whatsapp_situacao" | "minhas_gravacoes" | "preparar_envio" | "aprovar_envio" | "enviar" | "email_buscar" | "zap_pessoal" | "vigia_camera_pulso" | "vigia_camera_aviso" | "vigia_camera_vez";
+export type Tipo = "placa" | "cpf" | "agendar" | "orcamento_buscar" | "orcamento_salvar" | "os_abrir" | "os_lancar" | "os_tecnico" | "os_custo" | "cadastro" | "whatsapp_situacao" | "minhas_gravacoes" | "preparar_envio" | "aprovar_envio" | "enviar" | "email_buscar" | "zap_pessoal" | "vigia_camera_pulso" | "vigia_camera_aviso" | "vigia_camera_vez" | "vigia_camera_alarme";
 /** O pedido é de uma ação permitida? Ação desconhecida ou proibida: Proibido (403). Campo fora da lista: PedidoRuim (400). */
 export function classificar(corpo: unknown): Tipo {
   if (!corpo || typeof corpo !== "object" || Array.isArray(corpo)) throw new PedidoRuim("Pedido inválido.");
@@ -90,6 +90,12 @@ export function classificar(corpo: unknown): Tipo {
         if (c.seg !== undefined && (!Number.isInteger(c.seg) || (c.seg as number) < 30 || (c.seg as number) > 300)) throw new PedidoRuim("seg: de 30 a 300.");
       }
       return "vigia_camera_vez";
+    }
+    case "vigia_camera_alarme": {   // alarme de pessoa para o app do S20 buscar pela nuvem (v108); só a vigia (chave de servidor) grava
+      soCampos(c, new Set(["acao", "camera", "texto"]));
+      if (typeof c.camera !== "string" || !/^[a-z0-9_]{1,30}$/.test(c.camera)) throw new PedidoRuim("camera inválida.");
+      if (typeof c.texto !== "string" || c.texto.trim().length < 3 || c.texto.length > 200) throw new PedidoRuim("texto: de 3 a 200 caracteres.");
+      return "vigia_camera_alarme";
     }
     case "vigia_camera_aviso": {   // alarme da vigia: texto (e, opcional, 1 PDF com as fotos) SÓ para o telefone de alertas do Danilo; ninguém escolhe o número
       soCampos(c, new Set(["acao", "texto", "pdf_b64", "nome"]));

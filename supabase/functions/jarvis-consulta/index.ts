@@ -28,6 +28,7 @@
 // Publicar com "Verify JWT" desligado (a função confere a chave do Jarvis; está em supabase/config.toml).
 import { createClient } from "npm:@supabase/supabase-js@2";
 import * as placa from "../placa/index.ts";
+import { ACOES_APP, alarmeDoApp } from "./vigiaapp.ts";
 import * as cpf from "../cpf/index.ts";
 import { aprovarEnvio, bancoEnvio, enviar, prepararEnvio, type ChamarEnvio } from "./envios.ts";
 import { zapPessoal } from "./zappessoal.ts";
@@ -148,9 +149,12 @@ const chamarEnvioDoConector = (adm: Db): ChamarEnvio => async (ferramenta, args)
 
 export async function atender(req: Request, injetar: DepsAtender = {}): Promise<Response> {
   if (req.method !== "POST") return json({ ok: false, erro: "Não autorizado." }, req.method === "OPTIONS" ? 401 : 405);
+  const corpo = await req.json().catch(() => null);
+  if (corpo && typeof corpo === "object" && ACOES_APP.includes((corpo as Json).acao as string)) {   // app do S20: sem chave de servidor, com a prova da chave do aparelho (v108)
+    return alarmeDoApp(corpo as Json, injetar.adm || createClient(Deno.env.get("SUPABASE_URL")!, chaveServidor(), { auth: { persistSession: false } }) as Db);
+  }
   const esperada = Deno.env.get("JARVIS_CONSULTA_CHAVE");
   if (!segredoValido(esperada) || !(await chaveConfere(req.headers.get("x-jarvis-chave") || "", esperada!))) return json({ ok: false, erro: "Não autorizado." }, 401);
-  const corpo = await req.json().catch(() => null);
   let tipo;
   try { tipo = classificar(corpo); } catch (e) {
     if (e instanceof Proibido) return json({ ok: false, erro: e.message }, 403);
@@ -179,6 +183,10 @@ export async function atender(req: Request, injetar: DepsAtender = {}): Promise<
         ? await adm.rpc("vigia_camera_vez_soltar", { p_id: c.id })
         : await adm.rpc("vigia_camera_vez_pegar", { p_id: c.id, p_nome: c.nome, p_prio: c.prio, p_seg: c.seg ?? 90 });
       return json(error ? { ok: false, erro: "Não consegui falar com o revezamento da vigia." } : { ok: true, ...(data as Json) });
+    }
+    if (tipo === "vigia_camera_alarme") {   // quem vigia grava o alarme de pessoa para o app do S20 pegar pela nuvem (v108)
+      const { data, error } = await adm.rpc("vigia_camera_alarme_gravar", { p_camera: c.camera, p_texto: String(c.texto).trim() });
+      return json(error || !data ? { ok: false, erro: "Não consegui gravar o alarme." } : { ok: true, id: data });
     }
     if (tipo === "vigia_camera_aviso") {   // alarme da vigia pelo WhatsApp da oficina, só para o telefone de alertas (v106); sai também fora do horário
       let arquivo: Json | null = null, path = "";

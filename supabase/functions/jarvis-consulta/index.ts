@@ -170,9 +170,15 @@ export async function atender(req: Request, injetar: DepsAtender = {}): Promise<
     const d = { adm, chamar: injetar.chamar || chamarDoConector(adm) };
     if (tipo === "vigia_camera_pulso") {   // só o sinal de vida; o aviso de queda sai do banco (vigia_camera_vigiar, v106)
       const info: Json = {};
-      for (const k of ["manual", "vigiando", "camera_ok", "camera_sem_s"]) if (c[k] !== undefined) info[k] = c[k];
+      for (const k of ["manual", "vigiando", "camera_ok", "camera_sem_s", "instancia"]) if (c[k] !== undefined) info[k] = c[k];
       const { error } = await adm.rpc("vigia_camera_pulso_gravar", { p_origem: "pc", p_info: info });
       return json(error ? { ok: false, erro: "Não consegui gravar o sinal de vida." } : { ok: true });
+    }
+    if (tipo === "vigia_camera_vez") {   // revezamento da vigia entre aparelhos (v107): pega/renova a vez ou solta
+      const { data, error } = c.soltar
+        ? await adm.rpc("vigia_camera_vez_soltar", { p_id: c.id })
+        : await adm.rpc("vigia_camera_vez_pegar", { p_id: c.id, p_nome: c.nome, p_prio: c.prio, p_seg: c.seg ?? 90 });
+      return json(error ? { ok: false, erro: "Não consegui falar com o revezamento da vigia." } : { ok: true, ...(data as Json) });
     }
     if (tipo === "vigia_camera_aviso") {   // alarme da vigia pelo WhatsApp da oficina, só para o telefone de alertas (v106); sai também fora do horário
       let arquivo: Json | null = null, path = "";

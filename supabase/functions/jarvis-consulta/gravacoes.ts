@@ -47,7 +47,7 @@ const txt = (s: unknown) => (typeof s === "string" || typeof s === "number" ? St
 const normPlaca = (p: unknown) => String(p ?? "").toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 7);
 const soCampos = (c: Json, ok: Set<string>) => { const x = Object.keys(c).find((k) => !ok.has(k)); if (x) throw new PedidoRuim("Campo não aceito: " + x + "."); };
 
-export type Tipo = "placa" | "cpf" | "agendar" | "orcamento_buscar" | "orcamento_salvar" | "os_abrir" | "os_lancar" | "os_tecnico" | "os_custo" | "cadastro" | "whatsapp_situacao" | "minhas_gravacoes" | "preparar_envio" | "aprovar_envio" | "enviar" | "email_buscar" | "zap_pessoal" | "vigia_camera_pulso" | "vigia_camera_aviso";
+export type Tipo = "placa" | "cpf" | "agendar" | "orcamento_buscar" | "orcamento_salvar" | "os_abrir" | "os_lancar" | "os_tecnico" | "os_custo" | "cadastro" | "whatsapp_situacao" | "minhas_gravacoes" | "preparar_envio" | "aprovar_envio" | "enviar" | "email_buscar" | "zap_pessoal" | "vigia_camera_pulso" | "vigia_camera_aviso" | "vigia_camera_vez";
 /** O pedido é de uma ação permitida? Ação desconhecida ou proibida: Proibido (403). Campo fora da lista: PedidoRuim (400). */
 export function classificar(corpo: unknown): Tipo {
   if (!corpo || typeof corpo !== "object" || Array.isArray(corpo)) throw new PedidoRuim("Pedido inválido.");
@@ -72,12 +72,24 @@ export function classificar(corpo: unknown): Tipo {
     }
     case "minhas_gravacoes": soCampos(c, CAMPOS_MINHAS); return "minhas_gravacoes";
     case "vigia_camera_pulso": {   // sinal de vida da vigia de pessoas (PC do Jarvis): só grava o sinal; quem avisa é o banco (v106)
-      soCampos(c, new Set(["acao", "manual", "vigiando", "camera_ok", "camera_sem_s"]));
+      soCampos(c, new Set(["acao", "manual", "vigiando", "camera_ok", "camera_sem_s", "instancia"]));
+      if (c.instancia !== undefined && (typeof c.instancia !== "string" || !/^[a-z0-9_-]{1,20}$/.test(c.instancia))) throw new PedidoRuim("instancia inválida.");
       if (c.manual !== undefined && typeof c.manual !== "boolean") throw new PedidoRuim("manual: verdadeiro ou falso.");
       if (c.camera_ok !== undefined && typeof c.camera_ok !== "boolean") throw new PedidoRuim("camera_ok: verdadeiro ou falso.");
       if (c.vigiando !== undefined && !["", "nao", "manual", "horario", "teste"].includes(String(c.vigiando))) throw new PedidoRuim("vigiando inválido.");
       if (c.camera_sem_s !== undefined && (!Number.isInteger(c.camera_sem_s) || (c.camera_sem_s as number) < 0 || (c.camera_sem_s as number) > 86400 * 30)) throw new PedidoRuim("camera_sem_s inválido.");
       return "vigia_camera_pulso";
+    }
+    case "vigia_camera_vez": {   // revezamento da vigia entre aparelhos (A15, PC, tablet): quem tem a vez vigia; v107
+      soCampos(c, new Set(["acao", "id", "nome", "prio", "seg", "soltar"]));
+      if (typeof c.id !== "string" || !/^[a-z0-9_-]{1,40}$/.test(c.id)) throw new PedidoRuim("id inválido.");
+      if (c.soltar !== undefined && typeof c.soltar !== "boolean") throw new PedidoRuim("soltar: verdadeiro ou falso.");
+      if (!c.soltar) {
+        if (typeof c.nome !== "string" || c.nome.length < 1 || c.nome.length > 40) throw new PedidoRuim("nome: de 1 a 40 caracteres.");
+        if (!Number.isInteger(c.prio) || (c.prio as number) < 1 || (c.prio as number) > 99) throw new PedidoRuim("prio: de 1 a 99.");
+        if (c.seg !== undefined && (!Number.isInteger(c.seg) || (c.seg as number) < 30 || (c.seg as number) > 300)) throw new PedidoRuim("seg: de 30 a 300.");
+      }
+      return "vigia_camera_vez";
     }
     case "vigia_camera_aviso": {   // alarme da vigia: texto (e, opcional, 1 PDF com as fotos) SÓ para o telefone de alertas do Danilo; ninguém escolhe o número
       soCampos(c, new Set(["acao", "texto", "pdf_b64", "nome"]));

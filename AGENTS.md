@@ -1,7 +1,7 @@
 # Regras para agentes de código (Claude, GPT/Codex e outros)
 
 O dono do sistema é o Danilo, da DTCar Centro Automotivo (Colatina/ES). Ele pede as mudanças em português e aprova o que vai para o ar.
-Tudo o que aparece na tela, nos textos e nos comentários do código fica em **português do Brasil**, com linguagem de oficina e sem jargão técnico.
+Tudo o que aparece na tela, nos textos e nos comentários do código fica em **português do Brasil**, claro e profissional.
 
 ## O que é
 - Site estático publicado pelo **GitHub Pages** a partir da branch `main` (pasta raiz), no endereço https://gestao.dtcarcentroautomotivo.com.br.

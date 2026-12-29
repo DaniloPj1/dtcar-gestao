@@ -1,4 +1,4 @@
-// Alarme da vigia das câmeras para o app do S20 (v108). SEM x-jarvis-chave: cada pedido leva a prova da chave DO APARELHO
+// Alarme da vigia das câmeras para o app do S20 (v110). SEM x-jarvis-chave: cada pedido leva a prova da chave DO APARELHO
 // (HMAC-SHA256 de "acao:id:ts" com o sha256 da chave dele, em hexa; ts em segundos, vale 60 s) — o mesmo esquema do player do tablet.
 // Só duas ações, só leitura/“visto”: vigia_camera_alarme_pendentes (id 0) e vigia_camera_alarme_visto (id do alarme).
 // Aparelho desconhecido, prova errada, vencida ou de outro aparelho = 401, sem dizer qual. A chave de servidor nunca sai da função.

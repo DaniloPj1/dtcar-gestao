@@ -1,54 +1,49 @@
--- DTCar Gestão — v107 (28/12/2026, pedido do Danilo): vigia das câmeras em mais de um aparelho (servidor secundário).
--- A vigia pode rodar no A15 (aparelho principal), no PC e, como reserva sem detector, no tablet. Só UM vigia de cada vez (quem tem a "vez"):
--- evita alarme e WhatsApp repetidos. Mesma ideia do revezamento do WhatsApp (whatsapp_pegar_vez): a vez dura 90 s e é renovada a cada 30 s;
--- se o dono some, o próximo assume sozinho; menor número de prioridade vence (A15 = 1, PC = 2, tablet = 3) e retoma a vez quando volta.
--- SÓ CRIA COISA NOVA (uma tabela e duas funções); não muda nada que já existe. Idempotente.
-
-create table if not exists public.vigia_camera_vez (
-  id          int primary key default 1 check (id = 1),
-  dono_id     text,
-  dono        text,
-  prioridade  int not null default 99,
-  ate         timestamptz not null default now(),
-  desde       timestamptz,
-  anterior    text,
-  trocou_em   timestamptz
+-- DTCar Gestão — v107 (29/12/2026, pedido do Danilo): COMISSÃO IGUAL NO NAVEGADOR E NO PROGRAMA DO PC.
+-- Pode rodar mais de uma vez (a segunda rodada não muda nada). Não altera nem apaga nenhum dado que já existe.
+--
+-- O problema: percentual, valor digitado e serviço desmarcado na tela de Comissão ficavam guardados só no aparelho
+-- (localStorage), e a O.S. puxada de outra quinzena nem isso. O que ele mexia no navegador não aparecia no programa do PC.
+--
+-- Tabela comissao_ajustes: uma linha por quinzena + mecânico + serviço, com o que foi mexido ANTES de lançar:
+--   pct    = percentual digitado (null = vale o da matriz);   fora = serviço desmarcado;   puxado = trazido de outra quinzena.
+-- É rascunho: quem grava a comissão de verdade continua sendo a comissao_lancar (v61/v86), com todas as travas dela.
+-- Só o administrador lê e grava, como as comissões. Sem chave estrangeira: sobra de serviço apagado não atrapalha nada.
+create table if not exists public.comissao_ajustes (
+  id uuid primary key default gen_random_uuid(),
+  inicio date not null,                -- primeiro dia da quinzena
+  funcionario_id uuid not null,
+  item_id uuid not null,               -- serviço da O.S. (os_itens)
+  pct numeric check (pct is null or (pct >= 0 and pct <= 100)),
+  fora boolean not null default false,
+  puxado boolean not null default false,
+  criado_em timestamptz not null default now(),
+  atualizado_em timestamptz not null default now(),
+  unique (inicio, funcionario_id, item_id)
 );
-alter table public.vigia_camera_vez enable row level security;
-revoke all on public.vigia_camera_vez from anon, authenticated;
-grant select, insert, update on public.vigia_camera_vez to service_role;
+create index if not exists comissao_ajustes_atualizado on public.comissao_ajustes (atualizado_em);
+drop trigger if exists comissao_ajustes_toca on public.comissao_ajustes;
+create trigger comissao_ajustes_toca before update on public.comissao_ajustes for each row execute function public.toca_atualizado();
+drop trigger if exists comissao_ajustes_exclusao on public.comissao_ajustes;
+create trigger comissao_ajustes_exclusao after delete on public.comissao_ajustes for each row execute function public.registra_exclusao();
 
--- chamada pela função jarvis-consulta (chave de servidor). Devolve {vez, mudou, dono, anterior}.
-create or replace function public.vigia_camera_vez_pegar(p_id text, p_nome text, p_prio int, p_seg int default 90) returns jsonb
-language plpgsql security definer set search_path = public as $$
-declare v public.vigia_camera_vez; v_mudou boolean;
-begin
-  if coalesce(p_id, '') = '' or length(p_id) > 40 then raise exception 'id inválido'; end if;
-  if p_prio is null or p_prio < 1 or p_prio > 99 then raise exception 'prioridade inválida'; end if;
-  insert into public.vigia_camera_vez (id) values (1) on conflict (id) do nothing;
-  select * into v from public.vigia_camera_vez where id = 1 for update;
-  if v.dono_id is null or v.ate <= now() or v.dono_id = p_id or p_prio < v.prioridade then
-    v_mudou := v.dono_id is distinct from p_id;
-    update public.vigia_camera_vez set dono_id = p_id, dono = left(coalesce(p_nome, p_id), 40), prioridade = p_prio,
-           ate = now() + make_interval(secs => greatest(30, least(300, coalesce(p_seg, 90)))),
-           desde = case when v_mudou then now() else desde end,
-           anterior = case when v_mudou then v.dono else anterior end,
-           trocou_em = case when v_mudou then now() else trocou_em end
-     where id = 1;
-    return jsonb_build_object('vez', true, 'mudou', v_mudou, 'dono', left(coalesce(p_nome, p_id), 40),
-                              'anterior', case when v_mudou then v.dono end, 'anterior_ate', case when v_mudou then v.ate end);
-  end if;
-  return jsonb_build_object('vez', false, 'mudou', false, 'dono', v.dono, 'ate', v.ate);
-end $$;
-revoke all on function public.vigia_camera_vez_pegar(text, text, int, int) from public, anon, authenticated;
-grant execute on function public.vigia_camera_vez_pegar(text, text, int, int) to service_role;
+alter table public.comissao_ajustes enable row level security;
+revoke all on public.comissao_ajustes from anon;
+grant select, insert, update, delete on public.comissao_ajustes to authenticated;
+drop policy if exists comissao_ajustes_admin on public.comissao_ajustes;
+create policy comissao_ajustes_admin on public.comissao_ajustes for all to authenticated using (public.e_admin()) with check (public.e_admin());
 
--- quem para de propósito (desligando) solta a vez para o próximo assumir sem esperar os 90 s
-create or replace function public.vigia_camera_vez_soltar(p_id text) returns jsonb
-language plpgsql security definer set search_path = public as $$
+-- backup: a restauração passa a aceitar comissao_ajustes (resto igual ao v91)
+do $$
+declare fonte text; novo text;
 begin
-  update public.vigia_camera_vez set ate = now() where id = 1 and dono_id = p_id;
-  return jsonb_build_object('ok', true);
+  select pg_get_functiondef(p.oid) into fonte from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public' and p.proname = 'restaurar_tabela';
+  if fonte is null then raise exception 'restaurar_tabela não existe: rode os SQL anteriores antes do v107.'; end if;
+  if position('''comissao_ajustes''' in fonte) > 0 then return; end if;
+  novo := replace(fonte, '''veiculo_figuras'')', '''veiculo_figuras'', ''comissao_ajustes'')');
+  if novo = fonte then raise exception 'não achei a lista de tabelas de restaurar_tabela: confira o v107 à mão.'; end if;
+  execute novo;
 end $$;
-revoke all on function public.vigia_camera_vez_soltar(text) from public, anon, authenticated;
-grant execute on function public.vigia_camera_vez_soltar(text) to service_role;
+revoke all on function public.restaurar_tabela(text, jsonb) from public, anon;
+grant execute on function public.restaurar_tabela(text, jsonb) to authenticated;
+notify pgrst, 'reload schema';

@@ -150,7 +150,7 @@ const chamarEnvioDoConector = (adm: Db): ChamarEnvio => async (ferramenta, args)
 export async function atender(req: Request, injetar: DepsAtender = {}): Promise<Response> {
   if (req.method !== "POST") return json({ ok: false, erro: "Não autorizado." }, req.method === "OPTIONS" ? 401 : 405);
   const corpo = await req.json().catch(() => null);
-  if (corpo && typeof corpo === "object" && ACOES_APP.includes((corpo as Json).acao as string)) {   // app do S20: sem chave de servidor, com a prova da chave do aparelho (v108)
+  if (corpo && typeof corpo === "object" && ACOES_APP.includes((corpo as Json).acao as string)) {   // app do S20: sem chave de servidor, com a prova da chave do aparelho (v110)
     return alarmeDoApp(corpo as Json, injetar.adm || createClient(Deno.env.get("SUPABASE_URL")!, chaveServidor(), { auth: { persistSession: false } }) as Db);
   }
   const esperada = Deno.env.get("JARVIS_CONSULTA_CHAVE");
@@ -178,13 +178,13 @@ export async function atender(req: Request, injetar: DepsAtender = {}): Promise<
       const { error } = await adm.rpc("vigia_camera_pulso_gravar", { p_origem: "pc", p_info: info });
       return json(error ? { ok: false, erro: "Não consegui gravar o sinal de vida." } : { ok: true });
     }
-    if (tipo === "vigia_camera_vez") {   // revezamento da vigia entre aparelhos (v107): pega/renova a vez ou solta
+    if (tipo === "vigia_camera_vez") {   // revezamento da vigia entre aparelhos (v109): pega/renova a vez ou solta
       const { data, error } = c.soltar
         ? await adm.rpc("vigia_camera_vez_soltar", { p_id: c.id })
         : await adm.rpc("vigia_camera_vez_pegar", { p_id: c.id, p_nome: c.nome, p_prio: c.prio, p_seg: c.seg ?? 90 });
       return json(error ? { ok: false, erro: "Não consegui falar com o revezamento da vigia." } : { ok: true, ...(data as Json) });
     }
-    if (tipo === "vigia_camera_alarme") {   // quem vigia grava o alarme de pessoa para o app do S20 pegar pela nuvem (v108)
+    if (tipo === "vigia_camera_alarme") {   // quem vigia grava o alarme de pessoa para o app do S20 pegar pela nuvem (v110)
       const { data, error } = await adm.rpc("vigia_camera_alarme_gravar", { p_camera: c.camera, p_texto: String(c.texto).trim() });
       return json(error || !data ? { ok: false, erro: "Não consegui gravar o alarme." } : { ok: true, id: data });
     }

@@ -80,7 +80,7 @@ export function classificar(corpo: unknown): Tipo {
       if (c.camera_sem_s !== undefined && (!Number.isInteger(c.camera_sem_s) || (c.camera_sem_s as number) < 0 || (c.camera_sem_s as number) > 86400 * 30)) throw new PedidoRuim("camera_sem_s inválido.");
       return "vigia_camera_pulso";
     }
-    case "vigia_camera_vez": {   // revezamento da vigia entre aparelhos (A15, PC, tablet): quem tem a vez vigia; v107
+    case "vigia_camera_vez": {   // revezamento da vigia entre aparelhos (A15, PC, tablet): quem tem a vez vigia; v109
       soCampos(c, new Set(["acao", "id", "nome", "prio", "seg", "soltar"]));
       if (typeof c.id !== "string" || !/^[a-z0-9_-]{1,40}$/.test(c.id)) throw new PedidoRuim("id inválido.");
       if (c.soltar !== undefined && typeof c.soltar !== "boolean") throw new PedidoRuim("soltar: verdadeiro ou falso.");
@@ -91,7 +91,7 @@ export function classificar(corpo: unknown): Tipo {
       }
       return "vigia_camera_vez";
     }
-    case "vigia_camera_alarme": {   // alarme de pessoa para o app do S20 buscar pela nuvem (v108); só a vigia (chave de servidor) grava
+    case "vigia_camera_alarme": {   // alarme de pessoa para o app do S20 buscar pela nuvem (v110); só a vigia (chave de servidor) grava
       soCampos(c, new Set(["acao", "camera", "texto"]));
       if (typeof c.camera !== "string" || !/^[a-z0-9_]{1,30}$/.test(c.camera)) throw new PedidoRuim("camera inválida.");
       if (typeof c.texto !== "string" || c.texto.trim().length < 3 || c.texto.length > 200) throw new PedidoRuim("texto: de 3 a 200 caracteres.");

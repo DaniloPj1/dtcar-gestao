@@ -267,6 +267,37 @@ try:
     dois.click(".modal .btn-perigo:has-text('Cancelar o lançamento')"); dois.wait_for_timeout(1400)
     chk("cancelar devolve o custo que já existia (50), não zera", dois.evaluate(CUSTO) == 50, dois.evaluate(CUSTO))
 
+    # 8e. v107: outro computador mexe na mesma quinzena (aqui, direto no banco de mentira) e a tela acompanha sozinha
+    AJ = "(window.__DB.comissao_ajustes || [])"
+    INI = "(() => { const d = new Date(), m = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'); return m + (d.getDate() <= 15 ? '-01' : '-16'); })()"
+    s2 = b.new_context(viewport={"width": 1366, "height": 768}).new_page()
+    s2.on("pageerror", lambda e: erros.append("PAGEERR v107 " + str(e)))
+    s2.add_init_script(path=os.path.join(RAIZ, "teste", "mock.js")); s2.add_init_script(NOME)
+    s2.add_init_script("if (!sessionStorage.x) { sessionStorage.x = 1; localStorage.setItem('dtcar-comissao-rascunho', JSON.stringify({ [" + INI + "]: { pcts: { 'fmec1|i1': '20' }, fora: {} } })); }")
+    s2.goto(U + "#/comissao"); s2.wait_for_timeout(2500)
+    campo = s2.locator(".cm-linhas li .cm-pct-campo input").first
+    chk("v107: rascunho antigo do aparelho não vale sozinho, é oferecido", campo.input_value() == "40" and s2.locator(".cm-antigo").count() == 1, campo.input_value())
+    s2.click(".cm-antigo button:has-text('Usar as deste aparelho')"); s2.wait_for_timeout(900)
+    chk("v107: usar leva o rascunho para o servidor e o quadro some", campo.input_value() == "20" and s2.locator(".cm-antigo").count() == 0
+        and s2.evaluate(AJ + ".map(l => l.pct)") == [20], s2.evaluate(AJ))
+    campo.fill("35"); s2.wait_for_timeout(2300)
+    chk("v107: salva sozinho no servidor, sem clicar", s2.evaluate(AJ + ".map(l => l.pct)") == [35] and s2.locator("button:has-text('Salvar alterações')").count() == 0, s2.evaluate(AJ))
+    s2.evaluate(AJ + "[0].pct = 25"); s2.wait_for_timeout(5800)
+    chk("v107: o que o outro computador mudou aparece sozinho", campo.input_value() == "25" and "Lançar R$ 150,00" in txt(s2), campo.input_value())
+    s2.evaluate(AJ + "[0].fora = true"); s2.evaluate("window.dispatchEvent(new Event('focus'))"); s2.wait_for_timeout(700)
+    chk("v107: ao voltar para a janela, a marca do outro computador aparece na hora", not s2.locator(".cm-linhas li input[type=checkbox]").first.is_checked())
+    s2.evaluate(AJ + "[0].fora = false"); s2.evaluate("window.dispatchEvent(new Event('focus'))"); s2.wait_for_timeout(700)
+    s2.evaluate(AJ + "[0].pct = 10"); s2.click(".cm-bloco button:has-text('Lançar R$ 150,00')"); s2.wait_for_timeout(900)
+    chk("v107: lançar com valor mudado no outro computador não lança: atualiza e pede para conferir",
+        s2.locator(".modal").count() == 0 and "Lançar R$ 60,00" in txt(s2) and s2.evaluate("window.__DB.comissoes.length") == 0, txt(s2)[:300])
+    s2.evaluate("window.__API_MOCK.comissao._s = window.__API_MOCK.comissao.salvarAjustes; window.__API_MOCK.comissao.salvarAjustes = async () => { throw new Error('sem rede'); }; 0")
+    campo.fill("45"); s2.wait_for_timeout(2300)
+    chk("v107: falha ao salvar avisa na tela e guarda o que foi digitado", "ainda não foram salvas" in txt(s2) and campo.input_value() == "45", txt(s2)[:300])
+    s2.evaluate("window.__API_MOCK.comissao.salvarAjustes = window.__API_MOCK.comissao._s; 0"); s2.wait_for_timeout(5800)
+    chk("v107: voltou a rede, salva sozinho", s2.evaluate(AJ + ".map(l => l.pct)") == [45] and "ainda não foram salvas" not in txt(s2), s2.evaluate(AJ))
+    campo.fill("50"); s2.locator(".cm-periodo .chip").nth(0 if s2.locator(".cm-periodo .chip").nth(1).get_attribute("aria-pressed") == "true" else 1).click(); s2.wait_for_timeout(1500)
+    chk("v107: trocar de quinzena não perde a última alteração nem mistura quinzenas", s2.evaluate(AJ + ".map(l => l.pct)") == [50], s2.evaluate(AJ))
+
     # 8. celular (até 640px) independente do PC
     cel = b.new_context(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True).new_page()
     cel.on("pageerror", lambda e: erros.append("PAGEERR celular " + str(e)))

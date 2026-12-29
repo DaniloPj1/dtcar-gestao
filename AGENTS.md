@@ -617,6 +617,14 @@ Tudo o que aparece na tela, nos textos e nos comentários do código fica em **p
   `js/pdfresumo.js`? Troque o commit no `email/site.ts`, merge com "Create a merge commit", publique a função "email"; a função "agente"
   só precisa de nova publicação quando mudar a descrição das ferramentas (como agora).** Testes: `python3 teste/teste_resumo_os.py`
   (tela, fichas, uma folha A4 no caso do Jeep, mecânico, celular, sem internet) e `deno run -A teste/teste_resumo_os_pdf.ts` (PDF pelo conector).
+- **Imprimir pela Central de Impressão (29/12/2026, sem SQL):** a Central é outro programa do Danilo no mesmo PC
+  (`http://127.0.0.1:8632`). `js/central.js` (sem tela) pergunta `GET /api/dtcar/ping` (vale só `app:"central-impressao"` e
+  `recebe:true`; resposta guardada por 20 s; até 640 px, Android e iPhone nem perguntam) e manda `POST /api/dtcar/abrir`
+  (`text/plain`, JSON `{nome, html}`, até 16 MB). O HTML vai **autossuficiente** (CSS em `<style>`, fontes e imagens em `data:`,
+  sem script, sem `.so-tela`, tema claro): a Central monta o PDF sem scripts e sem rede. Na tela `Imprimir`, com a Central o botão
+  principal é "Imprimir pela Central" e ao lado fica "Pelo navegador"; sem ela, tudo como antes (`window.print()`). No Chrome, o
+  site pode pedir permissão de "rede local" na primeira vez. `localStorage.centralImpressaoUrl` troca o endereço só para teste.
+  Testes: `python3 teste/teste_central_impressao.py` (inclui a prova no papel; o `teste_central.py` é da Central do WhatsApp).
 - **Agenda da oficina (v54, pedido do Danilo em 12/11/2026) — etapas 1 e 2 de 3:** tabela `agendamentos` (dia, horário opcional, cliente e
   veículo do cadastro OU só digitados — cópia em `cliente`/`veiculo`, sem chave estrangeira, como `orcamentos` —, serviço combinado, anotação
   interna). **Agenda livre** (decisão do Danilo: sem limite de carros por dia ou horário). Situações gravadas: `agendado`, `confirmado`, `chegou`,

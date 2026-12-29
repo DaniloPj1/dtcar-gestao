@@ -1,6 +1,6 @@
 {
   "versao": 1,
-  "atualizado": "2026-12-29T09:58:15-03:00",
+  "atualizado": "2026-12-29T19:35:53-03:00",
   "apps": [
     {
       "id": "central",
@@ -9,18 +9,17 @@
       "resumo": "Instala e atualiza os seus aplicativos",
       "descricao": "A loja dos seus apps. Mostra o que está instalado, baixa e atualiza com um toque, confere cada arquivo antes de instalar e traz um painel com as leituras do celular.",
       "categoria": "Sistema",
-      "versao": "1.1.0",
-      "codigo": 2,
+      "versao": "1.1.1",
+      "codigo": 3,
       "tamanho": 83819,
-      "sha256": "a53752b044219ef02f6a322dcb16bf924fc700f1d5e4d8c05316d3b6ca763283",
+      "sha256": "1808c188fbf47c32d4867ba729c2e86a60e77f4ababc9c05266ed02cb658b10f",
       "certificado": "ee5565e6da29c6f9cd16578e1abe4b490787fba33669e8ce47ea53d537b333e8",
-      "url": "https://gestao.dtcarcentroautomotivo.com.br/apps/CentralDeApps-2.apk",
+      "url": "https://gestao.dtcarcentroautomotivo.com.br/apps/CentralDeApps-3.apk",
       "minSdk": 26,
       "data": "2026-12-29",
       "novidades": [
-        "Apps da oficina em uma aba separada",
-        "Scanner e Clone saíram da lista",
-        "Apps novos aparecem sem precisar atualizar a Central"
+        "Se o Android cancelar a instalação sozinho, a Central tenta de novo pedindo a sua confirmação na tela",
+        "Quando a instalação falha, mostra o motivo que o Android informou"
       ],
       "icone": "https://gestao.dtcarcentroautomotivo.com.br/apps/icones/central.png",
       "situacao": "disponivel"

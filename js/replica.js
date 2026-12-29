@@ -19,7 +19,7 @@ export const TABELAS_REPLICA = ["perfis", "fornecedores", "clientes", "veiculos"
   "ordens", "os_itens", "eventos", "fotos", "recibos", "vendas", "venda_itens", "estoque_mov", "estoque_reserva", "contas", "nfe_recebidas",
   "nfe_os_vinculos", "funcionarios", "funcionario_lanc", "receber", "transferencias", "estornos_saldo",
   "pre_notas", "pre_notas_itens", "agente_regras", "agente_acoes", "boletos", "orcamentos", "orcamento_itens", "agendamentos",
-  "compras_fornecedores", "compras_precos", "compras_carrinho", "compras_pedidos", "compras_pedido_itens", "servico_apontamentos", "obd_leituras", "comissoes", "comissao_itens", "veiculo_figuras"];
+  "compras_fornecedores", "compras_precos", "compras_carrinho", "compras_pedidos", "compras_pedido_itens", "servico_apontamentos", "obd_leituras", "comissoes", "comissao_itens", "veiculo_figuras", "comissao_ajustes"];
 const OPCIONAL = t => t === "servicos" || t.startsWith("funcionario") || t === "receber" || t === "transferencias" || t === "estornos_saldo"
   || t.startsWith("pre_notas") || t.startsWith("agente_") || t === "boletos" || t.startsWith("orcamento") || t === "agendamentos" || t.startsWith("compras_") || t === "servico_apontamentos" || t === "obd_leituras" || t.startsWith("comiss") || t === "veiculo_figuras";
 // antes do supabase/v13.sql, só estas têm "atualizado_em"; as demais são recarregadas inteiras de 30 em 30 min

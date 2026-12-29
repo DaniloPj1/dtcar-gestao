@@ -482,6 +482,12 @@ function criarApiSupabase() {
         if (r.error && /comissao_lancar|schema cache|PGRST202|404/i.test(r.error.message || "")) throw new Error("A comissão ainda não foi ligada: falta rodar o supabase/v61.sql no banco.");
         return ok(r); },
       cancelar: async (id, motivo = "") => ok(await sb.rpc("comissao_cancelar", { p_id: id, p_motivo: motivo })),
+      /** ajustes antes de lançar (v107): percentual digitado, serviço desmarcado e O.S. puxada, iguais em todos os computadores */
+      ajustes: async inicio => ok(await sb.from("comissao_ajustes").select("funcionario_id,item_id,pct,fora,puxado").eq("inicio", inicio).limit(5000)) || [],
+      /** só a coluna que veio na linha (pct, fora ou puxado) é gravada; o resto da linha fica como está */
+      salvarAjustes: async (inicio, linhas) => { if (linhas.length) ok(await sb.from("comissao_ajustes")
+        .upsert(linhas.map(l => ({ inicio, ...l })), { onConflict: "inicio,funcionario_id,item_id" }).select("id")); },
+      tirarPuxados: async (inicio, itens) => { if (itens.length) ok(await sb.from("comissao_ajustes").update({ puxado: false }).eq("inicio", inicio).in("item_id", itens).select("id")); },
     },
     agenda: {
       listar: async ({ de, ate } = {}) => todos(() => { let q = sb.from("agendamentos").select("*"); if (de) q = q.gte("data", de); if (ate) q = q.lte("data", ate);
@@ -978,6 +984,8 @@ function comBancoDoPC(a) {
       // lançada, senão volta a calcular a comissão automática por cima do que já foi lançado
       lancamentos: ler(a.comissao.lancamentos, L.comissoes), itens: ler(a.comissao.itens, L.comissaoItens),
       lancar: soOnline(a.comissao.lancar, "Sem conexão com a internet: a comissão só pode ser lançada com internet."),
+      salvarAjustes: soOnline(a.comissao.salvarAjustes, "Sem conexão com a internet: as alterações da comissão ainda não foram salvas."),
+      tirarPuxados: soOnline(a.comissao.tirarPuxados, "Sem conexão com a internet: tente de novo quando a internet voltar."),
       cancelar: soOnline(a.comissao.cancelar, "Sem conexão com a internet: o lançamento só pode ser cancelado com internet.") },
     agenda: { ...a.agenda, listar: ler(a.agenda.listar, L.agenda),
       salvar: soOnline(a.agenda.salvar, "Sem conexão com a internet: a agenda só pode ser alterada com internet."),

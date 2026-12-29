@@ -27,6 +27,10 @@ const LS_RASCUNHO = "dtcar-comissao-rascunho";
 const lerRascunho = ini => { try { const r = (JSON.parse(localStorage.getItem(LS_RASCUNHO) || "{}") || {})[ini]; return r ? { pcts: r.pcts || {}, fora: r.fora || {} } : null; } catch (e) { return null; } };
 const apagarRascunho = ini => { try { const t = JSON.parse(localStorage.getItem(LS_RASCUNHO) || "{}") || {}; delete t[ini];
   localStorage.setItem(LS_RASCUNHO, JSON.stringify(t)); } catch (e) {} };
+/** não deu para salvar ao sair da tela: guarda neste aparelho, e o quadro oferece de novo quando ele voltar */
+const guardarRascunho = (ini, pcts, fora) => { try { const t = JSON.parse(localStorage.getItem(LS_RASCUNHO) || "{}") || {}; const v = t[ini] || {};
+  t[ini] = { pcts: { ...v.pcts, ...pcts }, fora: { ...v.fora, ...fora } };
+  localStorage.setItem(LS_RASCUNHO, JSON.stringify(t)); return true; } catch (e) { return false; } };
 const ESPERA_SALVAR = 1500, OLHAR_AJUSTES = 5000, OLHAR_TUDO = 20000;
 const n2 = v => Math.round((Number(v) || 0) * 100) / 100;
 
@@ -325,7 +329,7 @@ export function Comissao() {
   const [falhaSalvar, setFalhaSalvar] = useState("");
   const [antigo, setAntigo] = useState(null);         // rascunho que só este aparelho tinha (antes do v107)
   // estado mais novo, para o que roda fora do desenho da tela (relógio, gravação em andamento)
-  const vivo = useRef({}); vivo.current = { inicio: q.inicio, fim: q.fim, ym, pcts, fora, base, ocupado: !!(tirando || lancando || verPuxar || verQuem || verMatriz), semLista: !lista };
+  const vivo = useRef({ geracao: 0 }); vivo.current = { geracao: vivo.current.geracao, inicio: q.inicio, fim: q.fim, ym, pcts, fora, base, ocupado: !!(tirando || lancando || verPuxar || verQuem || verMatriz), semLista: !lista };
   const puxadosVistos = useRef("[]"), gravacoes = useRef(0), fila = useRef(Promise.resolve()), pedido = useRef(0);
   const porBase = b => { vivo.current.base = b; setBase(b); };
   /** põe na tela o que veio do servidor, sem passar por cima do que está sendo digitado agora */
@@ -338,14 +342,14 @@ export function Comissao() {
   /** silencioso: atualiza sem apagar a tela. Resposta que começou antes de uma gravação ou de trocar de quinzena é descartada. */
   const carregar = async (silencioso = false) => {
     const { inicio, fim, ym: mes } = vivo.current, n = ++pedido.current;
-    if (!silencioso) setLista(null);
+    if (!silencioso) { vivo.current.semLista = true; setLista(null); }
     try {
       await fila.current;   // gravação em andamento termina antes de ler, senão viria o valor antigo
       const g = gravacoes.current;
       const r = deLinhas(await api.comissao.ajustes(inicio));
       const [l, ls, dm] = await Promise.all([api.comissao.quinzena(inicio, fim, null, r.puxados),
         api.comissao.lancamentos({ inicio, fim }), api.comissao.lancamentos({ competencia: mes + "-01" })]);
-      if (n !== pedido.current || inicio !== vivo.current.inicio) return;
+      if (n !== pedido.current || inicio !== vivo.current.inicio || (silencioso && vivo.current.ocupado)) return;
       if (l === null) { setErro("v61"); return; }
       puxadosVistos.current = JSON.stringify(r.puxados);
       if (g === gravacoes.current) receber(r);
@@ -355,13 +359,13 @@ export function Comissao() {
   };
   /** grava no servidor o que mudou; uma gravação de cada vez. Devolve false se não conseguiu. */
   const salvar = (avisa = false) => {
-    const { inicio, pcts, fora, base } = vivo.current, tela = { pcts, fora }, g = paraGravar(tela, mudancas(tela, base));
+    const { inicio, geracao, pcts, fora, base } = vivo.current, tela = { pcts, fora }, g = paraGravar(tela, mudancas(tela, base));
     if (!g.pcts.length && !g.fora.length) return fila.current.then(() => true);
     gravacoes.current++;
     fila.current = fila.current.then(async () => {
       try {
         await api.comissao.salvarAjustes(inicio, g.pcts); await api.comissao.salvarAjustes(inicio, g.fora);
-        if (inicio === vivo.current.inicio) {
+        if (geracao === vivo.current.geracao) {   // saiu desta quinzena (mesmo que tenha voltado)? a releitura traz o que foi gravado
           const b = { pcts: { ...vivo.current.base.pcts }, fora: { ...vivo.current.base.fora } };
           for (const l of g.pcts) { const k = l.funcionario_id + "|" + l.item_id; if (l.pct === null) delete b.pcts[k]; else b.pcts[k] = String(l.pct); }
           for (const l of g.fora) { const k = l.funcionario_id + "|" + l.item_id; if (l.fora) b.fora[k] = true; else delete b.fora[k]; }
@@ -373,9 +377,13 @@ export function Comissao() {
     });
     return fila.current;
   };
-  const trocarPeriodo = muda => { salvar(); muda(); };   // não perde o que foi mexido há menos de 1,5 s
+  const trocarPeriodo = async muda => {   // não perde o que foi mexido há menos de 1,5 s; sem conseguir salvar, fica na quinzena
+    if ((await salvar()) === false) { avisar("As alterações desta quinzena ainda não foram salvas: confira a internet antes de trocar.", true); return; }
+    await salvar();   // o que foi digitado enquanto a primeira gravação ia
+    muda();
+  };
   useEffect(() => { // quinzena nova: começa limpa e recebe o que está no servidor
-    vivo.current.pcts = {}; vivo.current.fora = {}; setPcts({}); setFora({}); setVals({}); porBase(VAZIO); setAntigo(lerRascunho(q.inicio)); setFalhaSalvar("");
+    vivo.current.geracao++; vivo.current.pcts = {}; vivo.current.fora = {}; setPcts({}); setFora({}); setVals({}); porBase(VAZIO); setAntigo(lerRascunho(q.inicio)); setFalhaSalvar("");
     if (funcs) carregar();
   }, [funcs, q.inicio, q.fim]);
   const naoSalvo = temMudanca(mudancas({ pcts, fora }, base));
@@ -391,6 +399,7 @@ export function Comissao() {
       olhando = true;
       try {
         if (temMudanca(mudancas(vivo.current, vivo.current.base))) await salvar();
+        if (vivo.current.semLista || vivo.current.ocupado) return;
         if (tudo || Date.now() - ultima >= OLHAR_TUDO) { ultima = Date.now(); await carregar(true); return; }
         const inicio = vivo.current.inicio, g = gravacoes.current, r = deLinhas(await api.comissao.ajustes(inicio));
         if (inicio !== vivo.current.inicio || g !== gravacoes.current || vivo.current.ocupado) return;
@@ -399,7 +408,9 @@ export function Comissao() {
     };
     const t = setInterval(() => olhar(false), OLHAR_AJUSTES), voltou = () => { if (document.hidden) salvar(); else olhar(true); }, saiu = () => salvar();
     document.addEventListener("visibilitychange", voltou); window.addEventListener("focus", voltou); window.addEventListener("blur", saiu);
-    return () => { clearInterval(t); document.removeEventListener("visibilitychange", voltou); window.removeEventListener("focus", voltou); window.removeEventListener("blur", saiu); salvar(); };
+    return () => { clearInterval(t); document.removeEventListener("visibilitychange", voltou); window.removeEventListener("focus", voltou); window.removeEventListener("blur", saiu);
+      const { inicio, pcts, fora } = vivo.current;
+      salvar().then(ok => { if (ok === false) { guardarRascunho(inicio, pcts, fora); avisar("As últimas alterações da comissão não foram salvas no servidor. Ficaram guardadas neste aparelho: abra a Comissão com internet.", true); } }); };
   }, [!!funcs]);
   useEffect(() => { // avisa ao fechar a aba com alteração sem salvar
     if (!naoSalvo) return; const f = e => { e.preventDefault(); e.returnValue = ""; };
@@ -439,7 +450,7 @@ export function Comissao() {
   const descartarAntigo = () => { apagarRascunho(q.inicio); setAntigo(null); };
   const usarAntigo = async () => {
     const p = { ...pcts }, f = { ...fora };
-    for (const k of chAntigo) { if (antigo.pcts[k] !== undefined) p[k] = antigo.pcts[k]; if (antigo.fora[k]) f[k] = true; }
+    for (const k of chAntigo) { if (antigo.pcts[k] !== undefined) p[k] = antigo.pcts[k]; if (k in antigo.fora) f[k] = !!antigo.fora[k]; }
     vivo.current.pcts = p; vivo.current.fora = f; setPcts(p); setFora(f); setVals({});
     if ((await salvar(true)) !== false) descartarAntigo();
   };
@@ -447,10 +458,13 @@ export function Comissao() {
   const porOS = itens => { const m = new Map(); for (const l of itens) { const k = String(l.os_numero || "—"); if (!m.has(k)) m.set(k, []); m.get(k).push(l); } return [...m.entries()]; };
 
   /** antes de lançar (dinheiro): salva o que falta e confere se o outro computador não mudou nada depois do que está na tela */
-  const conferirAntes = async fid => {
+  const conferirAntes = async bloco => {
     if ((await salvar()) === false) { avisar("Não consegui salvar as alterações: confira a internet e lance de novo.", true); return false; }
-    const r = deLinhas(await api.comissao.ajustes(q.inicio)), m = mudancas(r, vivo.current.base);
-    if (![...m.pcts, ...m.fora].some(k => k.startsWith(fid + "|"))) return true;
+    const r = deLinhas(await api.comissao.ajustes(q.inicio)), fid = bloco.funcionario_id, nu = v => (v === undefined || v === "" ? null : Number(v));
+    // compara com os valores do clique (pcts/fora desta tela), que são os que vão para a confirmação e para o lançamento
+    const mudou = bloco.itens.filter(l => !l.ja_lancado && !l.sem_saldo).some(l => { const k = ch(fid, l);
+      return !!r.fora[k] !== !!fora[k] || (!fora[k] && nu(r.pcts[k]) !== nu(pcts[k])); });
+    if (!mudou) return true;
     receber(r); avisar("Esta comissão foi alterada em outro computador. Os valores foram atualizados: confira e lance de novo.", true); return false;
   };
   const lancar = async bloco => {
@@ -458,8 +472,8 @@ export function Comissao() {
     if (!itens.length) { avisar("Marque pelo menos um serviço.", true); return; }
     const ruim = itens.find(l => !pctOk(pctDe(bloco.funcionario_id, l)));
     if (ruim) { avisar("O percentual de \"" + ruim.descricao + "\" tem de ficar entre 0 e 100.", true); return; }
-    setLancando(bloco.funcionario_id);   // trava já aqui: enquanto a confirmação está aberta, os valores da tela não mudam
-    try { if (!(await conferirAntes(bloco.funcionario_id))) { setLancando(""); return; } } catch (e) { avisar(e.message, true); setLancando(""); return; }
+    vivo.current.ocupado = true; setLancando(bloco.funcionario_id);   // trava já aqui: enquanto a confirmação está aberta, os valores da tela não mudam
+    try { if (!(await conferirAntes(bloco))) { setLancando(""); return; } } catch (e) { avisar(e.message, true); setLancando(""); return; }
     const total = itens.reduce((s, l) => s + valorDe(bloco.funcionario_id, l), 0);
     const oss = [...new Set(itens.map(l => l.os_numero))].filter(Boolean);
     const venc = quintoDiaUtil(ym);
@@ -504,7 +518,7 @@ export function Comissao() {
     </div>
     <${Topo} ym=${ym} setYm=${v => trocarPeriodo(() => setYm(v))} qz=${qz} setQz=${v => trocarPeriodo(() => setQz(v))} qs=${qs} />
     ${naoSalvo && falhaSalvar ? html`<div class="erros" role="alert">As últimas alterações ainda não foram salvas: ${falhaSalvar}</div>` : null}
-    ${temAntigo ? html`<div class="aviso cm-antigo"><p>Este aparelho tem alterações desta quinzena guardadas só nele, de antes da atualização
+    ${temAntigo ? html`<div class="aviso cm-antigo"><p>Este aparelho tem alterações desta quinzena guardadas só nele, que não foram para o servidor
         (${nAntigo} serviço${nAntigo === 1 ? "" : "s"}). O que está na tela é o que vale para todos os computadores.</p>
       <div class="acoes"><button type="button" class="btn btn-sm btn-pri" onClick=${usarAntigo}>Usar as deste aparelho</button>
         <button type="button" class="btn btn-sm" onClick=${descartarAntigo}>Descartar</button></div></div>` : null}
@@ -591,7 +605,9 @@ export function Comissao() {
     })}
 
     ${verMatriz ? html`<${Matriz} funcs=${mecanicos} grupos=${grupos} avisar=${avisar}
-      onFechar=${() => setVerMatriz(false)} onSalvou=${async () => { vivo.current.pcts = {}; setPcts({}); setVals({}); await salvar(); setFuncs(await api.funcionarios.listar("nome")); }} />` : null}
+      onFechar=${() => setVerMatriz(false)} onSalvou=${async () => { vivo.current.pcts = {}; setPcts({}); setVals({});
+        if ((await salvar()) === false) throw new Error("Percentuais gravados, mas não consegui limpar os digitados na quinzena: confira a internet e salve de novo.");
+        setFuncs(await api.funcionarios.listar("nome")); }} />` : null}
     ${verPuxar ? html`<${PuxarOS} avisar=${avisar} onFechar=${() => setVerPuxar(false)} funcs=${mecanicos} quinzena=${q}
       onAtribuido=${() => carregar()} onPuxar=${(ids, fid) => api.comissao.salvarAjustes(q.inicio, ids.map(item_id => ({ funcionario_id: fid, item_id, puxado: true })))} />` : null}
     ${verQuem ? html`<${QuemFez} linha=${verQuem} quinzena=${q} funcs=${mecanicos} perfilDe=${perfilDe} avisar=${avisar}

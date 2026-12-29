@@ -298,6 +298,22 @@ try:
     campo.fill("50"); s2.locator(".cm-periodo .chip").nth(0 if s2.locator(".cm-periodo .chip").nth(1).get_attribute("aria-pressed") == "true" else 1).click(); s2.wait_for_timeout(1500)
     chk("v107: trocar de quinzena não perde a última alteração nem mistura quinzenas", s2.evaluate(AJ + ".map(l => l.pct)") == [50], s2.evaluate(AJ))
 
+    # ida e volta de quinzena com a gravação lenta: não apaga o que foi salvo (revisão do v107)
+    s2.locator(".cm-periodo .chip[aria-pressed=false]").click(); s2.wait_for_timeout(1200)
+    s2.evaluate("(() => { const f = window.__API_MOCK.comissao.salvarAjustes; window.__API_MOCK.comissao._s = f; window.__API_MOCK.comissao.salvarAjustes = async (...a) => { await new Promise(r => setTimeout(r, 700)); return f(...a); }; })()")
+    campo.fill("15")
+    s2.locator(".cm-periodo .chip[aria-pressed=false]").click(); s2.wait_for_timeout(1700)
+    s2.locator(".cm-periodo .chip[aria-pressed=false]").click(); s2.wait_for_timeout(4000)
+    chk("v107: ida e volta de quinzena com gravação lenta mantém o percentual", campo.input_value() == "15" and s2.evaluate(AJ + ".map(l => l.pct)") == [15], s2.evaluate(AJ))
+    # sem conseguir salvar: não troca de quinzena; saindo da tela, guarda no aparelho e oferece na volta
+    s2.evaluate("window.__API_MOCK.comissao.salvarAjustes = async () => { throw new Error('sem rede'); }; 0")
+    antes = s2.locator(".cm-periodo .chip[aria-pressed=true]").inner_text()
+    campo.fill("17"); s2.locator(".cm-periodo .chip[aria-pressed=false]").click(); s2.wait_for_timeout(600)
+    chk("v107: sem salvar, fica na quinzena com o que foi digitado", s2.locator(".cm-periodo .chip[aria-pressed=true]").inner_text() == antes and campo.input_value() == "17")
+    s2.evaluate("location.hash = '#/painel'"); s2.wait_for_timeout(1200)
+    s2.evaluate("window.__API_MOCK.comissao.salvarAjustes = window.__API_MOCK.comissao._s; location.hash = '#/comissao'; 0"); s2.wait_for_timeout(2500)
+    chk("v107: saiu sem conseguir salvar: volta oferecido no quadro", s2.locator(".cm-antigo").count() == 1 and campo.input_value() == "15", txt(s2)[:300])
+
     # 8. celular (até 640px) independente do PC
     cel = b.new_context(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True).new_page()
     cel.on("pageerror", lambda e: erros.append("PAGEERR celular " + str(e)))

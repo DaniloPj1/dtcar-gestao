@@ -302,8 +302,9 @@ try:
     s2.locator(".cm-periodo .chip[aria-pressed=false]").click(); s2.wait_for_timeout(1200)
     s2.evaluate("(() => { const f = window.__API_MOCK.comissao.salvarAjustes; window.__API_MOCK.comissao._s = f; window.__API_MOCK.comissao.salvarAjustes = async (...a) => { await new Promise(r => setTimeout(r, 700)); return f(...a); }; })()")
     campo.fill("15")
-    s2.locator(".cm-periodo .chip[aria-pressed=false]").click(); s2.wait_for_timeout(1700)
-    s2.locator(".cm-periodo .chip[aria-pressed=false]").click(); s2.wait_for_timeout(4000)
+    sai = s2.locator(".cm-periodo .chip[aria-pressed=true]").inner_text(); alvo = lambda pr: s2.locator(f".cm-periodo .chip[aria-pressed={pr}]:has-text('{sai}')")
+    s2.locator(".cm-periodo .chip[aria-pressed=false]").click(); alvo("false").wait_for()
+    alvo("false").click(); alvo("true").wait_for(); s2.wait_for_timeout(3500)
     chk("v107: ida e volta de quinzena com gravação lenta mantém o percentual", campo.input_value() == "15" and s2.evaluate(AJ + ".map(l => l.pct)") == [15], s2.evaluate(AJ))
     # sem conseguir salvar: não troca de quinzena; saindo da tela, guarda no aparelho e oferece na volta
     s2.evaluate("window.__API_MOCK.comissao.salvarAjustes = async () => { throw new Error('sem rede'); }; 0")

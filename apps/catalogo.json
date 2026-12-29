@@ -1,6 +1,6 @@
 {
   "versao": 1,
-  "atualizado": "2026-12-29T06:58:36-03:00",
+  "atualizado": "2026-12-29T09:58:15-03:00",
   "apps": [
     {
       "id": "central",
@@ -9,16 +9,18 @@
       "resumo": "Instala e atualiza os seus aplicativos",
       "descricao": "A loja dos seus apps. Mostra o que está instalado, baixa e atualiza com um toque, confere cada arquivo antes de instalar e traz um painel com as leituras do celular.",
       "categoria": "Sistema",
-      "versao": "1.0.0",
-      "codigo": 1,
+      "versao": "1.1.0",
+      "codigo": 2,
       "tamanho": 83819,
-      "sha256": "e73c6fcd6734470f7ac7d7030185b69df314f7adbdfbbc80659acb8bbc6b4349",
+      "sha256": "a53752b044219ef02f6a322dcb16bf924fc700f1d5e4d8c05316d3b6ca763283",
       "certificado": "ee5565e6da29c6f9cd16578e1abe4b490787fba33669e8ce47ea53d537b333e8",
-      "url": "https://gestao.dtcarcentroautomotivo.com.br/apps/CentralDeApps-1.apk",
+      "url": "https://gestao.dtcarcentroautomotivo.com.br/apps/CentralDeApps-2.apk",
       "minSdk": 26,
       "data": "2026-12-29",
       "novidades": [
-        "Primeira versão: loja com os seus apps, atualizar com um toque e painel do aparelho"
+        "Apps da oficina em uma aba separada",
+        "Scanner e Clone saíram da lista",
+        "Apps novos aparecem sem precisar atualizar a Central"
       ],
       "icone": "https://gestao.dtcarcentroautomotivo.com.br/apps/icones/central.png",
       "situacao": "disponivel"
@@ -120,6 +122,7 @@
       "resumo": "O sistema da oficina no celular",
       "descricao": "O DTCar Gestão no celular: placa, óleo, orçamento, agenda e os serviços do pátio. Precisa de internet e de login.",
       "categoria": "Oficina",
+      "grupo": "dtcar",
       "versao": "1.6.0",
       "codigo": 12,
       "tamanho": 6724581,
@@ -135,26 +138,26 @@
       "situacao": "disponivel"
     },
     {
-      "id": "scanner",
-      "pacote": "br.com.dtcarcentroautomotivo.scanner",
-      "nome": "DTCar Scanner",
-      "resumo": "Leitura OBD no tablet da oficina",
-      "descricao": "App só de diagnóstico OBD para o tablet. Ainda não há arquivo publicado para instalar.",
-      "categoria": "Oficina",
-      "novidades": [],
-      "icone": "https://gestao.dtcarcentroautomotivo.com.br/apps/icones/scanner.png",
-      "situacao": "em-breve"
-    },
-    {
-      "id": "clone",
-      "pacote": "br.com.dtcarcentroautomotivo.clone",
-      "nome": "DTCar Clone",
-      "resumo": "Leitura dos módulos do carro por OBD",
-      "descricao": "Ferramenta à parte, só de leitura, para copiar o que os módulos do carro informam. Ainda não há arquivo publicado para instalar.",
-      "categoria": "Oficina",
-      "novidades": [],
-      "icone": "https://gestao.dtcarcentroautomotivo.com.br/apps/icones/clone.png",
-      "situacao": "em-breve"
+      "id": "musicmovi",
+      "pacote": "com.musicmovi.app.dev",
+      "nome": "Music Movi",
+      "resumo": "Música e vídeo sem anúncios",
+      "descricao": "Toca música e vídeo sem anúncios.",
+      "categoria": "Música",
+      "grupo": "pessoal",
+      "versao": "2.9.2",
+      "codigo": 69,
+      "tamanho": 32292094,
+      "sha256": "2951ce6633ea5616c2e539e67cd481be3b61c74b83d4bfd3281ece95ef5e3297",
+      "certificado": "20cdfc539f7036c608e9435d1a50b5e9955d18b45cca3c2ed7cf5997edd8332a",
+      "url": "https://gestao.dtcarcentroautomotivo.com.br/apps/MusicMovi-69.apk",
+      "minSdk": 26,
+      "data": "2026-12-29",
+      "novidades": [
+        "Versão 2.9.2"
+      ],
+      "icone": "https://gestao.dtcarcentroautomotivo.com.br/apps/icones/musicmovi.png",
+      "situacao": "disponivel"
     }
   ]
 }

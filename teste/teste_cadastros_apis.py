@@ -105,7 +105,7 @@ try:
       pg.fill("#c-doc", "33.000.167/0001-01"); pg.wait_for_timeout(1500)
       chk(T("empresa: CNPJ trocado troca os dados e tira o que era da outra"), val("#c-nome") == "DISTRIBUIDORA DE PECAS TESTE S A" and val("#c-fantasia") == "" and val("#c-cidade") == "Sao Paulo" and val("#c-uf") == "SP" and val("#c-complemento") == "",
           [val("#c-nome"), val("#c-fantasia"), val("#c-cidade"), val("#c-complemento")])
-      pg.keyboard.press("Escape"); pg.wait_for_timeout(300)
+      (pg.keyboard.press("Escape"), pg.keyboard.press("Escape")); pg.wait_for_timeout(300)
       # cadastro antigo de pessoa física que já tinha e-mail: o campo continua à vista (nada some sem a pessoa ver)
       pg.evaluate("Object.assign(window.__DB.clientes.find(c => c.id === 'c1'), { email: 'cliente@teste.com', telefone2: '' })")
       pg.goto(U + "#/painel"); pg.wait_for_timeout(300); pg.goto(U + "#/cadastros?aba=clientes"); pg.wait_for_timeout(1200)
@@ -114,7 +114,7 @@ try:
       if bt:
         bt.click(); pg.wait_for_timeout(500)
         chk(T("pessoa física antiga com e-mail gravado: só o e-mail continua à vista"), some() == ["c-email"] and val("#c-email") == "cliente@teste.com", some())
-        pg.keyboard.press("Escape"); pg.wait_for_timeout(200)
+        (pg.keyboard.press("Escape"), pg.keyboard.press("Escape")); pg.wait_for_timeout(200)
       else: chk(T("abrir a ficha de um cliente que já existe"), False, pg.inner_text("main")[:200])
 
       # ================= ficha do veículo =================
@@ -124,7 +124,7 @@ try:
       chk(T("veículo: começa pela placa"), o[0] >= 0 and all(x > o[0] for x in o[1:]), o)
       pg.fill("#v-placa", "INT8C36"); pg.wait_for_timeout(1600)
       chk(T("veículo: a placa preenche marca, modelo e anos"), val("#v-marca") == "Volkswagen" and val("#v-modelo") == "CROSSFOX" and val("#v-ano_fab") == "2007", [val("#v-marca"), val("#v-modelo")])
-      pg.keyboard.press("Escape"); pg.wait_for_timeout(200)
+      (pg.keyboard.press("Escape"), pg.keyboard.press("Escape")); pg.wait_for_timeout(200)
 
       # ================= ficha do fornecedor =================
       pg.goto(U + "#/cadastros?aba=fornecedores"); pg.wait_for_timeout(1200)
@@ -139,7 +139,7 @@ try:
             and val("#fo-razao") == "DISTRIBUIDORA DE PECAS TESTE S A", [chamadas_cnpj[n:], val("#fo-razao")])
         chk(T("fornecedor: dados da empresa nos campos"), val("#fo-razao") == "DISTRIBUIDORA DE PECAS TESTE S A" and val("#fo-tel") == "(11) 3333-4444" and val("#fo-endereco") == "AVENIDA PAULISTA, 1000"
             and val("#fo-cidade") == "Sao Paulo" and val("#fo-uf") == "SP" and val("#fo-cep") == "01310-100", [val("#fo-razao"), val("#fo-tel"), val("#fo-endereco"), val("#fo-cidade"), val("#fo-cep")])
-        modo["brasilapi"] = "ok"; pg.keyboard.press("Escape"); pg.wait_for_timeout(300)
+        modo["brasilapi"] = "ok"; (pg.keyboard.press("Escape"), pg.keyboard.press("Escape")); pg.wait_for_timeout(300)
         pg.click("button:has-text('+ Novo')"); pg.wait_for_timeout(500)
         pg.fill("#fo-razao", "Fornecedor Digitado"); n = len(chamadas_cnpj); pg.fill("#fo-cnpj", "27.462.217/0003-31"); pg.wait_for_timeout(1300)
         chk(T("REGRA: fornecedor com a razão social já digitada não consulta nem é trocado"), chamadas_cnpj[n:] == [] and val("#fo-razao") == "Fornecedor Digitado", chamadas_cnpj[n:])
@@ -278,7 +278,7 @@ try:
       chk(T("agenda gravada com a cópia do cliente: CPF, nascimento, CEP e endereço"), bool(ag1) and ag1["cliente"].get("nascimento") == "1985-07-15" and ag1["cliente"].get("cep") == "29705-390"
           and ag1["cliente"]["nome"] == "MARIA APARECIDA DE SOUZA", ag1 and ag1["cliente"] or (pg.inner_text(".modal .erros") if pg.query_selector(".modal .erros") else "não gravou"))
       if ag1:
-        if pg.query_selector(".modal"): pg.keyboard.press("Escape"); pg.wait_for_timeout(300)
+        if pg.query_selector(".modal"): (pg.keyboard.press("Escape"), pg.keyboard.press("Escape")); pg.wait_for_timeout(300)
         # agenda nova (Semana/Mês): a linha é o botão .ag-item; no PC, na visão do mês, abre-se o dia (quadro) e depois a linha
         if not pg.locator("button.ag-item:has-text('MARIA APARECIDA DE SOUZA'):visible").count() and pg.locator("button.ag-cal-dia[aria-label^='" + "/".join(reversed(ag1["data"].split("-"))) + "']").count():
           pg.click("button.ag-cal-dia[aria-label^='" + "/".join(reversed(ag1["data"].split("-"))) + "']"); pg.wait_for_timeout(400)
@@ -296,7 +296,7 @@ try:
         else: chk(T("reabrir o agendamento para trocar o CPF"), False, pg.inner_text("body")[:200])
       ag = {"id": "ag-teste", "cliente_id": "", "veiculo_id": "", "servico": "Revisão", "veiculo": {"placa": "KLM3N45", "marca": "Fiat", "modelo": "ARGO", "ano": "2020"},
             "cliente": {"nome": "MARIA APARECIDA DE SOUZA", "telefone": "27988884444", "doc": "15350946056", "nascimento": "1985-07-15", "cep": "29100-010", "rua": "Avenida Champagnat, 5", "bairro": "Centro", "cidade": "Vila Velha", "uf": "ES"}}
-      pg.keyboard.press("Escape"); pg.wait_for_timeout(300)
+      (pg.keyboard.press("Escape"), pg.keyboard.press("Escape")); pg.wait_for_timeout(300)
       pg.evaluate("""(async ag => { const m = await import('/js/telas/entrada.js'); m.prepararNovaOSAgenda(ag, window.__DB); })""", ag)
       pg.goto(U + "#/painel"); pg.wait_for_timeout(300); pg.goto(U + "#/entrada"); pg.wait_for_timeout(1500)
       chk(T("agenda → Nova O.S.: CPF, nome, telefone, CEP, endereço e bairro do agendamento já vêm preenchidos"), val("#c-doc") == "153.509.460-56" and val("#c-nome") == "MARIA APARECIDA DE SOUZA" and val("#c-cep") == "29100-010"

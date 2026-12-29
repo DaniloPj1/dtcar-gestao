@@ -347,6 +347,8 @@ respostas.relatorio_itens = [
     item_id: "i3", tipo: "peca", qtd: 2, valor_unit: 100, desconto: 0, custo_unit: 60, aprovado: true },
   { ordem_id: "o1", numero: 1900, status: "entregue", entregue_em: "2026-10-10T15:00:00Z", cliente: "Ana", mecanico: "João Silva", forma_pagamento: "PIX", ordem_total: 550, ordem_desconto: 0,
     item_id: "i4", tipo: "terceiro", qtd: 1, valor_unit: 50, desconto: 0, custo_unit: 40, aprovado: true },
+  { ordem_id: "o8", numero: 1700, status: "recusado", legado: true, entregue_em: "2026-10-11T15:00:00Z", cliente: "Y", mecanico: "", forma_pagamento: "", ordem_total: 9000, ordem_desconto: 0,
+    item_id: null }, // recusado do sistema antigo: nunca foi recebido, fora do faturamento (v101)
   { ordem_id: "o9", numero: 1909, status: "cancelado", entregue_em: "2026-10-11T15:00:00Z", cliente: "X", mecanico: "", forma_pagamento: "", ordem_total: 999, ordem_desconto: 0,
     item_id: "i9", tipo: "servico", qtd: 1, valor_unit: 999, desconto: 0, custo_unit: 0, aprovado: true },
 ];

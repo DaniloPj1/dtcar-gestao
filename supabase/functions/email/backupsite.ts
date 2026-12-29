@@ -2,4 +2,4 @@
 // separado do site.ts para não carregar jsPDF e os geradores de PDF nos passos do backup (limite de processamento da função).
 // Mudou js/backupleitura.js, js/util.js ou js/regras.js? Troque o commit abaixo pelo que tem a mudança, faça o merge com
 // "Create a merge commit" (não squash, para o commit continuar existindo) e publique a função "email" de novo.
-export * from "https://raw.githubusercontent.com/DaniloPj1/dtcar-gestao/8b35b2b6aad64a956553b7cd08138505183371bd/js/backupleitura.js";
+export * from "https://raw.githubusercontent.com/DaniloPj1/dtcar-gestao/40acc3a2aa12672139ce18537d6b7a9414065119/js/backupleitura.js";

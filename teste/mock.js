@@ -578,6 +578,11 @@
         (!inicio || c.inicio === inicio) && (!fim || c.fim === fim) && (!competencia || c.competencia === competencia)
         && (!funcionarioId || c.funcionario_id === funcionarioId) && (!comId || c.id === comId)),
       itens: async comId => ((db.comissoes.find(c => c.id === comId) || {}).itens || []),
+      ajustes: async inicio => { net(); return (db.comissao_ajustes || []).filter(l => l.inicio === inicio).map(l => ({ ...l })); },
+      salvarAjustes: async (inicio, linhas) => { net(); const t = db.comissao_ajustes = db.comissao_ajustes || [];
+        for (const l of linhas) { const v = t.find(x => x.inicio === inicio && x.funcionario_id === l.funcionario_id && x.item_id === l.item_id);
+          if (v) Object.assign(v, l); else t.push({ inicio, pct: null, fora: false, puxado: false, ...l }); } },
+      tirarPuxados: async (inicio, itens) => { net(); for (const l of db.comissao_ajustes || []) if (l.inicio === inicio && itens.includes(l.item_id)) l.puxado = false; },
       lancar: async p => { net();
         const f = db.funcionarios.find(x => x.id === p.funcionario_id) || {};
         if (p.itens.some(i => i.pct != null && (i.pct < 0 || i.pct > 100))) throw new Error("Percentual de comissão fora de 0 a 100.");

@@ -173,7 +173,7 @@ export function Equipe() {
   const [novo, setNovo] = useState(false), [senhaDe, setSenhaDe] = useState(null), [criado, setCriado] = useState(null);
   const pendentes = dados.perfis.filter(p => p.papel === "pendente");
   const mudar = async (p, patch) => { try { await api.salvarPerfil(p.id, patch); avisar("Acesso atualizado."); recarregar(["perfis"]); } catch (e) { avisar(e.message, true); } };
-  const linha = p => html`<div class="linha" key=${p.id}><span class="meio"><strong>${p.nome}${p.id === perfil.id ? " (você)" : ""}</strong><span>${loginParaMostrar(p.email)}${p.ativo === false ? " · desativado" : ""}</span></span>
+  const linha = p => html`<div class="linha linha-equipe" key=${p.id}><span class="meio"><strong>${p.nome}${p.id === perfil.id ? " (você)" : ""}</strong><span>${loginParaMostrar(p.email)}${p.ativo === false ? " · desativado" : ""}</span></span>
     <select class="inp inp-curto" aria-label=${"Papel de " + p.nome} value=${p.papel} disabled=${p.id === perfil.id} onChange=${e => mudar(p, { papel: e.target.value })}>
       ${Object.entries(PAPEIS).map(([k, t]) => html`<option value=${k}>${t}</option>`)}</select>
     ${p.id !== perfil.id ? html`<button type="button" class="btn btn-sm" onClick=${() => setSenhaDe(p)}>Trocar senha</button><button type="button" class="btn btn-sm" onClick=${() => mudar(p, { ativo: p.ativo === false })}>${p.ativo === false ? "Reativar" : "Desativar"}</button>` : null}

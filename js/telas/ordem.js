@@ -1,6 +1,6 @@
 // Tela da O.S. no modelo do OS Oficina 3.0: Principais informações · Veículo · Produtos e serviços · Observações · Checklist · Histórico
 import { html, useState, useEffect, useRef, useMemo } from "../lib.js";
-import { api } from "../api.js";
+import { api, estaSemRede } from "../api.js";
 import { useApp, Placa, Status, Campo, Texto, Area, Dinheiro, Seg, Abas, Modal, Foto, PadAssinatura, I, BuscaCliente } from "../ui.js";
 import { soDig, norm, uuid, fmtTel, fmtDoc, fmtKm, fmtDataHora, fmtData, reais, qtdFmt, arred, totais, totalItem, precoTabela, precoPelaMargem, margemDoPreco, numOS, numORC, numRecibo, somaDias, hojeISO, exPlaca, linkWhats, reduzirImagem, tempoDesde, parseValor, endCompleto } from "../util.js";
 import { STATUS, FLUXO, ETAPAS, ETAPAS_ABERTAS, etapaOS, ABERTOS, situacaoOS, pode, QUALIDADE, TABELAS_PRECO, SITUACAO_CLIENTE, secoesCheckin, achados } from "../regras.js";
@@ -16,7 +16,8 @@ import { LancarFicha } from "./lancarficha.js";
 import { guardarChegadaAgenda } from "./entrada.js";
 import { MSG, itensDaMensagem, primeiroNome as primeiroNomeCli } from "../mensagens.js";
 import { osQuitada } from "../osrecibo.js";
-import { MAIUSC } from "../maiusculas.js";
+import { MAIUSC, itemMaiusc } from "../maiusculas.js";
+import { juntarItens, mesmoItem } from "../juntaos.js";
 import { perfilNoApp } from "../modoapp.js";
 import { PecasVeiculo } from "./pecasveiculo.js";
 import { codigoParaItem } from "../pecas.js";
@@ -71,14 +72,14 @@ export function ItemModal({ item, tabela, onSalvar, onExcluir, onFechar, orcamen
     if (!orcamento && semEstoque && !prod.vender_sem_estoque) return setErroEst(`Estoque insuficiente: há ${qtdFmt(disponivel)} ${prod.unidade}. Este produto está marcado para não ser vendido sem estoque.`);
     if (conta && !conta.vencimento) return setErroEst("Informe o vencimento da conta do prestador.");
     if (conta && !(Number(i.custo_unit) > 0)) return setErroEst("Informe o custo do prestador para lançar a conta a pagar.");
-    onSalvar({ ...i, _conta: i.tipo === "terceiro" && !i.conta_id && conta ? conta : undefined });
+    onSalvar({ ...itemMaiusc(i), _conta: i.tipo === "terceiro" && !i.conta_id && conta ? conta : undefined });
   };
   const qtdInp = html`<${Campo} id="it-qtd" rotulo="Quantidade"><input id="it-qtd" class="inp" inputmode="decimal" value=${String(i.qtd).replace(".", ",")} onInput=${e => set({ qtd: Number(e.target.value.replace(",", ".")) || 0 })} /></${Campo}>`;
   const plural = i.tipo === "servico" ? "serviços" : i.tipo === "terceiro" ? "serviços de terceiros" : "produtos";
   if (etapa === "catalogo") return html`<${Modal} titulo=${"Incluir " + NOME_TIPO[i.tipo]} largo onFechar=${onFechar}>
     <div class="cat-topo"><input id="cat-busca" class="inp" type="search" autofocus autocomplete="off" aria-label=${"Buscar " + plural}
         placeholder=${i.tipo === "servico" ? "Buscar serviço: alinhamento, pastilha…" : i.tipo === "terceiro" ? "Buscar serviço de terceiro: retífica, torno, guincho…" : "Buscar por descrição, código, referência, marca ou aplicação"} value=${busca} onInput=${e => setBusca(e.target.value)} />
-      <button type="button" class="btn" onClick=${() => { set({ produto_id: null, descricao: busca.trim(), ...(i.tipo === "terceiro" && !i.valor_unit ? { custo_unit: 0, valor_unit: 0 } : {}) }); setEtapa("detalhe"); }}>+ Cadastrar só ${doc}</button>
+      <button type="button" class="btn" onClick=${() => { set({ produto_id: null, descricao: MAIUSC(busca), ...(i.tipo === "terceiro" && !i.valor_unit ? { custo_unit: 0, valor_unit: 0 } : {}) }); setEtapa("detalhe"); }}>+ Cadastrar só ${doc}</button>
       ${temVeiculo ? html`<button type="button" class="btn btn-pri" id="cat-pecas-veic" onClick=${() => setEtapa("pecasveic")}>Peças deste veículo</button>` : null}</div>
     <span class="dica">Tabela de preço: ${TABELAS_PRECO[tabela].toLowerCase()}. ${cat.length === 80 ? "Mostrando os 80 primeiros; refine a busca." : cat.length + " " + plural + " no cadastro."}</span>
     <div class="catalogo">${cat.map(p => { const est = p.tipo === "produto" && p.controla_estoque; const zerado = est && Number(p.estoque_atual) <= 0;
@@ -92,7 +93,7 @@ export function ItemModal({ item, tabela, onSalvar, onExcluir, onFechar, orcamen
     ${true ? (prod ? html`<div class="info item-origem"><span>Do cadastro: cód. ${prod.codigo}${prod.tipo === "produto" && prod.controla_estoque ? " · disponível " + qtdFmt(disponivel) + " " + prod.unidade : ""}</span>
         ${item._novo ? html`<button type="button" class="btn-link" onClick=${() => setEtapa("catalogo")}>Trocar</button>` : null}</div>`
       : html`<div class="info item-origem"><span>Item só ${orcamento ? "deste orçamento" : "desta O.S."}: não entra no cadastro de ${plural}${i.tipo === "peca" ? " nem no estoque" : ""}.</span>${item._novo ? html`<button type="button" class="btn-link" onClick=${() => setEtapa("catalogo")}>Escolher do cadastro</button>` : null}</div>`) : null}
-    <${Campo} id="it-desc" rotulo="Descrição" obrig><${Texto} id="it-desc" valor=${i.descricao} onMuda=${v => set({ descricao: v })} /></${Campo}>
+    <${Campo} id="it-desc" rotulo="Descrição" obrig><${Texto} id="it-desc" class="inp maiusc" valor=${i.descricao} onMuda=${v => set({ descricao: v })} /></${Campo}>
     ${i.tipo === "servico" ? html`
       <${Seg} rotulo="Forma de cobrança" opcoes=${[["Preço fechado", "info"], ["Por hora", "info"]]} valor=${porHora ? "Por hora" : "Preço fechado"}
         onEscolha=${v => v === "Por hora" ? set({ horas: i.horas || 1, qtd: i.horas || 1, valor_unit: Number(cfg.valorHora) || i.valor_unit }) : set({ horas: null, qtd: 1 })} />
@@ -250,7 +251,21 @@ export function Ordem({ id, params = {} }) {
   const [campos, setCampos] = useState({});
   const [sujo, setSujo] = useState(false);
   // aviso ao sair com alteração não salva (o app.js pergunta antes de trocar de tela)
-  const guardaSaida = useRef({ pendente: false, salvar: null });
+  const guardaSaida = useRef({ pendente: false, salvar: null }), automatico = useRef(false), idAtual = useRef(id); idAtual.current = id;
+  useEffect(() => {
+    let esperas = [];
+    const para = () => { esperas.forEach(clearTimeout); esperas = []; };
+    const saiu = () => { para(); const f = guardaSaida.current.aoSairDaJanela; if (f) f(); };
+    const conferir = () => { const f = guardaSaida.current.aoVoltar; if (f && document.visibilityState === "visible") f(); };
+    // a outra janela ainda pode estar terminando de salvar quando esta volta: confere na hora e de novo logo depois
+    const voltou = () => { para(); esperas = [0, 2000, 5000, 10000].map(t => setTimeout(conferir, t)); };
+    const sempre = setInterval(conferir, 30000);
+    const visivel = () => (document.visibilityState === "hidden" ? saiu() : voltou());
+    // fechar ou recarregar a aba com alteração por salvar: o navegador pergunta antes. No programa do Windows não: lá o aviso travaria o fechar
+    const fechar = e => { if (!window.dtcarDesktop && guardaSaida.current.pendente) { e.preventDefault(); e.returnValue = ""; } };
+    window.addEventListener("blur", saiu); window.addEventListener("focus", voltou); document.addEventListener("visibilitychange", visivel); window.addEventListener("beforeunload", fechar);
+    return () => { para(); clearInterval(sempre); window.removeEventListener("blur", saiu); window.removeEventListener("focus", voltou); document.removeEventListener("visibilitychange", visivel); window.removeEventListener("beforeunload", fechar); };
+  }, []);
   useEffect(() => { window.dtcarSaida = { pendente: () => !!guardaSaida.current.pendente, salvar: () => guardaSaida.current.salvar() }; return () => { window.dtcarSaida = null; }; }, []);
   const [modal, setModal] = useState(null);
   const [gravando, setGravando] = useState(false); // gravação automática do item em andamento: a tela espera (a recarga do fim apagaria o que fosse mexido no meio)
@@ -267,12 +282,11 @@ export function Ordem({ id, params = {} }) {
   const carregarParcelas = () => verValores && api.receber && (!api.temV12 || api.temV12()) ? api.receber.daOrdem(id).then(setParcs).catch(() => {}) : null;
 
   const carregarRecibos = () => verValores ? api.recibos.listar({ ordemId: id }).then(setRecibos).catch(() => {}) : null;
-  const carregar = async () => {
-    try { const r = await api.ordem(id); setO(r); setItens(r.itens); setRemovidos([]); setSujo(false);
+  const mostrar = r => { setO(r); setItens(r.itens); setRemovidos([]); setSujo(false);
       setCampos({ diagnostico: r.diagnostico, reclamacao: r.reclamacao, previsao_entrega: r.previsao_entrega || "", previsao_hora: r.previsao_hora || "", condicoes_pagamento: r.condicoes_pagamento, desconto: Number(r.desconto) || 0,
         obs_execucao: r.obs_execucao, obs_internas: r.obs_internas || "", box: r.box || "", contato: r.contato || "", situacao: r.situacao || "", tabela_preco: r.tabela_preco || "vista" });
-    } catch (e) { setErroCarga(e.message); }
   };
+  const carregar = async () => { try { mostrar(await api.ordem(id)); } catch (e) { setErroCarga(e.message); } };
   useEffect(() => { setO(null); carregar(); carregarRecibos(); carregarParcelas(); }, [id]);
   // etapa 3: alterações desta O.S. feitas sem internet foram enviadas: recarrega (agora do online)
   useEffect(() => { const f = () => { if (!sujo) carregar(); }; window.addEventListener("dtcar-fila-enviada", f); return () => window.removeEventListener("dtcar-fila-enviada", f); }, [id, sujo]);
@@ -311,10 +325,33 @@ export function Ordem({ id, params = {} }) {
   const evento = (tipo, texto) => api.evento(o.id, tipo, texto, perfil.nome).catch(() => {});
   const cliCad = dados.clientes.find(c => c.id === o.cliente_id);
 
+  // a O.S. como está no banco agora, comparada com a da tela (sem internet: null, segue como antes)
+  const lerDeFora = async base => {
+    const atual = estaSemRede() ? null : await api.ordem(o.id).catch(() => null);
+    if (!atual || atual._local || atual._pendente) return { atual: null, junto: null };
+    return { atual, junto: juntarItens({ base: o.itens || [], meus: base, servidor: atual.itens || [], removidos }) };
+  };
+  // aprovar, recusar e entregar gravam o total: se a O.S. mudou por fora, para, mostra a versão nova e a pessoa confirma de novo
+  const pararSeMudou = async () => {
+    const { atual, junto } = await lerDeFora(itens); if (!atual) return;
+    if (atual.status === o.status && !junto.mudou && (Number(atual.desconto) || 0) === (Number(o.desconto) || 0)) return;
+    setModal(null); await carregar(); recarregar(["ordens"]);
+    throw new Error("Esta O.S. mudou em outro lugar enquanto estava aberta aqui. A tela foi atualizada: confira o total e repita.");
+  };
   const salvar = async (extra = {}, silencioso, listaNova) => {
-    const base = listaNova || itens; // listaNova: o item que acabou de entrar (o estado da tela ainda não refletiu)
+    let base = listaNova || itens; // listaNova: o item que acabou de entrar (o estado da tela ainda não refletiu)
+    // mudou por fora (Claude, app, outro aparelho) enquanto a tela estava aberta? junta antes de gravar, senão o total sairia sem o item de lá
+    const { atual, junto } = await lerDeFora(base);
+    if (atual && atual.status !== o.status && atual.status !== extra.status) {
+      // guarda o que foi digitado: a tela recarrega na etapa nova, com as suas alterações ainda por salvar
+      const meus = Object.fromEntries(Object.entries(campos).filter(([k, v]) => String(v ?? "") !== String(o[k] ?? ""))), fora = removidos;
+      await carregar(); setCampos(c => ({ ...c, ...meus })); setItens(junto.lista); setRemovidos(fora); setSujo(true); recarregar(["ordens"]);
+      throw new Error("Esta O.S. mudou de etapa em outro lugar. A tela foi atualizada e o que você digitou continua aqui: confira e salve de novo.");
+    }
+    if (junto && junto.mudou) base = junto.lista;
+    const meuCampo = k => !atual || String(campos[k] ?? "") !== String(o[k] ?? "") ? campos[k] : atual[k] ?? campos[k]; // campo que não mexi aqui vale o de lá
     const aprov = ["execucao", "pronto", "entregue", "recusado"].includes(extra.status || st);
-    const t = totais(base, descOS, aprov);
+    const t = totais(base, st === "diagnostico" ? Number(meuCampo("desconto")) || 0 : atual ? Number(atual.desconto) || 0 : descOS, aprov);
     let lista = base;
     if (base.some(i => i._conta && !i.conta_id)) {
       lista = [];
@@ -330,16 +367,17 @@ export function Ordem({ id, params = {} }) {
       setItens(lista);
     }
     await api.salvarItens(o.id, lista.map(({ _novo, _cadastrar, _conta, ...i }, n) => ({ ...i, posicao: n })), removidos);
-    await api.atualizarOrdem(o.id, { diagnostico: campos.diagnostico, reclamacao: campos.reclamacao, previsao_entrega: campos.previsao_entrega || null, previsao_hora: campos.previsao_hora || "",
-      condicoes_pagamento: campos.condicoes_pagamento, ...(st === "diagnostico" ? { desconto: campos.desconto } : {}), obs_execucao: campos.obs_execucao, obs_internas: campos.obs_internas, box: campos.box, contato: campos.contato,
-      situacao: campos.situacao, tabela_preco: campos.tabela_preco, total: t.total, custo: t.custo, ...extra });
-    if (!silencioso) avisar("O.S. salva.");
+    await api.atualizarOrdem(o.id, { diagnostico: meuCampo("diagnostico"), reclamacao: meuCampo("reclamacao"), previsao_entrega: meuCampo("previsao_entrega") || null, previsao_hora: meuCampo("previsao_hora") || "",
+      condicoes_pagamento: meuCampo("condicoes_pagamento"), ...(st === "diagnostico" ? { desconto: Number(meuCampo("desconto")) || 0 } : {}), obs_execucao: meuCampo("obs_execucao"), obs_internas: meuCampo("obs_internas"), box: meuCampo("box"), contato: meuCampo("contato"),
+      situacao: meuCampo("situacao"), tabela_preco: meuCampo("tabela_preco"), total: t.total, custo: t.custo, ...extra });
+    if (junto && junto.mudou) avisar("Esta O.S. também mudou em outro lugar" + (junto.entraram ? " (" + junto.entraram + " item(ns) a mais)" : "") + ": juntei tudo e o total ficou " + reais(t.total) + ". Confira.", true);
+    else if (!silencioso) avisar("O.S. salva.");
     // item mexido depois da entrega/recebimento: avisa o que precisa de conferência (recibos e parcelas não mudam sozinhos)
     if (aprov && t.total < recebido - 0.005) avisar(`Atenção: o total (${reais(t.total)}) ficou menor que o já recebido (${reais(recebido)}).`, true);
     else if (aprov && parcs.some(p => p.status === "aberta") && Math.abs(t.total - (Number(o.total) || 0)) > 0.005) avisar("O total mudou: confira as parcelas a receber desta O.S.", true);
     await carregar(); recarregar(["ordens", "produtos"]);
   };
-  const acao = async (rotulo, fn) => { setOcupado(rotulo); try { await fn(); } catch (e) { avisar(e.message, true); } finally { setOcupado(""); } };
+  const acao = async (rotulo, fn) => { setOcupado(rotulo); try { await fn(); return true; } catch (e) { avisar(e.message, true); return false; } finally { setOcupado(""); } }; // devolve se deu certo
 
   const itemVazio = tipo => ({ id: uuid(), _novo: true, tipo, descricao: "", codigo: "", fornecedor: "", qtd: 1, valor_unit: 0, custo_unit: 0, desconto: 0, horas: null, servico_id: null, produto_id: null, fornecida_cliente: false, qualidade: tipo === "peca" ? "original" : "", adicional: st !== "diagnostico", aprovado: jaAprovada ? true : null, executado: st === "pronto" || st === "entregue" });
   const novoItem = tipo => setModal({ tipo: "item", item: itemVazio(tipo) });
@@ -385,6 +423,7 @@ export function Ordem({ id, params = {} }) {
     acao("revisar", async () => { await salvar({ status: "diagnostico", orcamento_enviado_em: null }, true); await evento("revisao", "Orçamento reaberto para revisão."); });
   };
   const confirmarAprovacao = ({ sel, por, forma, obs, assin }) => acao("aprovar", async () => {
+    await pararSeMudou();
     let assinatura = "";
     if (assin && !assin.vazio()) { const b = await assin.blob(); assinatura = await api.enviarArquivo("assinaturas/" + o.id + "-aprov-" + Date.now() + ".png", b, "image/png"); }
     const novos = itens.map(i => (i.aprovado === null || i.aprovado === undefined) ? { ...i, aprovado: !!sel[i.id] } : i);
@@ -405,15 +444,16 @@ export function Ordem({ id, params = {} }) {
     const semValor = itens.filter(i => !i.fornecida_cliente && !(Number(i.valor_unit) > 0));
     if (semValor.length) return avisar("Informe o valor de: " + semValor.map(i => i.descricao).join(", ") + ".", true);
     if (!pendentes.length) return avisar("Não há itens aguardando aprovação.", true);
-    if (sujo) await acao("salvar", () => salvar({}, true));
+    if (sujo && !await acao("salvar", () => salvar({}, true))) return;
     setModal({ tipo: "aprovar" });
   };
   const recusar = async () => {
     const taxa = Number(cfg.taxaDiagnostico) || 0;
     if (!await confirmar({ titulo: "Orçamento recusado", texto: taxa ? `O orçamento será marcado como recusado e a taxa de diagnóstico de ${reais(taxa)} será lançada para a retirada.` : "O orçamento será marcado como recusado. O veículo fica aguardando retirada.", botao: "Marcar como recusado", perigo: true })) return;
     acao("recusar", async () => {
+      await pararSeMudou();
       let novos = itens.map(i => ({ ...i, aprovado: i.aprovado === true ? true : false }));
-      if (taxa) novos = novos.concat([{ id: uuid(), tipo: "servico", descricao: "Taxa de diagnóstico", codigo: "", fornecedor: "", qtd: 1, valor_unit: taxa, custo_unit: 0, desconto: 0, horas: null, servico_id: null, produto_id: null, fornecida_cliente: false, qualidade: "", adicional: true, aprovado: true, executado: true }]);
+      if (taxa) novos = novos.concat([{ id: uuid(), tipo: "servico", descricao: "TAXA DE DIAGNÓSTICO", codigo: "", fornecedor: "", qtd: 1, valor_unit: taxa, custo_unit: 0, desconto: 0, horas: null, servico_id: null, produto_id: null, fornecida_cliente: false, qualidade: "", adicional: true, aprovado: true, executado: true }]);
       const t = totais(novos, 0, true);
       await api.salvarItens(o.id, novos, removidos);
       await api.atualizarOrdem(o.id, { status: "recusado", total: t.total, custo: t.custo, desconto: 0 });
@@ -423,7 +463,9 @@ export function Ordem({ id, params = {} }) {
   };
   const marcarExecutado = (it, v) => acao("exec", async () => {
     const novos = itens.map(i => i.id === it.id ? { ...i, executado: v } : i); setItens(novos);
-    await api.salvarItens(o.id, [{ ...novos.find(i => i.id === it.id) }].map(({ _novo, ...i }) => i), []);
+    const { _novo, ...gravado } = novos.find(i => i.id === it.id);
+    await api.salvarItens(o.id, [gravado], []);
+    setO(x => ({ ...x, itens: (x.itens || []).map(i => i.id === it.id ? gravado : i) })); // já está no banco: não conta como alteração por salvar
   });
   // v50: a escolha grava o funcionário (tecnico_id), o acesso dele, se tiver (mecanico_id), e o nome (impressão e relatórios)
   const salvarMecanico = v => acao("mec", async () => {
@@ -448,6 +490,7 @@ export function Ordem({ id, params = {} }) {
       setModal(entregarJa ? { tipo: "encerrar" } : { tipo: "enviar", qual: "pronto" }); });
   };
   const confirmarEntrega = ({ km, forma, garantia, assin, recibo, prazo }) => acao("entregar", async () => {
+    await pararSeMudou();
     let assinatura = "";
     if (assin && !assin.vazio()) { const b = await assin.blob(); assinatura = await api.enviarArquivo("assinaturas/" + o.id + "-entrega.png", b, "image/png"); }
     const t = totais(itens, descOS, true);
@@ -486,13 +529,13 @@ export function Ordem({ id, params = {} }) {
     const blob = await gerar(atual, cfg, { cli: dados.clientes.find(c => c.id === atual.cliente_id), vei: dados.veiculos.find(v => v.id === atual.veiculo_id) });
     await entregarArquivo(blob, `${nomes[qual]}_${String(o.numero).padStart(5, "0")}_${o.veiculo.placa}.pdf`);
   });
-  const imprimir = async () => { if (sujo) await acao("salvar", () => salvar({}, true)); setModal({ tipo: "imprimir" }); };
+  const imprimir = async () => { if (sujo && !await acao("salvar", () => salvar({}, true))) return; setModal({ tipo: "imprimir" }); };
   // receber, entregar e recibo leem a O.S. do banco: item mexido e ainda não salvo é salvo antes (senão cobraria o total antigo)
-  const abrirSalvo = (tipo, extra = {}) => async () => { if (sujo) await acao("salvar", () => salvar({}, true)); setModal({ tipo, ...extra }); };
+  const abrirSalvo = (tipo, extra = {}) => async () => { if (sujo && !await acao("salvar", () => salvar({}, true))) return; setModal({ tipo, ...extra }); };
   // v34: pela fila do WhatsApp da oficina (só administrador) — a O.S. é salva antes (o texto e o PDF saem do banco)
   // administrador escolhe no quadro: abrir o WhatsApp dele com o texto ou mandar pela oficina (com PDF); os outros abrem o link
   const zapOuLink = qual => (perfil && perfil.papel === "admin" ? setModal({ tipo: "enviar", qual }) : whats(qual));
-  const abrirZap = qual => async () => { if (sujo) await acao("salvar", () => salvar({}, true)); setModal({ tipo: "zap", qual }); };
+  const abrirZap = qual => async () => { if (sujo && !await acao("salvar", () => salvar({}, true))) return; setModal({ tipo: "zap", qual }); };
   const whats = qual => {
     const fn = MSG[qual]; if (!fn) return;
     const lista = itensDaMensagem(qual, itens);
@@ -656,7 +699,23 @@ export function Ordem({ id, params = {} }) {
   const nItens = itens.filter(i => i.aprovado !== false).length;
 
   const podeSalvar = sujo && (editaInfo || st === "execucao" || editaItens);
-  guardaSaida.current = { pendente: podeSalvar, salvar: async () => { setGravando(true); try { await salvar({}, true); } finally { setGravando(false); } } }; // "Salvar e sair": a tela espera também
+  // trocar de aba/janela (do Chrome para o programa do computador, por exemplo) salva sozinho o que foi digitado. Item retirado e desconto mexem no
+  // valor: esses continuam esperando o "Salvar O.S." (e o navegador avisa se a aba for fechada)
+  const daCarga = new Map((o.itens || []).map(i => [i.id, i]));
+  const mexeuNoValor = removidos.length > 0 || String(Number(campos.desconto) || 0) !== String(Number(o.desconto) || 0) || itens.some(i => !daCarga.has(i.id) || !mesmoItem(i, daCarga.get(i.id)));
+  guardaSaida.current = { ocupada: gravando || !!ocupado || !!modal, pendente: podeSalvar, sujo, aoSairDaJanela: async () => {
+      if (!podeSalvar || mexeuNoValor || gravando || ocupado || modal || automatico.current || estaSemRede()) return;
+      // a tela espera enquanto salva e depois devolve o cursor para onde estava
+      const c = document.activeElement, id = c && c.id, sel = id && "selectionStart" in c ? [c.selectionStart, c.selectionEnd] : null;
+      automatico.current = true; setGravando(true);
+      try { await acao("salvar", () => salvar({}, true)); } finally { automatico.current = false; setGravando(false); }
+      if (id) setTimeout(() => { const n = document.getElementById(id); if (!n || (document.activeElement && document.activeElement !== document.body)) return; n.focus({ preventScroll: true }); try { if (sel && sel[0] !== null) n.setSelectionRange(...sel); } catch (e) { /* campo de data ou número não tem seleção */ } }, 60);
+    }, aoVoltar: async () => { // sem nada por salvar: mostra o que foi feito nesta O.S. em outro lugar
+      if (gravando || ocupado || modal || sujo || automatico.current || estaSemRede()) return;
+      const r = await api.ordem(o.id).catch(() => null), g = guardaSaida.current;
+      if (!r || r._local || r._pendente || r.id !== idAtual.current || g.ocupada || g.sujo || automatico.current) return; // começou a mexer enquanto lia: não troca nada
+      if (r.atualizado_em !== o.atualizado_em || juntarItens({ base: o.itens || [], meus: itens, servidor: r.itens || [], removidos: [] }).mudou) mostrar(r);
+    }, salvar: async () => { setGravando(true); try { await salvar({}, true); } finally { setGravando(false); } } }; // "Salvar e sair": a tela espera também
   const abas = [["principal", "Principais informações"], ["veiculo", "Veículo"], ["itens", "Produtos e serviços" + (nItens ? " (" + nItens + ")" : "")], ["obs", "Observações"], ["entrada", ck.feito ? "Checklist ✓" : "Checklist"], ["historico", "Histórico"]];
   const corpo = { principal: abaPrincipal, veiculo: abaVeiculo, itens: abaItens, obs: abaObs, entrada: abaEntrada, historico: abaHist }[aba] || abaPrincipal;
   const minhasOff = filaPend.filter(op => op.ordem_id === o.id), conflitoOff = minhasOff.filter(op => op.conflito || op.erro);
@@ -691,7 +750,7 @@ export function Ordem({ id, params = {} }) {
     </section>
     <${Abas} abas=${abas} ativa=${aba} onTroca=${setAba} />
     ${corpo}
-    ${podeSalvar ? html`<div class="rodape-acoes"><div class="in"><button type="button" class="btn" onClick=${carregar}>Descartar alterações</button><button type="button" class="btn btn-pri" disabled=${!!ocupado} onClick=${() => acao("salvar", () => salvar())}>${ocupado === "salvar" ? "Salvando…" : "Salvar O.S."}</button></div></div>` : null}
+    ${podeSalvar ? html`<div class="rodape-acoes"><div class="in"><button type="button" class="btn" disabled=${!!ocupado} onClick=${() => { setGravando(true); acao("descartar", carregar).finally(() => setGravando(false)); }}>Descartar alterações</button><button type="button" class="btn btn-pri" disabled=${!!ocupado} onClick=${() => acao("salvar", () => salvar())}>${ocupado === "salvar" ? "Salvando…" : "Salvar O.S."}</button></div></div>` : null}
 
     ${modal && modal.tipo === "notas" ? html`<${NotasOSModal} o=${o} onFechar=${() => setModal(null)} onMudou=${setNNotas} />` : null}
     ${modal && modal.tipo === "ficha" && vCad ? html`<${LancarFicha} o=${o} v=${vCad} itens=${itens} tabela=${campos.tabela_preco || "vista"} onFechar=${() => setModal(null)} onLancar=${lancarFicha} />` : null}

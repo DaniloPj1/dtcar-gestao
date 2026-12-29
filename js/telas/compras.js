@@ -51,7 +51,7 @@ function ItemNota({ it, i, set, dados, cfg, ver }) {
       <button type="button" class="btn btn-sm" onClick=${() => setEscolher(true)}>Trocar</button></div>` : null}
     ${it.acao === "novo" && sug.length ? html`<div class="aviso nf-sug">Parecidos no cadastro: ${sug.map(p => html`<button type="button" key=${p.id} class="btn-link" onClick=${() => set({ acao: "vincular", produto_id: p.id, como: "manual" })}>${p.descricao} (cód. ${p.codigo})</button>`)}. Se for o mesmo produto de outro fornecedor, toque nele para integrar.</div>` : null}
     ${it.acao === "novo" ? html`<div class="grade nf-novo">
-      <${Campo} id=${"nf-d-" + i} rotulo="Descrição no cadastro"><${Texto} id=${"nf-d-" + i} valor=${n.descricao} onMuda=${v => setN({ descricao: v })} /></${Campo}>
+      <${Campo} id=${"nf-d-" + i} rotulo="Descrição no cadastro"><${Texto} id=${"nf-d-" + i} class="inp maiusc" valor=${n.descricao} onMuda=${v => setN({ descricao: v })} /></${Campo}>
       <${Campo} id=${"nf-r-" + i} rotulo="Referência"><${Texto} id=${"nf-r-" + i} valor=${n.referencia} onMuda=${v => setN({ referencia: v })} /></${Campo}>
       <${Campo} id=${"nf-m-" + i} rotulo="Marca"><${Texto} id=${"nf-m-" + i} list="nf-marcas" valor=${n.marca} onMuda=${v => setN({ marca: v })} /></${Campo}>
       <${Campo} id=${"nf-c-" + i} rotulo="Grupo" dica=${n.grupo_sugerido && n.categoria ? "Sugerido pelo cadastro (mesma referência ou produto parecido)." : ""}><${Texto} id=${"nf-c-" + i} list="nf-cats" valor=${n.categoria} onMuda=${v => setN({ categoria: v, grupo_sugerido: false })} /></${Campo}>
@@ -200,7 +200,7 @@ export function FornecedoresLista() {
   const [q, setQ] = useState(""), [ed, setEd] = useState(null);
   const lista = dados.fornecedores.filter(f => !q || norm(f.razao).includes(norm(q)) || norm(f.fantasia).includes(norm(q)) || (soDig(q) && (f.cnpj || "").includes(soDig(q)))).sort((a, b) => (a.fantasia || a.razao || "").localeCompare(b.fantasia || b.razao || ""));
   return html`
-    <div class="linha-add"><input id="busca-forn" class="inp" aria-label="Buscar fornecedor" placeholder="Nome ou CNPJ" value=${q} onInput=${e => setQ(e.target.value)} />
+    <div class="linha-add busca-larga"><input id="busca-forn" class="inp" aria-label="Buscar fornecedor" placeholder="Nome ou CNPJ" value=${q} onInput=${e => setQ(e.target.value)} />
       ${pode(perfil, "cadastrar") ? html`<button type="button" class="btn" onClick=${() => ir("/nfe")}>Entrada de nota (XML)</button><button type="button" class="btn btn-pri" onClick=${() => setEd({})}>+ Novo</button>` : null}</div>
     <section class="card"><h3>${lista.length} fornecedor(es)</h3>
       ${lista.length ? html`<div class="lista">${lista.map(f => html`<button type="button" key=${f.id} class="linha" onClick=${() => setEd(f)}><span class="meio"><strong>${f.fantasia || f.razao}</strong><span>${[f.prestador ? "prestador de serviço" : "", f.fantasia ? f.razao : "", fmtDoc(f.cnpj), [f.cidade, f.uf].filter(Boolean).join("/"), f.telefone ? fmtTel(f.telefone) : ""].filter(Boolean).join(" · ")}</span></span></button>`)}</div>`

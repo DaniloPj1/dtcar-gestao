@@ -300,7 +300,7 @@ function App() {
   }, [dados.ordens, offline]);
   // banco do PC (programa para Windows): mantém a réplica de todas as tabelas igual ao online (3 s após carregar, depois a cada 5 min)
   useEffect(() => {
-    if (!replicaDisponivel() || !dados.carregado || !doServidor.current || offline) return;
+    if (!replicaDisponivel() || !dados.carregado || !doServidor.current || offline || (perfil && perfil.papel === "mecanico")) return; // mecânico recebe os valores zerados: não pode encher o banco do PC com eles
     const rodar = async () => {
       if (estaSemRede() || !loginOnline()) return; // réplica só com login feito com internet
       // alterações feitas sem internet ainda na fila: envia primeiro; o que sobrar (conflito) é aplicado de novo no banco do PC
@@ -392,13 +392,15 @@ function App() {
   useEffect(() => {
     if (!membro) return;
     let ultimaCompleta = Date.now();
-    const atualiza = () => {
-      if (document.visibilityState !== "visible" || Date.now() - ultimaCarga.current < 30000) return;
+    const atualiza = (minimo = 30000) => {
+      if (document.visibilityState !== "visible" || Date.now() - ultimaCarga.current < minimo) return;
       const completo = Date.now() - ultimaCompleta > 15 * 60000; if (completo) ultimaCompleta = Date.now();
       recarregar(SINC, { completo });
     };
-    document.addEventListener("visibilitychange", atualiza); const t = setInterval(atualiza, 60000);
-    return () => { document.removeEventListener("visibilitychange", atualiza); clearInterval(t); };
+    // voltou para esta janela (vinha da internet, do app ou de outro programa): busca já o que mudou, sem esperar o próximo minuto
+    const voltou = () => atualiza(3000);
+    document.addEventListener("visibilitychange", voltou); window.addEventListener("focus", voltou); const t = setInterval(() => atualiza(), 60000);
+    return () => { document.removeEventListener("visibilitychange", voltou); window.removeEventListener("focus", voltou); clearInterval(t); };
   }, [membro]);
   useEffect(() => { if (!toast) return; const t = setTimeout(() => setToast(null), toast.erro ? 6000 : 3000); return () => clearTimeout(t); }, [toast]);
 
@@ -440,7 +442,8 @@ function App() {
     veiculos: [...dados.veiculos, ...pendOS.filter(op => op.veiculo && !dados.veiculos.some(v => v.id === op.veiculo.id || v.placa === op.veiculo.placa)).map(op => ({ ...op.veiculo, _pendente: true }))],
   };
   const ctx = { guardadas, pasta, abrirAssistentePasta: () => setAssistente(true), sessao, perfil, cfg, dados: dadosVis, recarregar, avisar, confirmar, ir, sair, atualizarPendentes, pendentes: pend, enviarFila, aba: base || "painel" };
-  if (base === "imprimir" && dados.carregado) return html`<${Ctx.Provider} value=${ctx}><${Imprimir} tipo=${param} id=${sub} params=${params} key=${rota} /></${Ctx.Provider}>`;
+  const balao = toast ? html`<div class=${"toast" + (toast.erro ? " erro" : "")} role="status">${toast.msg}</div>` : null; // aviso rápido (não sai no papel)
+  if (base === "imprimir" && dados.carregado) return html`<${Ctx.Provider} value=${ctx}><${Imprimir} tipo=${param} id=${sub} params=${params} key=${rota} />${balao}</${Ctx.Provider}>`;
   let corpo;
   if (restrito[base] && !pode(perfil, restrito[base])) corpo = html`<div class="pagina"><div class="aviso">Seu papel não tem acesso a esta tela.</div></div>`;
   // sem internet e sem nenhuma cópia dos dados neste computador: avisa em vez de ficar em "Carregando" sem fim
@@ -470,7 +473,7 @@ function App() {
 
   const vencidasRec = (dados.receber || []).filter(p => p.status === "aberta" && diasAte(p.vencimento) < 0).length;
   const modais = html`
-    ${toast ? html`<div class=${"toast" + (toast.erro ? " erro" : "")} role="status">${toast.msg}</div>` : null}
+    ${balao}
     ${conf ? html`<${Modal} titulo=${conf.titulo} onFechar=${() => { conf.res(false); setConf(null); }}><p>${conf.texto}</p>
       <div class="acoes"><span class="espaco"></span><button type="button" class="btn" onClick=${() => { conf.res(false); setConf(null); }}>Voltar</button>
       ${conf.botao2 ? html`<button type="button" class="btn btn-perigo" onClick=${() => { conf.res("descartar"); setConf(null); }}>${conf.botao2}</button>` : null}

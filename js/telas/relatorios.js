@@ -119,7 +119,9 @@ export function agruparOS(linhas) {
   }
   return [...m.values()];
 }
-export const faturadas = l => l.filter(o => ["entregue", "recusado"].includes(o.status) && o.total > 0);
+// Recusado só fatura no sistema novo (a taxa de diagnóstico cobrada). O recusado que veio do OS Oficina guarda o orçamento inteiro e nunca foi
+// recebido (confirmado pelo Danilo em 23/12/2026): fica fora. Mesma regra no banco (painel_resumo, v101) e no conector (ferramentas.ts).
+export const faturadas = l => l.filter(o => (o.status === "entregue" || (o.status === "recusado" && !o.legado)) && o.total > 0);
 
 /* =================== relatórios =================== */
 function RelHistorico() {

@@ -46,7 +46,7 @@ try:
     chk("a pessoa nova aparece na equipe com o papel escolhido (o bloco do app agora fica na tela do app)", pg.locator(".linha:has-text('Beatriz Consultora') select").input_value() == "consultor" and pg.locator(".app-acesso").count() == 0)
     pg.click("#eq-novo"); pg.wait_for_selector("#na-nome"); pg.fill("#na-nome", "Outra"); pg.fill("#na-email", "beatriz.c"); pg.fill("#na-senha", "Senha1234"); pg.click("#na-salvar"); pg.wait_for_timeout(300)
     chk("usuário já usado: a mensagem do servidor aparece no quadro", "Este usuário já tem acesso" in pg.inner_text(".modal .erros"))
-    chk("na lista, o login interno aparece como usuário", "usuário beatriz.c" in pg.inner_text(".linha:has-text('Beatriz Consultora')")); pg.keyboard.press("Escape"); pg.wait_for_timeout(200)
+    chk("na lista, o login interno aparece como usuário", "usuário beatriz.c" in pg.inner_text(".linha:has-text('Beatriz Consultora')")); pg.click(".modal .fechar"); pg.wait_for_timeout(200)
     # trocar a senha de um colaborador
     pg.locator(".linha:has-text('Carlos Mecânico') button:has-text('Trocar senha')").click(); pg.wait_for_selector("#ts-senha")
     pg.fill("#ts-senha", "curta"); pg.click("#ts-salvar"); pg.wait_for_timeout(200); chk("trocar senha recusa senha fraca", "8 ou mais" in pg.inner_text(".modal .erros"))

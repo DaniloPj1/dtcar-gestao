@@ -1,8 +1,9 @@
 // Impressão: O.S. (A4 ou cupom 80 mm), recibo de pagamento, fichas cadastrais (cliente e veículo) e resumo das O.S. em aberto
-import { html, useState, useEffect } from "../lib.js";
+import { html, useState, useEffect, useRef } from "../lib.js";
 import { api } from "../api.js";
 import { erroDeRede } from "../local.js";
 import { useApp, Foto } from "../ui.js";
+import { centralDisponivel, esquecerCentral, empacotarImpressao, abrirNaCentral } from "../central.js";
 import { fmtDoc, fmtTel, fmtKm, fmtDataHora, fmtData, reais, qtdFmt, totais, totalItem, numOS, somaDias, exPlaca, extenso, endCompleto } from "../util.js";
 import { STATUS, situacaoOS, pode, TERMO_GARANTIA, TERMO_ORCAMENTO, SITUACAO_CLIENTE, TABELAS_PRECO } from "../regras.js";
 import { diasDoMes, nomeMes, horasSemana, fmtHoras, VINCULOS, calcularMes, com_encargos } from "../folha.js";
@@ -504,7 +505,18 @@ export function Imprimir({ tipo, id, params }) {
   const cli = doc && (tipo === "os" || tipo === "osrecibo") ? dados.clientes.find(c => c.id === doc.cliente_id) : null;
   const vei = doc && tipo === "os" ? dados.veiculos.find(v => v.id === doc.veiculo_id) : null;
   const nVias = formato === "cupom" || tipo === "salao" || tipo === "osrecibo" || tipo === "resumo" || tipo === "cliente" || tipo === "veiculo" || tipo === "ponto" || tipo === "funcionario" || tipo === "comissao" ? 1 : vias;
-  return html`<div class=${"imprimir" + (formato === "cupom" ? " imp-cupom" : "")}>
+  // Central de Impressão aberta neste PC: o documento vai para a tela de impressão dela; sem ela, imprime pelo navegador
+  const [temCentral, setTemCentral] = useState(false), [enviando, setEnviando] = useState(false);
+  const folha = useRef(null), ocupado = useRef(false);
+  useEffect(() => { let vivo = true; centralDisponivel().then(v => vivo && setTemCentral(v)); return () => { vivo = false; }; }, []);
+  const pelaCentral = async () => {
+    if (ocupado.current) return; // duplo clique não manda duas vezes
+    ocupado.current = true; setEnviando(true);
+    try { const nome = document.title; await abrirNaCentral(nome, await empacotarImpressao(folha.current, nome)); avisar("Aberto na Central de Impressão."); }
+    catch (e) { esquecerCentral(); avisar(e.message, true); }
+    finally { ocupado.current = false; setEnviando(false); }
+  };
+  return html`<div class=${"imprimir" + (formato === "cupom" ? " imp-cupom" : "")} ref=${folha}>
     ${formato === "cupom" ? html`<style>@page { size: 80mm auto; margin: 3mm; }</style>` : (tipo === "salao" ? html`<style>@page { size: A4; margin: 12mm; }</style>` : tipo === "osrecibo" ? html`<style>@page { size: A4; margin: 9mm 11mm; }</style>` : html`<style>@page { size: A4; margin: 9mm; }</style>`)}
     <div class="imp-barra so-tela">
       <button type="button" class="btn" onClick=${voltar}>← Voltar</button>
@@ -514,7 +526,9 @@ export function Imprimir({ tipo, id, params }) {
       ${tipo === "recibo" && doc && !doc.cancelado && pode(perfil, "entregar") ? html`<button type="button" class="btn btn-perigo" onClick=${cancelarRecibo}>Cancelar recibo</button>` : null}
       ${tipo === "venda" && doc && doc.status === "concluida" && pode(perfil, "entregar") ? html`<button type="button" class="btn btn-perigo" onClick=${cancelarVenda}>Cancelar venda</button>` : null}
       ${tipo === "venda" && doc ? html`<button type="button" class="btn" onClick=${() => ir("/imprimir/venda/" + id + (formato === "cupom" ? "" : "?formato=cupom"))}>${formato === "cupom" ? "Folha A4" : "Cupom 80 mm"}</button>` : null}
-      <button type="button" class="btn btn-pri" disabled=${!doc} onClick=${() => window.print()}>Imprimir / salvar PDF</button>
+      ${temCentral ? html`<button type="button" class="btn" disabled=${!doc} onClick=${() => window.print()}>Pelo navegador</button>
+        <button type="button" class="btn btn-pri" disabled=${!doc || enviando} onClick=${pelaCentral}>${enviando ? "Enviando…" : "Imprimir pela Central"}</button>`
+        : html`<button type="button" class="btn btn-pri" disabled=${!doc} onClick=${() => window.print()}>Imprimir / salvar PDF</button>`}
     </div>
     ${erro ? html`<div class="erros so-tela">${erro}</div>` : !doc ? html`<div class="carregando">Preparando documento…</div>`
       : tipo === "os" ? (formato === "cupom" ? html`<${CupomOS} o=${doc} valores=${valores} />` : Array.from({ length: nVias }, (_, n) => html`<${ViaOS} key=${n} o=${doc} cli=${cli} vei=${vei} valores=${valores} via=${n + 1} nVias=${nVias} />`))

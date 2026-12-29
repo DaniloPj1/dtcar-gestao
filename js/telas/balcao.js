@@ -3,6 +3,7 @@ import { html, useState, useEffect, useMemo, useRef } from "../lib.js";
 import { api } from "../api.js";
 import { useApp, Campo, Texto, Seg, Modal, Vazio, Dinheiro, BuscaCliente, Abas } from "../ui.js";
 import { norm, soDig, reais, qtdFmt, fmtDataHora, fmtDoc, uuid, arred, precoTabela, totalItem, hojeISO, lsGet, lsSet, parseValor } from "../util.js";
+import { MAIUSC } from "../maiusculas.js";
 import { pode, TABELAS_PRECO } from "../regras.js";
 import { ReciboModal } from "./recibos.js";
 
@@ -94,10 +95,10 @@ function Venda() {
     </aside>
     ${avulso ? html`<${Modal} titulo="Item avulso" onFechar=${() => setAvulso(null)}>
       <${Seg} rotulo="Tipo" opcoes=${[["Produto", "info"], ["Serviço", "info"]]} valor=${avulso.tipo === "servico" ? "Serviço" : "Produto"} onEscolha=${t => setAvulso({ ...avulso, tipo: t === "Serviço" ? "servico" : "produto" })} />
-      <${Campo} id="av-desc" rotulo="Descrição"><${Texto} id="av-desc" valor=${avulso.descricao} onMuda=${x => setAvulso({ ...avulso, descricao: x })} /></${Campo}>
+      <${Campo} id="av-desc" rotulo="Descrição"><${Texto} id="av-desc" class="inp maiusc" valor=${avulso.descricao} onMuda=${x => setAvulso({ ...avulso, descricao: x })} /></${Campo}>
       <${Campo} id="av-val" rotulo="Valor"><${Dinheiro} id="av-val" valor=${avulso.valor} onMuda=${x => setAvulso({ ...avulso, valor: x })} /></${Campo}>
       <div class="acoes"><span class="espaco"></span><button type="button" class="btn" onClick=${() => setAvulso(null)}>Cancelar</button>
-        <button type="button" class="btn btn-pri" disabled=${!avulso.descricao.trim() || !(avulso.valor > 0)} onClick=${() => { setV(x => ({ ...x, itens: x.itens.concat([{ k: uuid(), produto_id: null, tipo: avulso.tipo, descricao: avulso.descricao.trim(), codigo: "", qtd: 1, valor_unit: avulso.valor, desconto: 0 }]) })); setAvulso(null); }}>Incluir</button></div>
+        <button type="button" class="btn btn-pri" disabled=${!avulso.descricao.trim() || !(avulso.valor > 0)} onClick=${() => { setV(x => ({ ...x, itens: x.itens.concat([{ k: uuid(), produto_id: null, tipo: avulso.tipo, descricao: MAIUSC(avulso.descricao), codigo: "", qtd: 1, valor_unit: avulso.valor, desconto: 0 }]) })); setAvulso(null); }}>Incluir</button></div>
     </${Modal}>` : null}
   </div>`;
 }

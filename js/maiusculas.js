@@ -5,3 +5,6 @@
 
 /** "  joão  da silva " → "JOÃO DA SILVA" (acentos certos; espaço sobrando sai) */
 export const MAIUSC = s => String(s ?? "").replace(/\s+/g, " ").trim().toLocaleUpperCase("pt-BR");
+
+/** Produto ou serviço (item de O.S., orçamento, venda, nota): a descrição em maiúsculas (pedido do Danilo, 23/12/2026; o banco garante o mesmo, v100) */
+export const itemMaiusc = i => i && typeof i.descricao === "string" ? { ...i, descricao: MAIUSC(i.descricao) } : i;

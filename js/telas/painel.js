@@ -280,7 +280,7 @@ export function Painel() {
   // painel por etapa: Orçamento, Em execução, Aguardando pagamento (inclui entregues a receber)
   const ET = Object.fromEntries(ETAPAS.map(([k, t, c]) => [k, { t, cor: c }]));
   const naEtapaP = k => ativas.concat(dados.ordens.filter(o => o.status === "entregue" && etapaOS(o) === "pagamento")).filter(o => etapaOS(o) === k);
-  const valorDe = k => naEtapaP(k).reduce((t, o) => t + (k === "pagamento" ? Math.max(0, Number(o.total || 0) - Number(o.recebido || 0)) : Number(o.total || 0)), 0);
+  const valorDe = k => naEtapaP(k).reduce((t, o) => t + faltaReceber(o), 0); // o já recebido (sinal) é abatido em qualquer etapa, como na lista de O.S.
   const nAlerta = alertas.length + (antigas.length ? 1 : 0) + extras.length;
   // relacionamento
   const ultima = useMemo(() => { const u = new Map(); for (const o of dados.ordens) { if (!o.cliente_id || o.status === "cancelado") continue; const t = o.entregue_em || o.criado_em; if (!u.has(o.cliente_id) || t > u.get(o.cliente_id)) u.set(o.cliente_id, t); } return u; }, [dados.ordens]);

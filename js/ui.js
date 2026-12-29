@@ -35,9 +35,11 @@ export const I = {
 export function Placa({ placa, grande }) {
   return html`<span class=${"placa" + (grande ? " p-g" : "")} aria-label=${"Placa " + exPlaca(placa)}><span class="faixa">BRASIL</span><span class="num">${exPlaca(placa) || "-------"}</span></span>`;
 }
+// cor da etapa com um sentido só em todo o sistema (como a lista, o Painel e o app): orçamento âmbar, execução azul, aguardando pagamento verde, fechada cinza
+const COR_ETAPA = { diagnostico: "warn", aguardando: "warn", execucao: "brand", pronto: "ok" };
 export function Status({ s, o }) {
   const st = (o && situacaoOS(o)) || STATUS[s] || { curto: s, cor: "muted" };
-  return html`<span class=${"pill p-" + st.cor}>${st.curto}</span>`;
+  return html`<span class=${"pill p-" + (COR_ETAPA[(o && o.status) || s] || ((o && o.status) || s) === "entregue" && (st.curto === "Aguard. pagamento" ? "ok" : "muted") || st.cor)}>${st.curto}</span>`;
 }
 export function Campo({ id, rotulo, obrig, dica, erro, children }) {
   return html`<div class="campo"><label for=${id}>${rotulo}${obrig ? html` <i>*</i>` : null}</label>${children}${erro ? html`<span class="dica erro">${erro}</span>` : dica ? html`<span class="dica">${dica}</span>` : null}</div>`;
@@ -64,13 +66,20 @@ export function Abas({ abas, ativa, onTroca }) {
   return html`<div class="abas" role="tablist">${abas.map(([k, t]) => html`<button type="button" key=${k} role="tab" aria-selected=${ativa === k ? "true" : "false"} onClick=${() => onTroca(k)}>${t}</button>`)}</div>`;
 }
 export function Modal({ titulo, onFechar, children, largo }) {
-  useEffect(() => { const k = e => { if (e.key === "Escape") onFechar(); }; document.addEventListener("keydown", k); document.body.classList.add("sem-rolagem");
+  // Esc ou clique fora com texto digitado que ainda está no campo (o já salvo sai da tela): avisa antes de jogar fora (a segunda vez fecha). O × e o "Voltar" fecham na hora, como sempre
+  const caixa = useRef(null), mexeu = useRef(new Set()), pediu = useRef(false), fechar = useRef(null), [aviso, setAviso] = useState(false);
+  fechar.current = () => { if (![...mexeu.current].some(e => e.isConnected && e.value) || pediu.current) return onFechar(); pediu.current = true; setAviso(true); };
+  useEffect(() => { const el = caixa.current, quem = document.activeElement; if (el && !el.contains(quem)) el.focus({ preventScroll: true });
+    return () => { if (quem && quem.isConnected && quem.focus && quem !== document.body) quem.focus({ preventScroll: true }); }; }, []);
+  useEffect(() => { const k = e => { if (e.key !== "Escape" || e.defaultPrevented) return; const t = document.querySelectorAll("[role=dialog].modal"); if (t[t.length - 1] === caixa.current) fechar.current(); }; document.addEventListener("keydown", k); document.body.classList.add("sem-rolagem");
     return () => { document.removeEventListener("keydown", k); document.body.classList.remove("sem-rolagem"); }; }, []);
   // só fecha se o clique COMEÇOU no fundo: arrastar para selecionar texto de um campo e soltar fora da janela não fecha mais
   const comecouNoFundo = useRef(false);
-  return html`<div class="fundo-modal" onPointerDown=${e => { comecouNoFundo.current = e.target === e.currentTarget; }} onClick=${e => { if (e.target === e.currentTarget && comecouNoFundo.current) onFechar(); comecouNoFundo.current = false; }}>
-    <div class=${"modal" + (largo ? " largo" : "")} role="dialog" aria-modal="true" aria-label=${titulo}>
-      <div class="modal-topo"><h2>${titulo}</h2><button type="button" class="fechar" aria-label="Fechar" onClick=${onFechar}>×</button></div>${children}</div></div>`;
+  return html`<div class="fundo-modal" onPointerDown=${e => { comecouNoFundo.current = e.target === e.currentTarget; }} onClick=${e => { if (e.target === e.currentTarget && comecouNoFundo.current) fechar.current(); comecouNoFundo.current = false; }}>
+    <div class=${"modal" + (largo ? " largo" : "")} role="dialog" aria-modal="true" aria-label=${titulo} tabindex="-1" ref=${caixa}
+      onInput=${e => { if (/^(textarea|text|tel|email|number)$/.test(e.target.type) && !/busca/.test(e.target.id || "")) mexeu.current.add(e.target); pediu.current = false; if (aviso) setAviso(false); }}>
+      <div class="modal-topo"><h2>${titulo}</h2><button type="button" class="fechar" aria-label="Fechar" onClick=${onFechar}>×</button></div>
+      ${aviso ? html`<div class="aviso modal-perde" role="alert"><span>O que você digitou ainda não foi salvo.</span><button type="button" class="btn btn-sm" onClick=${onFechar}>Fechar sem salvar</button></div>` : null}${children}</div></div>`;
 }
 /** Imagem guardada no Supabase Storage (URL assinada temporária) */
 export function Foto({ caminho, alt, ...resto }) {

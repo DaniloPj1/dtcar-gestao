@@ -130,8 +130,8 @@ export const pode = (perfil, acao) => {
     orcar: ["admin", "consultor"],
     aprovar: ["admin", "consultor"],
     entregar: ["admin", "consultor"],
-    executar: ["admin", "consultor", "mecanico"],
-    entrada: ["admin", "consultor", "mecanico"],
+    executar: ["admin", "consultor"], // 23/12/2026: mecânico não altera O.S.; ele aponta o serviço pelo app (v103)
+    entrada: ["admin", "consultor"],
     cadastrar: ["admin", "consultor"],
     excluir: ["admin"],
     ajustes: ["admin"],

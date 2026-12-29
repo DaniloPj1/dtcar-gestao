@@ -14,6 +14,18 @@ for (const a of ["aprovar", "recusar", "excluir", "whatsapp_enviar_direto", "orc
   "movimentar_estoque", "produto", "whatsapp_enviar", "email_enviar", "saldo", "completa", "consultar", "transferir", ""]) {
   confere("403 para a ação " + (a || "(vazia)"), lanca(() => classificar({ acao: a })) instanceof Proibido);
 }
+confere("vigia_camera_pulso: só sinal de vida, campos e tipos conferidos", classificar({ acao: "vigia_camera_pulso", manual: true, vigiando: "manual", camera_ok: true, camera_sem_s: 0 }) === "vigia_camera_pulso"
+  && classificar({ acao: "vigia_camera_pulso" }) === "vigia_camera_pulso"
+  && lanca(() => classificar({ acao: "vigia_camera_pulso", manual: "sim" })) instanceof PedidoRuim
+  && lanca(() => classificar({ acao: "vigia_camera_pulso", vigiando: "sempre" })) instanceof PedidoRuim
+  && lanca(() => classificar({ acao: "vigia_camera_pulso", camera_sem_s: -1 })) instanceof PedidoRuim
+  && lanca(() => classificar({ acao: "vigia_camera_pulso", texto: "oi" })) instanceof PedidoRuim);
+confere("vigia_camera_aviso: só texto e PDF pequeno, sem escolher número", classificar({ acao: "vigia_camera_aviso", texto: "Pessoa na oficina" }) === "vigia_camera_aviso"
+  && classificar({ acao: "vigia_camera_aviso", texto: "ok ok", pdf_b64: "JVBERi0=", nome: "fotos.pdf" }) === "vigia_camera_aviso"
+  && lanca(() => classificar({ acao: "vigia_camera_aviso", texto: "oi oi", telefone: "5527999990000" })) instanceof PedidoRuim
+  && lanca(() => classificar({ acao: "vigia_camera_aviso", texto: "x" })) instanceof PedidoRuim
+  && lanca(() => classificar({ acao: "vigia_camera_aviso", texto: "ok ok", pdf_b64: "<script>" })) instanceof PedidoRuim
+  && lanca(() => classificar({ acao: "vigia_camera_aviso", texto: "ok ok", nome: "../x.pdf" })) instanceof PedidoRuim);
 confere("email_buscar: só leitura, campos e limites conferidos", classificar({ acao: "email_buscar", dias: 2 }) === "email_buscar"
   && classificar({ acao: "email_buscar" }) === "email_buscar"
   && lanca(() => classificar({ acao: "email_buscar", dias: 99 })) instanceof PedidoRuim
@@ -190,6 +202,19 @@ const base = () => ({
   await br.rpc("agente_fazer", { p_acao: "alterar_os", p: { acao: "cancelar" } }); await br.rpc("agente_fazer", { p_acao: "alterar_os", p: { itens_remover: ["a"] } });
   await br.rpc("agente_fazer", { p_acao: "alterar_os", p: { dados: { tecnico: "a" } } });
   confere("banco restrito: baixa e desfazer em funções próprias; técnico segue na dele", rr.join() === "jarvis_receber_os,jarvis_fazer_desfazer,jarvis_fazer_desfazer,jarvis_fazer_desfazer,jarvis_fazer_os_tecnico", rr.join());
+}
+
+// ---------- vigia do WhatsApp (v99): só situação, só leitura
+{
+  confere("whatsapp_situacao passa; qualquer campo a mais: 400", classificar({ acao: "whatsapp_situacao" }) === "whatsapp_situacao"
+    && lanca(() => classificar({ acao: "whatsapp_situacao", telefone: "1" })) instanceof PedidoRuim);
+  for (const a of ["whatsapp_conversas", "whatsapp_ler", "whatsapp_enviar", "whatsapp_cancelar"]) confere("403 para " + a, lanca(() => classificar({ acao: a })) instanceof Proibido);
+  const rp: string[] = [];
+  const dw: any = { adm: { rpc: (f: string) => { rp.push(f); return Promise.resolve({ data: { situacao: "conectado", nao_lidas: 2 }, error: null }); } } };
+  const x: any = await G.whatsappSituacao({ acao: "whatsapp_situacao" }, dw);
+  confere("whatsapp_situacao chama só a função de leitura sem dado pessoal", rp.join() === "jarvis_whatsapp_situacao" && x.ok === true && x.situacao === "conectado");
+  const ruim: any = await G.whatsappSituacao({}, { adm: { rpc: () => Promise.resolve({ data: null, error: { message: "segredo interno" } }) } });
+  confere("erro do banco não vaza a mensagem", ruim.ok === false && !/segredo/.test(JSON.stringify(ruim)));
 }
 
 // ---------- cadastro (v89): só criar

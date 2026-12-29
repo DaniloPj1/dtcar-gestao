@@ -1,0 +1,163 @@
+{
+  "versao": 1,
+  "atualizado": "2026-12-29T19:43:12-03:00",
+  "apps": [
+    {
+      "id": "central",
+      "pacote": "br.com.dtcarcentroautomotivo.centralapps",
+      "nome": "Central de Apps",
+      "resumo": "Instala e atualiza os seus aplicativos",
+      "descricao": "A loja dos seus apps. Mostra o que está instalado, baixa e atualiza com um toque, confere cada arquivo antes de instalar e traz um painel com as leituras do celular.",
+      "categoria": "Sistema",
+      "versao": "1.2.0",
+      "codigo": 4,
+      "tamanho": 87915,
+      "sha256": "cf6bcb6469008bfa29d754188f2b1016ab57f7febeb53be7dcb9ba4c365e99fa",
+      "certificado": "ee5565e6da29c6f9cd16578e1abe4b490787fba33669e8ce47ea53d537b333e8",
+      "url": "https://gestao.dtcarcentroautomotivo.com.br/apps/CentralDeApps-4.apk",
+      "minSdk": 26,
+      "data": "2026-12-29",
+      "novidades": [
+        "Barra de andamento no download e na instalação, com porcentagem",
+        "Se o Android cancelar a instalação sozinho, a Central tenta de novo pedindo a sua confirmação",
+        "Quando a instalação falha, mostra o motivo que o Android informou"
+      ],
+      "icone": "https://gestao.dtcarcentroautomotivo.com.br/apps/icones/central.png",
+      "situacao": "disponivel"
+    },
+    {
+      "id": "pdfleve",
+      "pacote": "br.com.dtcarcentroautomotivo.pdfleve",
+      "nome": "PDF Leve",
+      "resumo": "Ler, marcar e assinar PDF, sem o PC",
+      "descricao": "Abre PDF sem internet. Grifa, escreve, desenha e assina; gira, tira e junta páginas; imprime no Wi-Fi ou manda para a impressora da oficina.",
+      "categoria": "Documentos",
+      "versao": "1.0.0",
+      "codigo": 1,
+      "tamanho": 1643203,
+      "sha256": "79a7bf9f238b04ebe90068528e7911d645a0f6445f9df5165c5f36498e2c46e2",
+      "certificado": "ee5565e6da29c6f9cd16578e1abe4b490787fba33669e8ce47ea53d537b333e8",
+      "url": "https://gestao.dtcarcentroautomotivo.com.br/apps/PDFLeve-1.apk",
+      "minSdk": 26,
+      "data": "2026-12-29",
+      "novidades": [
+        "Primeira versão",
+        "Grifar, texto, desenho e assinatura",
+        "Girar, tirar, juntar e extrair páginas"
+      ],
+      "icone": "https://gestao.dtcarcentroautomotivo.com.br/apps/icones/pdfleve.png",
+      "situacao": "disponivel"
+    },
+    {
+      "id": "officeleve",
+      "pacote": "br.com.dtcarcentroautomotivo.officeleve",
+      "nome": "Office Leve",
+      "resumo": "Word, Excel e PowerPoint no celular",
+      "descricao": "Abre Word, Excel e PowerPoint sem internet. Corrige texto no Word e células no Excel; o PowerPoint é só para ver. Não recalcula fórmulas.",
+      "categoria": "Documentos",
+      "versao": "1.0.0",
+      "codigo": 1,
+      "tamanho": 148891,
+      "sha256": "dc233d5fd4bc121a77148c3db0116d90251fa192e512e4085f4af317e0c02119",
+      "certificado": "ee5565e6da29c6f9cd16578e1abe4b490787fba33669e8ce47ea53d537b333e8",
+      "url": "https://gestao.dtcarcentroautomotivo.com.br/apps/OfficeLeve-1.apk",
+      "minSdk": 26,
+      "data": "2026-12-29",
+      "novidades": [
+        "Primeira versão",
+        "Ler Word, Excel, PowerPoint, CSV e texto",
+        "Editar texto do Word e células do Excel"
+      ],
+      "icone": "https://gestao.dtcarcentroautomotivo.com.br/apps/icones/officeleve.png",
+      "situacao": "disponivel"
+    },
+    {
+      "id": "fotosleve",
+      "pacote": "br.com.dtcarcentroautomotivo.fotosleve",
+      "nome": "Fotos Leve",
+      "resumo": "Galeria rápida de fotos e vídeos",
+      "descricao": "Fotos por dia e mês, álbuns, favoritos, busca, lixeira e a tela Espaço, que mostra o que está ocupando o celular. Não edita fotos.",
+      "categoria": "Fotos",
+      "versao": "1.2.0",
+      "codigo": 3,
+      "tamanho": 133201,
+      "sha256": "317f192f34948522980df2749013a24df7af112d3589f8dea9cb41d055797a51",
+      "certificado": "ee5565e6da29c6f9cd16578e1abe4b490787fba33669e8ce47ea53d537b333e8",
+      "url": "https://gestao.dtcarcentroautomotivo.com.br/apps/FotosLeve-3.apk",
+      "minSdk": 26,
+      "data": "2026-12-29",
+      "novidades": [
+        "Tela Espaço: armazenamento, memória e os maiores arquivos",
+        "Mostra quanto foi liberado ao apagar",
+        "Tamanho das fotos selecionadas"
+      ],
+      "icone": "https://gestao.dtcarcentroautomotivo.com.br/apps/icones/fotosleve.png",
+      "situacao": "disponivel"
+    },
+    {
+      "id": "impressao",
+      "pacote": "br.com.dtcarcentroautomotivo.impressao",
+      "nome": "Central de Impressão",
+      "resumo": "Manda arquivos para a impressora da oficina",
+      "descricao": "Envia PDF, foto e texto do celular para o PC da oficina imprimir, também de fora pelo Tailscale.",
+      "categoria": "Oficina",
+      "versao": "1.4.1",
+      "codigo": 5,
+      "tamanho": 103235,
+      "sha256": "6bb63f370a7aa23a60f0083e574fb3779870f9aec5b84926ca3f830cb62c28ca",
+      "certificado": "ee5565e6da29c6f9cd16578e1abe4b490787fba33669e8ce47ea53d537b333e8",
+      "url": "https://gestao.dtcarcentroautomotivo.com.br/apps/CentralDeImpressao-5.apk",
+      "minSdk": 26,
+      "data": "2026-12-29",
+      "novidades": [
+        "Versão atual do app da impressora"
+      ],
+      "icone": "https://gestao.dtcarcentroautomotivo.com.br/apps/icones/impressao.png",
+      "situacao": "disponivel"
+    },
+    {
+      "id": "dtcar",
+      "pacote": "br.com.dtcarcentroautomotivo.gestao",
+      "nome": "DTCar",
+      "resumo": "O sistema da oficina no celular",
+      "descricao": "O DTCar Gestão no celular: placa, óleo, orçamento, agenda e os serviços do pátio. Precisa de internet e de login.",
+      "categoria": "Oficina",
+      "grupo": "dtcar",
+      "versao": "1.6.0",
+      "codigo": 12,
+      "tamanho": 6724581,
+      "sha256": "c4ef681128a0a651dbce687c7fdd3f310813214af0e76b38060b713fb223d444",
+      "certificado": "271e16cf08c0f4321faeaf7c13ec819909a4bec8ca685185fadff11629c18fb1",
+      "url": "https://gestao.dtcarcentroautomotivo.com.br/app/download/DTCar-app.apk",
+      "minSdk": 22,
+      "data": "2026-12-29",
+      "novidades": [
+        "Versão atual do app do sistema"
+      ],
+      "icone": "https://gestao.dtcarcentroautomotivo.com.br/apps/icones/dtcar.png",
+      "situacao": "disponivel"
+    },
+    {
+      "id": "musicmovi",
+      "pacote": "com.musicmovi.app.dev",
+      "nome": "Music Movi",
+      "resumo": "Música e vídeo sem anúncios",
+      "descricao": "Toca música e vídeo sem anúncios.",
+      "categoria": "Música",
+      "grupo": "pessoal",
+      "versao": "2.9.2",
+      "codigo": 69,
+      "tamanho": 32292094,
+      "sha256": "2951ce6633ea5616c2e539e67cd481be3b61c74b83d4bfd3281ece95ef5e3297",
+      "certificado": "20cdfc539f7036c608e9435d1a50b5e9955d18b45cca3c2ed7cf5997edd8332a",
+      "url": "https://gestao.dtcarcentroautomotivo.com.br/apps/MusicMovi-69.apk",
+      "minSdk": 26,
+      "data": "2026-12-29",
+      "novidades": [
+        "Versão 2.9.2"
+      ],
+      "icone": "https://gestao.dtcarcentroautomotivo.com.br/apps/icones/musicmovi.png",
+      "situacao": "disponivel"
+    }
+  ]
+}

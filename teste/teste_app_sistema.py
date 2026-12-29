@@ -254,7 +254,7 @@ MEUS_SERV = [{'os_numero': 1920, 'ordem_id': 'o2', 'placa': 'ABC1D23', 'descrica
              {'os_numero': 1900, 'ordem_id': 'o1', 'placa': 'ABC1D23', 'descricao': 'SUBST. DE ÓLEO E FILTROS', 'fim': HOJE, 'ja': True, 'automatico': False, 'dividido_com': ''}]
 class Fake:
     sem_v66 = False   # banco sem o supabase/v66.sql (serviço sem O.S. ainda não ligado)
-    def __init__(s, papel='admin', ativo=True, acessos=None): s.papel, s.ativo, s.pedidos, s.refresh, s.n = papel, ativo, [], 'r0', 0; s.gravados = []; s.acessos = acessos; s.eventos = []; s.apont = []; s.vistos = []; s.orcs = json.loads(json.dumps(ORCS)); s.funcao_pedido = []; s.rpc_meus = []; s.consultas_placa = []
+    def __init__(s, papel='admin', ativo=True, acessos=None): s.lidas_mec, s.lidas_abertas = set(), set(); s.papel, s.ativo, s.pedidos, s.refresh, s.n = papel, ativo, [], 'r0', 0; s.gravados = []; s.acessos = acessos; s.eventos = []; s.apont = []; s.vistos = []; s.orcs = json.loads(json.dumps(ORCS)); s.funcao_pedido = []; s.rpc_meus = []; s.consultas_placa = []
     def instalar(s, pg):
         def resp(route, corpo, st=200): route.fulfill(status=st, content_type='application/json', body=json.dumps(corpo), headers={'access-control-allow-origin': '*', 'access-control-allow-headers': '*'})
         def sessao(email='teste@dtcar.com'):
@@ -295,6 +295,12 @@ class Fake:
                 s.rpc_meus.append(json.loads(rq.post_data or '{}'))
                 if getattr(s, 'sem_v93', False): return resp(route, {'code': 'PGRST202', 'message': 'Could not find the function public.meus_servicos_quinzena(p_fim, p_inicio) in the schema cache'}, 404)
                 return resp(route, MEUS_SERV)
+            if '/rest/v1/mec_' in u: s.lidas_mec.add(u.split('/rest/v1/mec_')[1].split('?')[0]); u = u.replace('/rest/v1/mec_', '/rest/v1/')   # leituras do mecânico (visões sem valores, v102)
+            elif s.papel == 'mecanico' and rq.method == 'GET' and re.search(r'/rest/v1/(ordens|os_itens|orcamentos|orcamento_itens|produtos|eventos|config)\?', u): s.lidas_abertas.add(u.split('/rest/v1/')[1].split('?')[0]); return resp(route, None if '/config' in u else [])   # como o banco faz (v103)
+            if '/rest/v1/rpc/os_itens_feitos' in u:
+                d = json.loads(rq.post_data or '{}'); s.gravados.append(('os_itens_feitos', d)); return resp(route, len(d['p_itens']))
+            if '/rest/v1/rpc/veiculo_entrada' in u:
+                d = json.loads(rq.post_data or '{}'); s.gravados.append(('veiculos', {'id': d['p_veiculo'], 'cliente_id': d['p_cliente'], 'km_atual': d['p_km']})); return resp(route, {**VEI[0], 'km_atual': d['p_km']})
             if '/rest/v1/rpc/apontamento_visto' in u:
                 d = json.loads(rq.post_data or '{}'); s.vistos.append(d.get('p_id'))
                 for a in s.apont:
@@ -460,6 +466,7 @@ try:
         # Agendar deixou de valer para o mecânico (revisão do Codex, 23/11/2026): o banco recusa a gravação desse papel,
         # então a tela nem é oferecida — melhor que um formulário que nunca grava.
         t(rotulos(pg) == ['Óleo e filtros'], 'mecânico dentro do horário entra, sem a tela Agendar (o banco recusa esse papel)')
+        t(not f.lidas_abertas and {'ordens', 'produtos', 'config', 'orcamentos'} <= f.lidas_mec, 'mecânico só lê as visões sem valores: %s / %s' % (f.lidas_mec, f.lidas_abertas))
         pg.goto(URL + '#/agendar'); pg.wait_for_timeout(600)
         t(pg.locator('#ag-nome').count() == 0, 'tentar abrir Agendar pela rota cai no Início'); ctx.close()
         f = Fake('mecanico', True, {UID: {'entra': True, 'telas': ['oleo', 'orcamento']}}); ctx, pg, er = abrir(br, f, URL, plugin=False); entrar(pg)
@@ -694,7 +701,7 @@ try:
         t(f.apont[-1]['situacao'] == 'andamento' and f.apont[-1]['pausas'][0].get('retomado_em'), 'retomar fecha a pausa')
         pg.click('[data-finalizar]'); pg.wait_for_selector('#sv-fim-ok'); pg.check('[data-feito="i2"]'); pg.select_option('[data-resp="i3"]', 'outra-pessoa'); pg.click('#sv-fim-ok'); pg.wait_for_timeout(800)
         ap = f.apont[-1]; t(ap['situacao'] == 'finalizado' and ap['fim'] and ap['itens_executados'] == ['i2'] and ap['indicacoes'][0]['para_id'] == 'outra-pessoa' and ap['indicacoes'][0]['descricao'] == 'PASTILHAS DE FREIO DIANTEIRAS', 'finalizar grava itens executados e a indicação do responsável: %s' % ap)
-        t(any(tb == 'os_itens' and any(x.get('executado') is True and x.get('id') == 'i2' and 'valor_unit' not in x and 'aprovado' not in x for x in (c if isinstance(c, list) else [c])) for tb, c in f.gravados), 'o item feito fica marcado como executado na O.S. (só a coluna executado, sem preço)')
+        t(any(tb == 'os_itens_feitos' and c == {'p_ordem': 'o2', 'p_itens': ['i2']} for tb, c in f.gravados) and not f.tabela('os_itens'), 'o item feito fica marcado como executado na O.S. (só a marca; o item não é regravado): %s' % f.gravados[-3:])
         t(pg.locator('[data-pausar]').count() == 0 and pg.locator('[data-finalizar]').count() == 0, 'depois de finalizar não há serviço aberto')
         # indicação recebida: aviso com OK (marca como visto)
         f.apont.append({'id': 'ap-x', 'ordem_id': 'o2', 'os_numero': 1920, 'perfil_id': 'outra-pessoa', 'perfil_nome': 'Beto Mecânico', 'situacao': 'finalizado', 'inicio': '2026-11-16T12:00:00Z', 'fim': '2026-11-16T13:00:00Z', 'motivo_pausa': '', 'pausas': [], 'itens_executados': [], 'indicacoes': [{'item_id': 'i3', 'descricao': 'ALINHAMENTO', 'para_id': UID, 'para_nome': 'Fulano de Teste', 'em': '2026-11-16T13:00:00Z', 'visto_em': None}]})

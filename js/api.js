@@ -3,7 +3,7 @@ import { local, erroDeRede, semTabelaComissao, semTabelaApontamentos, semV66 } f
 import { replicaDisponivel, replicaPronta, replicaProntaJa, leitorLocal as L, tabelaLocal, removerLocal, gravarLocal, trocarOrdemLocal } from "./replica.js";
 import { versaoOS, tocarOS } from "./fila.js";
 import { alterarOrdemOffline, salvarItensOffline, eventoOffline, iguais, temPendente, comTrava, podeAlterarSemInternet } from "./alteracoes.js";
-import { MAIUSC } from "./maiusculas.js";
+import { MAIUSC, itemMaiusc } from "./maiusculas.js";
 
 const LS_CONEXAO = "dtcar-conexao";
 export function conexao() {
@@ -71,6 +71,13 @@ function fetchComLimite(url, opts = {}) {
     .catch(e => { clearTimeout(t); ativos.delete(ctl); if (opts.signal && opts.signal.aborted) throw e; throw semConexao(e && e.name === "AbortError" ? "tempo esgotado" : "sem resposta do servidor"); });
 }
 
+// O mecânico não vê valores (v102/v103, pedido do Danilo em 23/12/2026): o banco só entrega a ele as visões mec_*, com as mesmas colunas e o dinheiro zerado.
+// Quem confere o login é o banco; aqui só se escolhe de onde ler. As tabelas de dinheiro sem visão (recibos, parcelas, boletos…) voltam vazias para ele.
+const VISAO_MEC = ["ordens", "os_itens", "orcamentos", "orcamento_itens", "produtos", "servicos", "eventos", "config"];
+let ehMecanico = false;
+export const definirPapel = papel => { ehMecanico = papel === "mecanico"; };
+export const loginDeMecanico = () => ehMecanico;
+
 function criarApiSupabase() {
   const cx = conexao();
   if (!cx || !window.supabase) return null;
@@ -81,6 +88,8 @@ function criarApiSupabase() {
     : k === "catch" ? f => Promise.reject(semConexao("sem internet")).catch(f) : () => p, apply: () => p }); return p; };
   for (const [obj, nome] of [[sb, "from"], [sb, "rpc"], [sb.storage, "from"]]) { const orig = obj[nome].bind(obj); obj[nome] = (...a) => semRede ? recusa() : orig(...a); }
   const ok = r => { if (r.error) throw traduzErro(r.error); return r.data; };
+  // leitura (select) do mecânico vai para a visão; gravar continua na tabela, onde o banco decide
+  { const de = sb.from; sb.from = nome => { const q = de(nome); if (!ehMecanico || !VISAO_MEC.includes(nome) || semRede) return q; q.select = (...a) => de("mec_" + nome).select(...a); return q; }; }
   const COLS_ZAP = "id,situacao,numero,dono,detalhe,ultimo_teste,atualizado_em,qr_svg,dono_ate,motor_chave_em,motor_visto,motor_info,pedido"; // WhatsApp (v24)
   const urls = new Map();
   // por chave (id > último): exclusões entre uma página e outra não fazem pular linhas (o "offset" pulava)
@@ -144,7 +153,7 @@ function criarApiSupabase() {
       sair: async () => { try { await Promise.race([sb.auth.signOut({ scope: "local" }), new Promise(r => setTimeout(r, 4000))]); } catch (e) {}
         try { for (const k of Object.keys(localStorage)) if (/^sb-.*-auth-token$/.test(k)) localStorage.removeItem(k); } catch (e) {} },
     },
-    meuPerfil: async uid => ok(await sb.from("perfis").select("*").eq("id", uid).maybeSingle()),
+    meuPerfil: async uid => { const p = ok(await sb.from("perfis").select("*").eq("id", uid).maybeSingle()); if (p) definirPapel(p.papel); return p; },
     /** v50: lista do técnico responsável da O.S. (funcionários ativos + acessos sem ficha); sem o v50, null (a tela usa a lista antiga) */
     tecnicos: async () => { const r = await sb.rpc("tecnicos_lista"); if (r.error && /tecnicos_lista|schema cache|PGRST202|404/i.test(r.error.message || "")) return null; return ok(r) || []; },
     /** v50: desconto da O.S. numa transação (parcelas a receber acompanham); gravar=false só mostra o que aconteceria */
@@ -175,6 +184,8 @@ function criarApiSupabase() {
     temV91: () => temV91,
     // cadastros em letras maiúsculas (regra do Danilo, 15/11/2026): nome do cliente e descrição de produtos e serviços, o que quer que a tela mande
     clientes: { ...tabela("clientes"), salvar: async obj => tabela("clientes").salvar(typeof obj.nome === "string" ? { ...obj, nome: MAIUSC(obj.nome) } : obj) },
+    /** entrada do carro pelo app: sobe o KM e põe o dono se faltar, sem abrir o cadastro para o mecânico alterar (v102) */
+    veiculoEntrada: async (id, clienteId, km) => ok(await sb.rpc("veiculo_entrada", { p_veiculo: id, p_cliente: clienteId || null, p_km: km || 0 })),
     veiculos: tabela("veiculos"),
     produtos: { ...tabela("produtos"), salvar: async obj => tabela("produtos").salvar(typeof obj.descricao === "string" ? { ...obj, descricao: MAIUSC(obj.descricao) } : obj),
       // grupos de produtos: troca a categoria de vários produtos de uma vez (renomear/juntar grupos ou marcar itens na lista); uma instrução só
@@ -343,14 +354,14 @@ function criarApiSupabase() {
     notas: {
       existe: async chave => chave ? ok(await sb.from("notas_entrada").select("id,numero,criado_em,usuario_nome").eq("chave", chave).maybeSingle()) : null,
       listar: async () => ok(await sb.from("notas_entrada").select("id,chave,numero,serie,fornecedor_id,emissao,valor_total,usuario_nome,criado_em,itens").order("criado_em", { ascending: false }).limit(200)),
-      importar: async p => ok(await sb.rpc("importar_nfe", { p })),
+      importar: async p => ok(await sb.rpc("importar_nfe", { p: { ...p, itens: (p.itens || []).map(i => i.novo ? { ...i, novo: itemMaiusc(i.novo) } : i) } })),
     },
     vendas: {
       listar: async ({ de, ate } = {}) => { let q = sb.from("vendas").select("*"); if (de) q = q.gte("criado_em", de); if (ate) q = q.lt("criado_em", ate); return ok(await q.order("numero", { ascending: false }).limit(1000)); },
       /** o período inteiro, sem o teto de 1.000 (Painel Financeiro, DRE e Inteligência leem o ano todo) */
       periodo: async ({ de, ate } = {}) => todos(() => { let q = sb.from("vendas").select("*"); if (de) q = q.gte("criado_em", de); if (ate) q = q.lt("criado_em", ate); return q.order("numero"); }),
       uma: async id => { const v = ok(await sb.from("vendas").select("*").eq("id", id).single()); v.itens = ok(await sb.from("venda_itens").select("*").eq("venda_id", id).order("posicao")); return v; },
-      finalizar: async p => ok(await sb.rpc("finalizar_venda", { p })),
+      finalizar: async p => ok(await sb.rpc("finalizar_venda", { p: { ...p, itens: (p.itens || []).map(itemMaiusc) } })),
       cancelar: async (id, motivo) => ok(await sb.rpc("cancelar_venda", { p_id: id, p_motivo: motivo || "" })),
     },
     contas: {
@@ -378,7 +389,7 @@ function criarApiSupabase() {
       listar: async () => todos(() => sb.from("orcamentos").select("*").order("numero", { ascending: false })),
       um: async id => { const o = ok(await sb.from("orcamentos").select("*").eq("id", id).maybeSingle()); if (!o) return null;
         return { ...o, itens: ok(await sb.from("orcamento_itens").select("*").eq("orcamento_id", id).order("posicao")) }; },
-      salvar: async orc => ok(await sb.rpc("orcamento_salvar", { p: orc })),
+      salvar: async orc => ok(await sb.rpc("orcamento_salvar", { p: Array.isArray(orc.itens) ? { ...orc, itens: orc.itens.map(itemMaiusc) } : orc })),
       /** v53: aprova e vira O.S. (itensFora = ids que o cliente NÃO aprovou). gravar = false só confere e devolve o resumo */
       aprovar: async (id, { itensFora = [], por = "", forma = "", gravar = false } = {}) => ok(await sb.rpc("orcamento_aprovar", { p_orcamento: id, p_itens_fora: itensFora, p_por: por, p_forma: forma, p_gravar: gravar })),
       excluir: async id => { ok(await sb.from("orcamentos").delete().eq("id", id)); },
@@ -471,6 +482,12 @@ function criarApiSupabase() {
         if (r.error && /comissao_lancar|schema cache|PGRST202|404/i.test(r.error.message || "")) throw new Error("A comissão ainda não foi ligada: falta rodar o supabase/v61.sql no banco.");
         return ok(r); },
       cancelar: async (id, motivo = "") => ok(await sb.rpc("comissao_cancelar", { p_id: id, p_motivo: motivo })),
+      /** ajustes antes de lançar (v107): percentual digitado, serviço desmarcado e O.S. puxada, iguais em todos os computadores */
+      ajustes: async inicio => ok(await sb.from("comissao_ajustes").select("funcionario_id,item_id,pct,fora,puxado").eq("inicio", inicio).limit(5000)) || [],
+      /** só a coluna que veio na linha (pct, fora ou puxado) é gravada; o resto da linha fica como está */
+      salvarAjustes: async (inicio, linhas) => { if (linhas.length) ok(await sb.from("comissao_ajustes")
+        .upsert(linhas.map(l => ({ inicio, ...l })), { onConflict: "inicio,funcionario_id,item_id" }).select("id")); },
+      tirarPuxados: async (inicio, itens) => { if (itens.length) ok(await sb.from("comissao_ajustes").update({ puxado: false }).eq("inicio", inicio).in("item_id", itens).select("id")); },
     },
     agenda: {
       listar: async ({ de, ate } = {}) => todos(() => { let q = sb.from("agendamentos").select("*"); if (de) q = q.gte("data", de); if (ate) q = q.lte("data", ate);
@@ -841,12 +858,14 @@ function criarApiSupabase() {
     excluirOrdem: async id => { const r = await sb.rpc("excluir_ordem", { p_id: id });
       if (r.error && /excluir_ordem|schema cache|PGRST202|404/i.test(r.error.message || "")) return ok(await sb.from("ordens").delete().eq("id", id));
       return ok(r); },
+    /** marca serviços como executados, e só isso (v102): o app não manda o item inteiro nem precisa poder alterar a O.S. Devolve quantos marcou */
+    itensFeitos: async (ordemId, ids) => ids.length ? ok(await sb.rpc("os_itens_feitos", { p_ordem: ordemId, p_itens: ids })) : 0,
     salvarItens: async (ordemId, itens, removidos) => {
       if (removidos && removidos.length) ok(await sb.from("os_itens").delete().in("id", removidos));
       if (!itens.length) return [];
       // O upsert em lote do Supabase usa a união das colunas de todas as linhas e grava NULL no que falta numa linha. Item novo (sem criado_em)
       // junto de item já salvo (com criado_em) dava "null value in column criado_em". Cada grupo de linhas com as mesmas colunas vai num pedido.
-      const linhas = itens.map((i, n) => ({ ...Object.fromEntries(Object.entries(i).filter(([k, v]) => !k.startsWith("_") && v !== undefined)), ordem_id: ordemId, posicao: i.posicao ?? n }));
+      const linhas = itens.map(itemMaiusc).map((i, n) => ({ ...Object.fromEntries(Object.entries(i).filter(([k, v]) => !k.startsWith("_") && v !== undefined)), ordem_id: ordemId, posicao: i.posicao ?? n }));
       const grupos = new Map();
       for (const l of linhas) { const k = Object.keys(l).sort().join(","); if (!grupos.has(k)) grupos.set(k, []); grupos.get(k).push(l); }
       const saida = [];
@@ -965,6 +984,8 @@ function comBancoDoPC(a) {
       // lançada, senão volta a calcular a comissão automática por cima do que já foi lançado
       lancamentos: ler(a.comissao.lancamentos, L.comissoes), itens: ler(a.comissao.itens, L.comissaoItens),
       lancar: soOnline(a.comissao.lancar, "Sem conexão com a internet: a comissão só pode ser lançada com internet."),
+      salvarAjustes: soOnline(a.comissao.salvarAjustes, "Sem conexão com a internet: as alterações da comissão ainda não foram salvas."),
+      tirarPuxados: soOnline(a.comissao.tirarPuxados, "Sem conexão com a internet: tente de novo quando a internet voltar."),
       cancelar: soOnline(a.comissao.cancelar, "Sem conexão com a internet: o lançamento só pode ser cancelado com internet.") },
     agenda: { ...a.agenda, listar: ler(a.agenda.listar, L.agenda),
       salvar: soOnline(a.agenda.salvar, "Sem conexão com a internet: a agenda só pode ser alterada com internet."),

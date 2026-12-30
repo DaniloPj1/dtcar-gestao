@@ -70,6 +70,16 @@ export const FIGURAS = [
   { arq: "chevrolet-spin-2018-cinza.jpg", chaves: ["chevrolet", "spin"], cor: "cinza", anos: [2018, 2026] },
   { arq: "chevrolet-tracker-2020-azul.jpg", chaves: ["chevrolet", "tracker"], cor: "azul", anos: [2020, 2026] },
   { arq: "chevrolet-trailblazer-2012-branco.jpg", chaves: ["chevrolet", "trailblazer"], cor: "branco", anos: [2012, 2022] },
+  // Onda 1 do Codex (30/12/2026): figuras geradas pela ponte, conferidas contra a geração do ano
+  { arq: "fiat-strada-2014-branco.jpg", chaves: ["fiat", "strada"], cor: "branco", anos: [2014, 2020] },
+  { arq: "volkswagen-gol-2009-prata.jpg", chaves: ["volkswagen", "gol"], cor: "prata", anos: [2009, 2012] },
+  { arq: "volkswagen-gol-2009-preto.jpg", chaves: ["volkswagen", "gol"], cor: "preto", anos: [2009, 2012] },
+  { arq: "chevrolet-onix-2020-branco.jpg", chaves: ["chevrolet", "onix"], cor: "branco", anos: [2020, 2026] },
+  { arq: "fiat-palio-2012-branco.jpg", chaves: ["fiat", "palio"], cor: "branco", anos: [2012, 2017] },
+  { arq: "toyota-corolla-2009-preto.jpg", chaves: ["toyota", "corolla"], cor: "preto", anos: [2009, 2014] },
+  { arq: "ford-ka-2018-branco.jpg", chaves: ["ford", "ka"], cor: "branco", anos: [2018, 2021] },
+  { arq: "fiat-siena-2008-prata.jpg", chaves: ["fiat", "siena"], cor: "prata", anos: [2008, 2012] },
+  { arq: "ford-fiesta-2013-branco.jpg", chaves: ["ford", "fiesta"], cor: "branco", anos: [2013, 2017] },
 ];
 
 /** Ano-modelo do cadastro ("2005/2006" → 2006; "2015" → 2015; vazio → 0). */

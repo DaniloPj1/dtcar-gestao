@@ -32,17 +32,17 @@ confere("Hilux 2014 prata", f({ marca: "Toyota", modelo: "HILUX CD4X4 SRV", ano:
 // --- a figura segue a GERAÇÃO do ano cadastrado; fora da faixa, melhor nenhuma que a errada
 confere("S10 2015 → frente 2012-2016", f({ marca: "Chevrolet", modelo: "S10 LT", ano: "2014/2015", cor: "Branca" }), "chevrolet-s10-2013-branco.jpg");
 confere("S10 2018 → frente 2017-2020", f({ marca: "Chevrolet", modelo: "S10 LS", ano: "2018", cor: "Prata" }), "chevrolet-s10-2017-prata.jpg");
-confere("S10 2023: geração sem figura ainda", f({ marca: "Chevrolet", modelo: "S10 LS DD4", ano: "2022/2023", cor: "Branca" }), "");
+confere("S10 2023 → facelift 2021+ (onda 2)", f({ marca: "Chevrolet", modelo: "S10 LS DD4", ano: "2022/2023", cor: "Branca" }), "chevrolet-s10-2021-branco.jpg");
 confere("Hilux 2020 → frente 2016-2020", f({ marca: "Toyota", modelo: "HILUX SRX", ano: "2020", cor: "Branca" }),
   "toyota-hilux-2016-branco.jpg");
 confere("Hilux 2017 preta: cor exata", f({ marca: "Toyota", modelo: "HILUX CD4X4 SRV", ano: "2017", cor: "Preta" }),
   "toyota-hilux-2016-preto.jpg");
 // a reestilização de 2021 mudou grade e faróis: sem figura até ter a imagem certa
-confere("Hilux 2023: reestilizada sem figura ainda", f({ marca: "Toyota", modelo: "HILUX 2.8 DIESEL", ano: "2023", cor: "Branca" }), "");
+confere("Hilux 2023 → frente 2021+ (onda 2)", f({ marca: "Toyota", modelo: "HILUX 2.8 DIESEL", ano: "2023", cor: "Branca" }), "toyota-hilux-2021-branco.jpg");
 // a geração 2005-2015 continua valendo para os anos dela
 confere("Hilux 2014 continua na frente antiga", f({ marca: "Toyota", modelo: "HILUX CD4X4 SRV", ano: "2014/2015", cor: "Branco" }),
   "toyota-hilux-2013-branco.jpg");
-confere("Uno novo 2012 não ganha figura do Mille", f({ marca: "Fiat", modelo: "UNO VIVACE", ano: "2012", cor: "Branca" }), "");
+confere("Uno novo 2012 → figura do Novo Uno, não do Mille", f({ marca: "Fiat", modelo: "UNO VIVACE", ano: "2012", cor: "Branca" }), "fiat-uno-novo-2010-branco.jpg");
 
 // --- Chevrolet da folha de 29/11/2026
 confere("Onix 2018 vermelho", f({ marca: "Chevrolet", modelo: "ONIX LT", ano: "2018", cor: "Vermelha" }), "chevrolet-onix-2012-vermelho.jpg");
@@ -60,7 +60,7 @@ confere("Fox 2012 grafite → cinza", f({ marca: "Volkswagen", modelo: "FOX 1.0 
 confere("Cruze 2014 vermelho → branco (cor sem figura)", f({ marca: "Chevrolet", modelo: "CRUZE LT NB", ano: "2014", cor: "Vermelha" }), "chevrolet-cruze-2012-branco.jpg");
 
 // --- quem não está no catálogo fica sem figura (sem silhueta: decisão do Danilo)
-confere("Amarok 2012 (ainda sem figura da geração)", f({ marca: "Volkswagen", modelo: "AMAROK CD 4X4 TREND", ano: "2011/2012", cor: "Cinza" }), "");
+confere("Amarok 2012 pré-facelift cinza (onda 2)", f({ marca: "Volkswagen", modelo: "AMAROK CD 4X4 TREND", ano: "2011/2012", cor: "Cinza" }), "volkswagen-amarok-2010-cinza.jpg");
 confere("CrossFox não ganha figura do Fox", f({ marca: "Volkswagen", modelo: "CROSSFOX", ano: "2012", cor: "Laranja" }), "");
 confere("sem veículo", figuraDoCarro(null), "");
 

@@ -46,7 +46,7 @@ confere("Uno novo 2012 não ganha figura do Mille", f({ marca: "Fiat", modelo: "
 
 // --- Chevrolet da folha de 29/11/2026
 confere("Onix 2018 vermelho", f({ marca: "Chevrolet", modelo: "ONIX LT", ano: "2018", cor: "Vermelha" }), "chevrolet-onix-2012-vermelho.jpg");
-confere("Onix 2021: geração nova sem figura", f({ marca: "Chevrolet", modelo: "ONIX", ano: "2021", cor: "Branca" }), "");
+confere("Onix 2021: figura da geração nova (onda 1 do Codex)", f({ marca: "Chevrolet", modelo: "ONIX", ano: "2021", cor: "Branca" }), "chevrolet-onix-2020-branco.jpg");
 confere("S10 DD4 2019 → cabine dupla", f({ marca: "Chevrolet", modelo: "S10 LS DD4", ano: "2019", cor: "Azul" }), "chevrolet-s10-2017-cd-azul.jpg");
 confere("S10 DS4 2019 → cabine simples", f({ marca: "Chevrolet", modelo: "S10 LS DS4", ano: "2019", cor: "Branca" }), "chevrolet-s10-2017-branco.jpg");
 confere("S10 2007 velha", f({ marca: "Chevrolet", modelo: "S10 CD", ano: "2007", cor: "Prata" }), "chevrolet-s10-1995-prata.jpg");

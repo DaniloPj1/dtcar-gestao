@@ -26,7 +26,7 @@ confere("ano vazio", anoModelo(""), 0);
 // --- os carros do pátio (dados reais das O.S. de 29/11/2026)
 confere("Uno Mille 2006 branca", f({ marca: "Fiat", modelo: "UNO MILLE FIRE FLEX", ano: "2005/2006", cor: "Branca" }), "fiat-uno-mille-branco.jpg");
 confere("Hilux 2015 branca", f({ marca: "Toyota", modelo: "HILUX", ano: "2015", cor: "Branca" }), "toyota-hilux-2013-branco.jpg");
-confere("Hilux CS4X4 2015 branca", f({ marca: "Toyota", modelo: "HILUX CS4X4", ano: "2015", cor: "Branca" }), "toyota-hilux-2013-branco.jpg");
+confere("Hilux cabine simples → sempre com carroceria de madeira", f({ marca: "Toyota", modelo: "HILUX CS4X4", ano: "2015", cor: "Branca" }), "toyota-hilux-2012-cs-madeira-branco.jpg");
 confere("Hilux 2014 prata", f({ marca: "Toyota", modelo: "HILUX CD4X4 SRV", ano: "2013/2014", cor: "Prata" }), "toyota-hilux-2013-prata.jpg");
 
 // --- a figura segue a GERAÇÃO do ano cadastrado; fora da faixa, melhor nenhuma que a errada
@@ -50,7 +50,7 @@ confere("Onix 2021: figura da geração nova (onda 1 do Codex)", f({ marca: "Che
 confere("S10 DD4 2019 → cabine dupla", f({ marca: "Chevrolet", modelo: "S10 LS DD4", ano: "2019", cor: "Azul" }), "chevrolet-s10-2017-cd-azul.jpg");
 confere("S10 DS4 2019 → cabine simples", f({ marca: "Chevrolet", modelo: "S10 LS DS4", ano: "2019", cor: "Branca" }), "chevrolet-s10-2017-branco.jpg");
 confere("S10 2007 velha", f({ marca: "Chevrolet", modelo: "S10 CD", ano: "2007", cor: "Prata" }), "chevrolet-s10-1995-prata.jpg");
-confere("Celta 2008: frente antiga sem figura", f({ marca: "Chevrolet", modelo: "CELTA", ano: "2008", cor: "Prata" }), "");
+confere("Celta 2008 → facelift 2007-2011 (onda 3)", f({ marca: "Chevrolet", modelo: "CELTA", ano: "2008", cor: "Prata" }), "chevrolet-celta-2007-prata.jpg");
 confere("Cruze sedã não ganha o hatch vermelho", f({ marca: "Chevrolet", modelo: "CRUZE LT NB", ano: "2014", cor: "Vermelha" }), "chevrolet-cruze-2012-branco.jpg");
 confere("Cruze Sport6 vermelho", f({ marca: "Chevrolet", modelo: "CRUZE SPORT6 LT", ano: "2014", cor: "Vermelha" }), "chevrolet-cruze-sport-2011-vermelho.jpg");
 

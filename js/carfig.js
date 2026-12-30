@@ -78,7 +78,7 @@ export const FIGURAS = [
   { arq: "fiat-palio-2012-branco.jpg", chaves: ["fiat", "palio"], cor: "branco", anos: [2012, 2017] },
   { arq: "toyota-corolla-2009-preto.jpg", chaves: ["toyota", "corolla"], cor: "preto", anos: [2009, 2014] },
   { arq: "ford-ka-2018-branco.jpg", chaves: ["ford", "ka"], cor: "branco", anos: [2018, 2021] },
-  { arq: "fiat-siena-2008-prata.jpg", chaves: ["fiat", "siena"], cor: "prata", anos: [2008, 2012] },
+  { arq: "fiat-siena-2008-prata.jpg", chaves: ["fiat", "siena"], cor: "prata", anos: [2008, 2021] },
   { arq: "ford-fiesta-2013-branco.jpg", chaves: ["ford", "fiesta"], cor: "branco", anos: [2013, 2017] },
   // Onda 2 do Codex (30/12/2026): prioridade do pátio + modelos mais comuns, conferidos geração a geração
   { arq: "chevrolet-celta-2000-preto.jpg", chaves: ["chevrolet", "celta"], cor: "preto", anos: [2000, 2006] },
@@ -141,12 +141,26 @@ export const FIGURAS = [
   { arq: "chevrolet-tracker-2013-branco.jpg", chaves: ["tracker"], cor: "branco", anos: [2013, 2020] },
   { arq: "fiat-strada-2021-branco.jpg", chaves: ["fiat", "strada"], cor: "branco", anos: [2021, 2026] },
   { arq: "ford-ranger-2020-branco.jpg", chaves: ["ford", "ranger"], cor: "branco", anos: [2020, 2023] },
-  { arq: "volkswagen-polo-2002-preto.jpg", chaves: ["polo"], cor: "preto", anos: [2002, 2008] },
+  { arq: "volkswagen-polo-2002-preto.jpg", chaves: ["polo"], cor: "preto", anos: [2002, 2006] },
   { arq: "ford-fiesta-2002-cinza.jpg", chaves: ["ford", "fiesta"], cor: "cinza", anos: [2002, 2012] },
   { arq: "toyota-sw4-2005-preto.jpg", chaves: ["hiluxsw"], cor: "preto", anos: [2005, 2008] },
   { arq: "toyota-sw4-2005-preto.jpg", chaves: ["hilux", "sw"], cor: "preto", anos: [2005, 2008] },
   { arq: "ford-ka-2014-branco.jpg", chaves: ["ford", "ka"], cor: "branco", anos: [2014, 2017] },
   { arq: "toyota-hilux-2012-cs-madeira-branco.jpg", chaves: ["toyota", "hilux", "cs"], cor: "branco", anos: [2005, 2015] },
+  // Onda 4 do Codex (30/12/2026): correções e últimos grupos
+  { arq: "ford-focus-2009-branco.jpg", chaves: ["focus"], cor: "branco", anos: [2009, 2013] },
+  { arq: "hyundai-hb20s-2013-branco.jpg", chaves: ["hb20s"], cor: "branco", anos: [2013, 2015] },
+  { arq: "hyundai-creta-2017-branco.jpg", chaves: ["creta"], cor: "branco", anos: [2017, 2020] },
+  { arq: "mitsubishi-l200-triton-2008-branco.jpg", chaves: ["l200", "triton"], cor: "branco", anos: [2008, 2016] },
+  { arq: "mitsubishi-l200-triton-2008-cinza.jpg", chaves: ["l200", "triton"], cor: "cinza", anos: [2008, 2016] },
+  { arq: "volkswagen-voyage-2015-branco.jpg", chaves: ["volkswagen", "voyage"], cor: "branco", anos: [2015, 2018] },
+  { arq: "volkswagen-saveiro-2014-branco.jpg", chaves: ["volkswagen", "saveiro"], cor: "branco", anos: [2014, 2016] },
+  { arq: "volkswagen-saveiro-2017-branco.jpg", chaves: ["volkswagen", "saveiro"], cor: "branco", anos: [2017, 2022] },
+  { arq: "volkswagen-polo-2007-preto.jpg", chaves: ["polo"], cor: "preto", anos: [2007, 2012] },
+  { arq: "volkswagen-saveiro-2003-branco.jpg", chaves: ["volkswagen", "saveiro"], cor: "branco", anos: [2003, 2009] },
+  { arq: "fiat-grand-siena-2013-prata.jpg", chaves: ["fiat", "siena", "essence"], cor: "prata", anos: [2012, 2021] },
+  { arq: "fiat-grand-siena-2013-prata.jpg", chaves: ["fiat", "siena", "essenc"], cor: "prata", anos: [2012, 2021] },
+  { arq: "fiat-grand-siena-2013-prata.jpg", chaves: ["fiat", "siena", "attractiv"], cor: "prata", anos: [2012, 2021] },
 ];
 
 /** Ano-modelo do cadastro ("2005/2006" → 2006; "2015" → 2015; vazio → 0). */

@@ -43,8 +43,8 @@ import { Robo } from "./telas/robo.js";
 import { Funcionarios, FuncionarioTela } from "./telas/funcionarios.js";
 import { DocumentosRH } from "./telas/rh.js";
 import { Comissao } from "./telas/comissao.js";
-import { BarraTopo, Sino, BarraPreta } from "./telas/topo.js";
-import { Fita } from "./telas/fita.js";
+import { BarraTopo, Sino, BarraPreta, TituloRegua, LarguraTela, usarLargo } from "./telas/topo.js";
+import { Fita, contarComandos } from "./telas/fita.js";
 import { DadosLocais } from "./telas/dadoslocais.js";
 import { OleoFiltros } from "./telas/oleofiltros.js";
 import { Compras } from "./telas/compraspecas.js";
@@ -91,6 +91,7 @@ function App() {
   const [sessao, setSessao] = useState(undefined);
   const [perfil, setPerfil] = useState(undefined);
   const [rota, setRota] = useState(lerRota());
+  const largo = usarLargo(); // 900 px ou mais: barra do PC (fica antes dos retornos: é um hook)
   const [modoSenha, setModoSenha] = useState(/type=recovery/.test(location.hash));
   const [dados, setDados] = useState({ clientes: [], veiculos: [], produtos: [], fornecedores: [], ordens: [], perfis: [], receber: [], carregado: false });
   const [novoMenu, setNovoMenu] = useState(false);
@@ -479,15 +480,21 @@ function App() {
       ${conf.botao2 ? html`<button type="button" class="btn btn-perigo" onClick=${() => { conf.res("descartar"); setConf(null); }}>${conf.botao2}</button>` : null}
       <button type="button" class=${"btn " + (conf.perigo ? "btn-perigo" : "btn-pri")} onClick=${() => { conf.res(true); setConf(null); }}>${conf.botao}</button></div></${Modal}>` : null}`;
 
-  return html`<${Ctx.Provider} value=${ctx}>
-    <aside class="lateral" aria-label="Barra superior">
+  // barra do PC (a partir de 900 px): comandos em cima e a régua embaixo, dentro de .tb-bancada
+  const tituloTela = TITULOS[base] || "Painel", comTitulo = largo && !modoApp();
+  const fita = html`<${Fita} perfil=${perfil} base=${base} rota=${rota} qs=${qs} ir=${ir} pagar=${pagar} vencidasRec=${vencidasRec} arte=${largo} />`;
+  const regua = html`<aside class="lateral" aria-label="Barra superior">
       <button type="button" class="lateral-marca" onClick=${() => ir("/painel")} aria-label="Painel"><img src="icons/logo-branco-sm.png" alt="DTCar Centro Automotivo" /></button>
+      ${comTitulo ? html`<${TituloRegua} titulo=${tituloTela} />` : null}
       <${BarraPreta} offline=${offline} pend=${pend} enviarFila=${enviarFila} />
-    </aside>
-    <${Fita} perfil=${perfil} base=${base} rota=${rota} qs=${qs} ir=${ir} pagar=${pagar} vencidasRec=${vencidasRec} />
+      ${comTitulo ? html`<${LarguraTela} />` : null}
+    </aside>`;
+
+  return html`<${Ctx.Provider} value=${ctx}>
+    ${largo ? html`<div class=${"tb-bancada" + (contarComandos(perfil) <= 9 ? " tb-poucos" : "")}>${fita}${regua}</div>` : [regua, fita]}
     <header class="topo"><div class="topo-in">${modoApp() ? html`<button type="button" class="app-voltar" onClick=${voltarAoApp} aria-label="Voltar ao início do app">‹ Início</button>` : html`<button type="button" class="marca marca-logo" onClick=${() => ir("/painel")} aria-label="DTCar Centro Automotivo · Painel"><img src="icons/logo-branco-sm.png" alt="DTCar Centro Automotivo" /></button>`}
       <div class="titulo">${TITULOS[base] || ""}</div>${modoApp() ? null : html`<${Sino} classe="sino-cel" />`}</div></header>
-    ${modoApp() ? null : html`<${BarraTopo} titulo=${TITULOS[base] || "Painel"} />`}
+    ${modoApp() || largo ? null : html`<${BarraTopo} titulo=${tituloTela} />`}
     <main>${novaVersao ? html`<div class="faixa-versao" role="status"><b>Nova versão do DTCar Gestão disponível.</b> Salve o que estiver fazendo e clique em atualizar. <button type="button" class="btn btn-sm btn-pri" onClick=${() => location.reload()}>Atualizar agora</button></div>` : null}${!offline && pendOS.length ? html`<div class="faixa-offline" role="status"><b>${pendOS.length} O.S. aberta(s) sem internet aguardando envio</b> (${pendOS.map(x => x.provisorio).join(", ")}). <button type="button" class="btn-link" onClick=${enviarFila}>Enviar agora</button></div>` : null}${!offline && pendAlt.length ? html`<div class="faixa-offline" role="status">${conflitos.length
       ? html`<b>${conflitos.length} alteração(ões) feita(s) sem internet com conflito</b>: alguém mudou a mesma O.S. no online. <button type="button" class="btn-link" onClick=${() => ir("/dados-locais")}>Resolver</button>`
       : html`<b>${pendAlt.length} alteração(ões) feita(s) sem internet aguardando envio.</b> <button type="button" class="btn-link" onClick=${enviarFila}>Enviar agora</button>`}</div>` : null}

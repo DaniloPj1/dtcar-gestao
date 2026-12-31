@@ -24,7 +24,7 @@ try:
     pg = abrir(b, 1366, 768)
     a = pg.inner_text(".rel .ss"); pg.wait_for_timeout(2200); c = pg.inner_text(".rel .ss")
     chk("relógio anda (segundos mudam)", a != c, (a, c))
-    chk("busca ocupa boa parte da barra", pg.evaluate("document.querySelector('.lateral .busca-rapida-topo').getBoundingClientRect().width") >= 340)
+    chk("busca ocupa boa parte da barra", pg.evaluate("document.querySelector('.lateral .busca-rapida-topo').getBoundingClientRect().width") >= 280)
     # busca geral por telefone cadastrado
     pg.fill("#busca-rapida", "9999-0000"); pg.wait_for_timeout(500)
     r = pg.inner_text(".br-lista")

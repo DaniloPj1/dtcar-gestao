@@ -902,7 +902,8 @@ function MeusServicos() {
   const fimFeito = async () => { setFim(null); await Promise.all([lerFeitas(), recarregarServicos()]); try { const r = await api.meusServicos(p.ini, p.fim); if (r) setLista(r); } catch (e) { avisar("A lista não atualizou (sem internet?).", true); } };
   const veicDe = c => { const x = dados.veiculos.find(v => normPlaca(v.placa) === normPlaca(c.placa)); return x ? nomeVeic(x) : ""; };
   const admin = perfil.papel === "admin";
-  return html`<${Tela} tela="meus" ajuda="A mesma lista da comissão do sistema, por quinzena: cada carro uma vez, inclusive o que foi colocado no seu nome pelo sistema. Sem valores. “A lançar” é o que ainda não entrou na comissão; “Pago” já foi lançado.">
+  return html`<${Tela} tela="meus" heroi=${false} ajuda="A mesma lista da comissão do sistema, por quinzena: cada carro uma vez, inclusive o que foi colocado no seu nome pelo sistema. Sem valores. “A lançar” é o que ainda não entrou na comissão; “Pago” já foi lançado.">
+    <${Heroi} sobre=${perfil.nome} titulo="Meus serviços" sub=${p.nome} nome="meus-servicos" />
     <div class="abas" id="mv-periodos">${periodos.map(x => html`<button type="button" key=${x.id} class="aba btn-chip" data-periodo=${x.id} aria-pressed=${pid === x.id ? "true" : "false"} onClick=${() => setPid(x.id)}>${x.rotulo}</button>`)}</div>
     ${aberto.length ? html`<${Cartao} titulo="Em andamento agora" id="mv-agora">${aberto.map(s => { const o = dados.ordens.find(x => x.id === s.ordem_id) || {}; return html`<div class="os" key=${s.id}><span class="n">${s.os_numero || "—"}</span><span class="m"><b>${exPlaca(s.placa || (o.veiculo || {}).placa || "")}</b><span>Desde ${hhmm(s.inicio)} · ${tempoTxt(minutosAp(s))} trabalhados</span></span><span class="et exec">Em andamento</span></div>`; })}</${Cartao}>` : null}
     ${fila.length ? html`<${Cartao} titulo=${"Na fila · " + fila.length + (fila.length === 1 ? " carro" : " carros")} id="mv-fila">

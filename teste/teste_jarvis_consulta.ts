@@ -14,6 +14,18 @@ for (const a of ["aprovar", "recusar", "excluir", "whatsapp_enviar_direto", "orc
   "movimentar_estoque", "produto", "whatsapp_enviar", "email_enviar", "saldo", "completa", "consultar", "transferir", ""]) {
   confere("403 para a ação " + (a || "(vazia)"), lanca(() => classificar({ acao: a })) instanceof Proibido);
 }
+confere("vigia_camera_pulso: só sinal de vida, campos e tipos conferidos", classificar({ acao: "vigia_camera_pulso", manual: true, vigiando: "manual", camera_ok: true, camera_sem_s: 0 }) === "vigia_camera_pulso"
+  && classificar({ acao: "vigia_camera_pulso" }) === "vigia_camera_pulso"
+  && lanca(() => classificar({ acao: "vigia_camera_pulso", manual: "sim" })) instanceof PedidoRuim
+  && lanca(() => classificar({ acao: "vigia_camera_pulso", vigiando: "sempre" })) instanceof PedidoRuim
+  && lanca(() => classificar({ acao: "vigia_camera_pulso", camera_sem_s: -1 })) instanceof PedidoRuim
+  && lanca(() => classificar({ acao: "vigia_camera_pulso", texto: "oi" })) instanceof PedidoRuim);
+confere("vigia_camera_aviso: só texto e PDF pequeno, sem escolher número", classificar({ acao: "vigia_camera_aviso", texto: "Pessoa na oficina" }) === "vigia_camera_aviso"
+  && classificar({ acao: "vigia_camera_aviso", texto: "ok ok", pdf_b64: "JVBERi0=", nome: "fotos.pdf" }) === "vigia_camera_aviso"
+  && lanca(() => classificar({ acao: "vigia_camera_aviso", texto: "oi oi", telefone: "5527999990000" })) instanceof PedidoRuim
+  && lanca(() => classificar({ acao: "vigia_camera_aviso", texto: "x" })) instanceof PedidoRuim
+  && lanca(() => classificar({ acao: "vigia_camera_aviso", texto: "ok ok", pdf_b64: "<script>" })) instanceof PedidoRuim
+  && lanca(() => classificar({ acao: "vigia_camera_aviso", texto: "ok ok", nome: "../x.pdf" })) instanceof PedidoRuim);
 confere("email_buscar: só leitura, campos e limites conferidos", classificar({ acao: "email_buscar", dias: 2 }) === "email_buscar"
   && classificar({ acao: "email_buscar" }) === "email_buscar"
   && lanca(() => classificar({ acao: "email_buscar", dias: 99 })) instanceof PedidoRuim

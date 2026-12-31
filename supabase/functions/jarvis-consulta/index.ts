@@ -28,6 +28,7 @@
 // Publicar com "Verify JWT" desligado (a função confere a chave do Jarvis; está em supabase/config.toml).
 import { createClient } from "npm:@supabase/supabase-js@2";
 import * as placa from "../placa/index.ts";
+import { ACOES_APP, alarmeDoApp } from "./vigiaapp.ts";
 import * as cpf from "../cpf/index.ts";
 import { aprovarEnvio, bancoEnvio, enviar, prepararEnvio, type ChamarEnvio } from "./envios.ts";
 import { zapPessoal } from "./zappessoal.ts";
@@ -148,9 +149,12 @@ const chamarEnvioDoConector = (adm: Db): ChamarEnvio => async (ferramenta, args)
 
 export async function atender(req: Request, injetar: DepsAtender = {}): Promise<Response> {
   if (req.method !== "POST") return json({ ok: false, erro: "Não autorizado." }, req.method === "OPTIONS" ? 401 : 405);
+  const corpo = await req.json().catch(() => null);
+  if (corpo && typeof corpo === "object" && ACOES_APP.includes((corpo as Json).acao as string)) {   // app do S20: sem chave de servidor, com a prova da chave do aparelho (v110)
+    return alarmeDoApp(corpo as Json, injetar.adm || createClient(Deno.env.get("SUPABASE_URL")!, chaveServidor(), { auth: { persistSession: false } }) as Db);
+  }
   const esperada = Deno.env.get("JARVIS_CONSULTA_CHAVE");
   if (!segredoValido(esperada) || !(await chaveConfere(req.headers.get("x-jarvis-chave") || "", esperada!))) return json({ ok: false, erro: "Não autorizado." }, 401);
-  const corpo = await req.json().catch(() => null);
   let tipo;
   try { tipo = classificar(corpo); } catch (e) {
     if (e instanceof Proibido) return json({ ok: false, erro: e.message }, 403);
@@ -168,6 +172,41 @@ export async function atender(req: Request, injetar: DepsAtender = {}): Promise<
       }));
     }
     const d = { adm, chamar: injetar.chamar || chamarDoConector(adm) };
+    if (tipo === "vigia_camera_pulso") {   // só o sinal de vida; o aviso de queda sai do banco (vigia_camera_vigiar, v106)
+      const info: Json = {};
+      for (const k of ["manual", "vigiando", "camera_ok", "camera_sem_s", "instancia"]) if (c[k] !== undefined) info[k] = c[k];
+      const { error } = await adm.rpc("vigia_camera_pulso_gravar", { p_origem: "pc", p_info: info });
+      return json(error ? { ok: false, erro: "Não consegui gravar o sinal de vida." } : { ok: true });
+    }
+    if (tipo === "vigia_camera_vez") {   // revezamento da vigia entre aparelhos (v109): pega/renova a vez ou solta
+      const { data, error } = c.soltar
+        ? await adm.rpc("vigia_camera_vez_soltar", { p_id: c.id })
+        : await adm.rpc("vigia_camera_vez_pegar", { p_id: c.id, p_nome: c.nome, p_prio: c.prio, p_seg: c.seg ?? 90 });
+      return json(error ? { ok: false, erro: "Não consegui falar com o revezamento da vigia." } : { ok: true, ...(data as Json) });
+    }
+    if (tipo === "vigia_camera_alarme") {   // quem vigia grava o alarme de pessoa para o app do S20 pegar pela nuvem (v110)
+      const { data, error } = await adm.rpc("vigia_camera_alarme_gravar", { p_camera: c.camera, p_texto: String(c.texto).trim() });
+      return json(error || !data ? { ok: false, erro: "Não consegui gravar o alarme." } : { ok: true, id: data });
+    }
+    if (tipo === "vigia_camera_aviso") {   // alarme da vigia pelo WhatsApp da oficina, só para o telefone de alertas (v106); sai também fora do horário
+      let arquivo: Json | null = null, path = "";
+      if (typeof c.pdf_b64 === "string" && c.pdf_b64) {
+        let bytes: Uint8Array;
+        try { bytes = Uint8Array.from(atob(String(c.pdf_b64).replace(/\s+/g, "")), (ch) => ch.charCodeAt(0)); } catch { return json({ ok: false, erro: "pdf_b64 inválido." }, 400); }
+        if (bytes.length < 200 || bytes.length > 1_500_000 || String.fromCharCode(...bytes.slice(0, 5)) !== "%PDF-") return json({ ok: false, erro: "Só PDF de até 1,5 MB." }, 400);
+        const agora = new Date();
+        path = agora.getUTCFullYear() + "/" + String(agora.getUTCMonth() + 1).padStart(2, "0") + "/" + crypto.randomUUID() + ".pdf";
+        const nome = String(c.nome || "vigia-fotos").replace(/\.pdf$/i, "").slice(0, 50) + ".pdf";
+        const { error } = await adm.storage.from("whatsapp-envio").upload(path, bytes, { contentType: "application/pdf", upsert: false });
+        if (error) { path = ""; } else arquivo = { path, nome, tipo: "application/pdf", bytes: bytes.length, origem: "vigia" };
+      }
+      const { data, error } = await adm.rpc("vigia_camera_alerta_na_fila", { p_texto: String(c.texto).trim(), p_arquivo: arquivo });
+      if (error || !data) {
+        if (path) await adm.storage.from("whatsapp-envio").remove([path]).catch(() => {});
+        return json({ ok: false, erro: "Não consegui pôr o aviso na fila do WhatsApp." });
+      }
+      return json({ ok: true, fila_id: data, com_pdf: !!arquivo });
+    }
     if (tipo === "zap_pessoal") return json(await zapPessoal(c, { adm, admin: () => sessaoAdmin(adm), enviosLigados: !!injetar.chamarEnvio || Deno.env.get("JARVIS_ENVIOS_LIGADO") === "1" }));
     if (tipo === "email_conectar") {   // só o endereço de login da caixa pessoal (conta 2, só leitura); a autorização é do Danilo, na Microsoft
       const { data, error } = await bancoEnvio(await sessaoAdmin(adm)).functions.invoke("email", { body: { acao: "conectar", conta: 2 } });

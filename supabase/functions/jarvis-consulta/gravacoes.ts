@@ -47,7 +47,7 @@ const txt = (s: unknown) => (typeof s === "string" || typeof s === "number" ? St
 const normPlaca = (p: unknown) => String(p ?? "").toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 7);
 const soCampos = (c: Json, ok: Set<string>) => { const x = Object.keys(c).find((k) => !ok.has(k)); if (x) throw new PedidoRuim("Campo não aceito: " + x + "."); };
 
-export type Tipo = "placa" | "cpf" | "agendar" | "orcamento_buscar" | "orcamento_salvar" | "os_abrir" | "os_lancar" | "os_tecnico" | "os_custo" | "cadastro" | "whatsapp_situacao" | "minhas_gravacoes" | "preparar_envio" | "aprovar_envio" | "enviar" | "email_buscar" | "zap_pessoal";
+export type Tipo = "placa" | "cpf" | "agendar" | "orcamento_buscar" | "orcamento_salvar" | "os_abrir" | "os_lancar" | "os_tecnico" | "os_custo" | "cadastro" | "whatsapp_situacao" | "minhas_gravacoes" | "preparar_envio" | "aprovar_envio" | "enviar" | "email_buscar" | "zap_pessoal" | "vigia_camera_pulso" | "vigia_camera_aviso" | "vigia_camera_vez" | "vigia_camera_alarme";
 /** O pedido é de uma ação permitida? Ação desconhecida ou proibida: Proibido (403). Campo fora da lista: PedidoRuim (400). */
 export function classificar(corpo: unknown): Tipo {
   if (!corpo || typeof corpo !== "object" || Array.isArray(corpo)) throw new PedidoRuim("Pedido inválido.");
@@ -71,6 +71,39 @@ export function classificar(corpo: unknown): Tipo {
       soCampos(c, CAMPOS_CADASTRO); return "cadastro";
     }
     case "minhas_gravacoes": soCampos(c, CAMPOS_MINHAS); return "minhas_gravacoes";
+    case "vigia_camera_pulso": {   // sinal de vida da vigia de pessoas (PC do Jarvis): só grava o sinal; quem avisa é o banco (v106)
+      soCampos(c, new Set(["acao", "manual", "vigiando", "camera_ok", "camera_sem_s", "instancia"]));
+      if (c.instancia !== undefined && (typeof c.instancia !== "string" || !/^[a-z0-9_-]{1,20}$/.test(c.instancia))) throw new PedidoRuim("instancia inválida.");
+      if (c.manual !== undefined && typeof c.manual !== "boolean") throw new PedidoRuim("manual: verdadeiro ou falso.");
+      if (c.camera_ok !== undefined && typeof c.camera_ok !== "boolean") throw new PedidoRuim("camera_ok: verdadeiro ou falso.");
+      if (c.vigiando !== undefined && !["", "nao", "manual", "horario", "teste"].includes(String(c.vigiando))) throw new PedidoRuim("vigiando inválido.");
+      if (c.camera_sem_s !== undefined && (!Number.isInteger(c.camera_sem_s) || (c.camera_sem_s as number) < 0 || (c.camera_sem_s as number) > 86400 * 30)) throw new PedidoRuim("camera_sem_s inválido.");
+      return "vigia_camera_pulso";
+    }
+    case "vigia_camera_vez": {   // revezamento da vigia entre aparelhos (A15, PC, tablet): quem tem a vez vigia; v109
+      soCampos(c, new Set(["acao", "id", "nome", "prio", "seg", "soltar"]));
+      if (typeof c.id !== "string" || !/^[a-z0-9_-]{1,40}$/.test(c.id)) throw new PedidoRuim("id inválido.");
+      if (c.soltar !== undefined && typeof c.soltar !== "boolean") throw new PedidoRuim("soltar: verdadeiro ou falso.");
+      if (!c.soltar) {
+        if (typeof c.nome !== "string" || c.nome.length < 1 || c.nome.length > 40) throw new PedidoRuim("nome: de 1 a 40 caracteres.");
+        if (!Number.isInteger(c.prio) || (c.prio as number) < 1 || (c.prio as number) > 99) throw new PedidoRuim("prio: de 1 a 99.");
+        if (c.seg !== undefined && (!Number.isInteger(c.seg) || (c.seg as number) < 30 || (c.seg as number) > 300)) throw new PedidoRuim("seg: de 30 a 300.");
+      }
+      return "vigia_camera_vez";
+    }
+    case "vigia_camera_alarme": {   // alarme de pessoa para o app do S20 buscar pela nuvem (v110); só a vigia (chave de servidor) grava
+      soCampos(c, new Set(["acao", "camera", "texto"]));
+      if (typeof c.camera !== "string" || !/^[a-z0-9_]{1,30}$/.test(c.camera)) throw new PedidoRuim("camera inválida.");
+      if (typeof c.texto !== "string" || c.texto.trim().length < 3 || c.texto.length > 200) throw new PedidoRuim("texto: de 3 a 200 caracteres.");
+      return "vigia_camera_alarme";
+    }
+    case "vigia_camera_aviso": {   // alarme da vigia: texto (e, opcional, 1 PDF com as fotos) SÓ para o telefone de alertas do Danilo; ninguém escolhe o número
+      soCampos(c, new Set(["acao", "texto", "pdf_b64", "nome"]));
+      if (typeof c.texto !== "string" || c.texto.trim().length < 3 || c.texto.length > 900) throw new PedidoRuim("texto: de 3 a 900 caracteres.");
+      if (c.pdf_b64 !== undefined && (typeof c.pdf_b64 !== "string" || c.pdf_b64.length > 2_000_000 || !/^[A-Za-z0-9+/=\s]+$/.test(c.pdf_b64))) throw new PedidoRuim("pdf_b64 inválido ou grande demais.");
+      if (c.nome !== undefined && (typeof c.nome !== "string" || !/^[A-Za-z0-9._ -]{1,60}$/.test(c.nome))) throw new PedidoRuim("nome do arquivo inválido.");
+      return "vigia_camera_aviso";
+    }
     case "zap_pessoal_resumo": case "zap_pessoal_grupos": case "zap_pessoal_enviar_grupo": case "zap_pessoal_ausente": case "zap_pessoal_ausente_ligar": case "zap_pessoal_ausente_desligar": case "zap_pessoal_ausente_excecao": case "zap_pessoal_ausente_resumo": case "zap_pessoal_ler": case "zap_pessoal_enviar": {   // linha pessoal do WhatsApp (zappessoal.ts)
       soCampos(c, CAMPOS_ZAP_PESSOAL[c.acao as string]);
       if (["zap_pessoal_ler", "zap_pessoal_enviar"].includes(c.acao as string) && typeof c.telefone !== "string") throw new PedidoRuim("Informe o telefone.");

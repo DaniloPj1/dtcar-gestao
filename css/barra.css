@@ -722,6 +722,11 @@
     border-bottom:1px solid var(--tb-regua-linha);
   }
 
+  /* Janela aberta de dentro da régua (ex.: "Instalar no computador"): a régua sobe para o fundo da janela cobrir também os comandos */
+  .tb-bancada > aside.lateral:has([role="dialog"].modal) {
+    z-index:60;
+  }
+
   .tb-bancada .lateral > * {
     min-width:0;
     min-height:0;

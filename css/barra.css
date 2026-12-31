@@ -2417,7 +2417,7 @@
 
 /* Barra mais delicada (pedido do Danilo, 31/12): mais baixa, cards finos, sombras leves, cobre só num fio */
 @media (min-width:1280px){
-  html:root,html:root[data-tema]{--tb-h-fita:76px;--tb-h-regua:44px;--tb-arte:40px;--tb-rotulo:13px}
+  html:root,html:root[data-tema]{--tb-h-fita:100px;--tb-h-regua:48px;--tb-arte:40px;--tb-rotulo:13.5px}
 }
 @media (min-width:900px){
   html:root,html:root[data-tema]{--tb-grafite:#262b30}
@@ -2436,4 +2436,8 @@
   .tb-bancada nav.fita .fita-ib:is(.on,[aria-current="page"]) > span{color:#f3c9a8;font-weight:600}
   .tb-bancada nav.fita .fita-ib > img.tb-arte{filter:drop-shadow(0 2px 2px rgb(0 0 0 / .3))}
   .tb-bancada nav.fita .tb-inicio-grupo::before{top:30%;bottom:30%;box-shadow:none;background:rgb(255 255 255 / .12)}
+  /* Barra na altura original com ícone menor: a arte e o nome ficam centrados no card, com folga em volta */
+  .tb-bancada nav.fita .fita-bt > button.fita-ib,.tb-bancada nav.fita .fita-lista-pai > .fita-ib{justify-content:center;gap:7px;padding-top:6px;padding-bottom:8px}
+  .tb-bancada nav.fita .fita-ib::after{inset:9px 4px 8px;border-radius:14px}
+  .tb-bancada nav.fita .fita-ib > .fita-bd{top:13px}
 }

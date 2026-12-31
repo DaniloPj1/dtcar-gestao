@@ -20,7 +20,8 @@ import datetime; HOJE = datetime.date.today().isoformat()
 # Desde 20/11/2026 o Início separa por grupo: primeiro o que se faz na oficina, depois o que se faz
 # no carro (o diagnóstico, que deixou de ser uma tela e virou família de seis).
 # 23/11/2026: MEUS SERVIÇOS virou o 2º botão (pedido do Danilo: o mecânico acompanha o serviço dele)
-ROTULOS_OFICINA = ['Entrada no pátio', 'Iniciar serviço', 'Meus serviços', 'Óleo e filtros', 'Orçamentos', 'Agendar', 'Agenda', 'Histórico de serviços', 'Consultar O.S.']
+# 30/12/2026: ordem do visual aprovado ("Oficina de Precisão"): os cartões com arte, depois as consultas em lista e, por último, Ler o carro
+ROTULOS_OFICINA = ['Entrada no pátio', 'Iniciar serviço', 'Meus serviços', 'Orçamentos', 'Agendar', 'Agenda', 'Óleo e filtros', 'Histórico de serviços', 'Consultar O.S.']
 # No Início, do carro aparece só LER O CARRO: as outras telas ficam dentro dele (pedido do Danilo, 21/11/2026)
 ROTULOS_CARRO = ['Ler o carro (OBD)']
 ROTULOS = ROTULOS_OFICINA + ROTULOS_CARRO
@@ -403,19 +404,20 @@ try:
         t(pg.input_value('#lg-email') == 'a@b.com', 'mantém o e-mail digitado após o erro')
         pg.click('.ver'); t(pg.get_attribute('#lg-senha', 'type') == 'text', 'botão Mostrar revela a senha')
         # 2) login certo como administrador, sem plugin (navegador): sem oferta de digital
-        entrar(pg); t('Fulano' in textos(pg) and 'Administrador' in textos(pg) and pg.locator('.cab .quem').count() == 1, 'entra como administrador (nome e acesso no cabeçalho)')
+        entrar(pg); t('Fulano' in textos(pg) and 'Administrador' in textos(pg) and pg.locator('.saudacao .funcao').inner_text() == 'Administrador', 'entra como administrador (nome e acesso na saudação)')
         barras = rotulos(pg); t(barras == ROTULOS, 'dez botões na ordem combinada: %s' % barras)
         # o grupo tem título, e o do carro vem depois do da oficina: com 15 botões, lista única é parede
         titulos_grupo = [x.strip() for x in pg.locator('.grp-t').all_inner_texts()]
-        t(titulos_grupo == ['NA OFICINA', 'NO CARRO'], 'dois grupos, com título, na ordem (o CSS põe em maiúsculas): %s' % titulos_grupo)
+        t(titulos_grupo == ['Na oficina', 'No carro'], 'dois grupos, com título, na ordem: %s' % titulos_grupo)
+        t(barras[-1] == 'Ler o carro (OBD)', 'Ler o carro é o último do Início')
         t(pg.locator('.grade').count() == 2, 'os botões ficam dentro dos dois grupos')
         t(pg.locator('.quadro').count() == 0, 'sem plugin não oferece a digital')
         t(not f.escritas(), 'não grava nada no banco: %s' % f.escritas())
         # cada botão abre a tela real do sistema, no modo app (?app=1), levando a marca de modo app
         # cada botão abre a tela do app correspondente (desenho do protótipo), sem sair do app
-        TITULOS = ['Entrada no pátio', 'Iniciar serviço', 'Meus serviços', 'Óleo e filtros', 'Orçamento', 'Agendar serviço', 'Agenda', 'Histórico de serviços', 'Consultar O.S.',
+        TITULOS = ['Entrada no pátio', 'Iniciar serviço', 'Meus serviços', 'Orçamento', 'Agendar serviço', 'Agenda', 'Óleo e filtros', 'Histórico de serviços', 'Consultar O.S.',
                    'Ler o carro (OBD)', 'Módulos do carro', 'Teste de atuador', 'Aprendizados e calibrações', 'Programar bico']
-        ROTAS = ['entrada', 'servico', 'meus', 'oleo', 'orcamento', 'agendar', 'agenda', 'historico', 'osconsulta',
+        ROTAS = ['entrada', 'servico', 'meus', 'orcamento', 'agendar', 'agenda', 'oleo', 'historico', 'osconsulta',
                  'obd', 'modulos', 'atuadores', 'aprendizados', 'bico']
         for i, rota in enumerate(ROTAS):
             # do carro, o Início tem só LER O CARRO (botão 10); as outras telas abrem pelas abas de dentro dele
@@ -425,7 +427,7 @@ try:
             t(pg.url.endswith('#/' + rota) and pg.inner_text('.titulo b') == TITULOS[i], 'botão %d abre %s: %s / %s' % (i + 1, rota, pg.url, pg.inner_text('.titulo b')))
             t(pg.locator('.cab').count() == 1 and pg.locator('.cab button[aria-label="Voltar"]').count() == 1 and pg.locator('.nav').count() == 1, 'tela %s tem o cabeçalho com Voltar e a barra de baixo' % rota)
             t(pg.evaluate('document.documentElement.scrollWidth') <= 390, 'tela %s sem rolagem lateral' % rota)
-            t(pg.evaluate("getComputedStyle(document.querySelector('.rodape')).position") == 'fixed' and pg.evaluate("getComputedStyle(document.querySelector('.cab')).backgroundColor") == 'rgb(23, 79, 148)', 'tela %s: rodapé fixo e cabeçalho no azul #174f94' % rota)
+            t(pg.evaluate("getComputedStyle(document.querySelector('.rodape')).position") == 'fixed' and pg.locator('.cab button[data-acao="tema"]').count() == 1, 'tela %s: rodapé fixo e botão de tema no alto' % rota)
             t(pg.locator('.nav a').count() == 5, 'tela %s: barra de baixo com 5 lugares' % rota)
         pg.click('.nav a[href="#/mais"]'); pg.wait_for_timeout(400); t('SEU ACESSO' in textos(pg).upper() and 'teste@dtcar.com' in textos(pg) and '2.0.0' in textos(pg) and 'SOBRE O APP' in textos(pg).upper(), 'Mais mostra o acesso e a versão 2.0.0')
         t(pg.locator('#bloco-digital').count() == 0, 'sem plugin o interruptor da digital não aparece')
@@ -470,7 +472,7 @@ try:
         pg.goto(URL + '#/agendar'); pg.wait_for_timeout(600)
         t(pg.locator('#ag-nome').count() == 0, 'tentar abrir Agendar pela rota cai no Início'); ctx.close()
         f = Fake('mecanico', True, {UID: {'entra': True, 'telas': ['oleo', 'orcamento']}}); ctx, pg, er = abrir(br, f, URL, plugin=False); entrar(pg)
-        t(rotulos(pg) == ['Entrada no pátio', 'Óleo e filtros', 'Orçamentos'], 'mecânico liberado pode pedir orçamento (o pedido não tem preço); a Entrada no pátio acompanha o orçamento'); ctx.close()
+        t(rotulos(pg) == ['Entrada no pátio', 'Orçamentos', 'Óleo e filtros'], 'mecânico liberado pode pedir orçamento (o pedido não tem preço); a Entrada no pátio acompanha o orçamento'); ctx.close()
         # Ajustes fora do ar no login: não entra (nem libera por padrão)
         f = Fake('consultor', True, {UID: {'entra': False, 'telas': []}}); f.config_erro = True; ctx, pg, er = abrir(br, f, URL, plugin=False); entrar(pg)
         t('Confira a internet' in textos(pg) and pg.locator('.tile').count() == 0, 'sem os Ajustes no login, o app não libera ninguém'); ctx.close()
@@ -518,9 +520,10 @@ try:
         t('Este app não está liberado para o seu login' in textos(pg) and pg.evaluate('window.__cofre') is None, 'papel mudado para mecânico é barrado na digital'); ctx.close()
         # 8) telas do app 2.0 com as regras do sistema (dados de mentira)
         f = Fake(); ctx, pg, er = abrir(br, f, URL, plugin=False); entrar(pg)
-        t(pg.evaluate("getComputedStyle(document.querySelector('.tile.cheio')).backgroundColor") == 'rgb(23, 79, 148)', 'botões principais no azul #174f94')
+        pg.wait_for_timeout(500)
+        t(pg.evaluate("[...document.querySelectorAll('.acao-arte img, .linhas-arte img')].every(i => i.complete && i.naturalWidth > 0)"), 'as artes dos botões do Início carregam')
         t(pg.locator('.tile').first.bounding_box()['height'] >= 44, 'botão com altura de toque')
-        t(pg.evaluate("getComputedStyle(document.body).fontFamily").startswith('Barlow') and pg.evaluate("getComputedStyle(document.querySelector('.tile.cheio')).backgroundImage") == 'none', 'fonte Barlow e sem degradê')
+        t(pg.evaluate("getComputedStyle(document.body).fontFamily").startswith('Roboto'), 'fonte do visual aprovado (a do aparelho)')
         # Início: placa do cadastro (a busca é automática ao completar a placa) → carro aparece, sem consulta paga; a placa NÃO vai sozinha para as outras telas
         buscar_placa(pg); t('GOL 1.0' in textos(pg) and 'JOÃO DA SILVA' in textos(pg), 'placa do cadastro mostra o carro e o dono no Início')
         t(not any('/functions/v1/placa' in p[2] for p in f.pedidos), 'placa do cadastro não chama a consulta paga')
@@ -557,11 +560,11 @@ try:
         pg.keyboard.press('Escape'); pg.wait_for_timeout(200)
         pg.click('button[data-os="o1"]'); pg.wait_for_selector('.quadro'); pg.wait_for_timeout(400); t(pg.locator('#os-orcar').count() == 0 and 'Fechada' in pg.inner_text('.quadro'), 'O.S. fechada não aceita itens a orçar'); pg.keyboard.press('Escape')
         # Orçamentos: o pedido abre direto no formulário (sem botão "novo"); avisos (aprovado), abertos e acréscimo ao pedido
-        tela(pg, 'orcamento'); tx = textos(pg)
+        tela(pg, 'orcamento'); pg.click('[data-aba="abertos"]'); tx = textos(pg); pg.click('[data-aba="novo"]')
         t(pg.locator('#pd-area').count() == 1 and pg.locator('#orc-novo').count() == 0, 'Orçamento abre direto no formulário do pedido')
         t('ORC-00006 aprovado' in tx and '1920' in tx and 'ORC-00007' not in tx, 'aviso de aprovado só para quem pediu, com o número da O.S.')
-        t('ORC-00005' in tx and 'Enviado' in tx and 'Barulho na suspensão' not in tx and 'ORC-00006' not in tx.split('ORÇAMENTOS ABERTOS')[1], 'lista só os orçamentos abertos, fechados numa barra de uma linha')
-        pg.click('button[data-orc="orc1"]'); pg.wait_for_timeout(300); t('Barulho na suspensão' in textos(pg) and pg.locator('button[data-acrescentar="orc1"]').count() == 1, 'tocar na barra abre o pedido e o botão de acrescentar')
+        t('ORC-00005' in tx and 'Enviado' in tx and 'Barulho na suspensão' not in tx and 'ORC-00006' not in tx.split('Orçamentos abertos')[1], 'lista só os orçamentos abertos, fechados numa barra de uma linha')
+        pg.click('[data-aba="abertos"]'); pg.click('button[data-orc="orc1"]'); pg.wait_for_timeout(300); t('Barulho na suspensão' in textos(pg) and pg.locator('button[data-acrescentar="orc1"]').count() == 1, 'tocar na barra abre o pedido e o botão de acrescentar')
         t(pg.locator('.nav .bol').count() == 1 and pg.locator('.nav .bol').inner_text() == '1', 'o item Orçamentos da barra de baixo mostra 1 aviso')
         pg.click('button[data-visto="orc2"]'); pg.wait_for_timeout(500); t('ORC-00006 aprovado' not in textos(pg) and pg.locator('.nav .bol').count() == 0, 'OK no aviso tira o aviso (fica guardado no aparelho)')
         # função ainda não publicada no Supabase (404 sem CORS): a mensagem diz a causa certa, não "sem internet" (bug visto pelo Danilo em 16/11 às 21h)
@@ -569,7 +572,7 @@ try:
         t('falta publicar a função "pedido"' in textos(pg) and 'Confira a internet' not in textos(pg), 'função não publicada: avisa que falta publicar, não culpa a internet: %s' % textos(pg)[-300:])
         f.sem_funcao = False; pg.click('#ac-gravar'); pg.wait_for_timeout(800)
         t(f.funcao_pedido[-1] == {'acao': 'acrescentar', 'id': 'orc1', 'texto': 'PALHETAS'} and '— Fulano de Teste, 16/11/2026 15:31: PALHETAS' in textos(pg), 'acrescentar manda o texto para a função pedido e mostra a linha no pedido')
-        t('Busque a placa para começar' in pg.inner_text('#pd-enviar') and pg.locator('#pd-enviar').is_disabled(), 'pedido novo exige a placa (o botão trava e diz o motivo)')
+        pg.click('[data-aba="novo"]'); t('Busque a placa para começar' in pg.inner_text('#pd-enviar') and pg.locator('#pd-enviar').is_disabled(), 'pedido novo exige a placa (o botão trava e diz o motivo)')
         pg.wait_for_timeout(600); pg.fill('#pd-placa', 'abc1d23'); pg.keyboard.press('Enter'); pg.wait_for_selector('#veic', timeout=5000); t('JOÃO DA SILVA' in textos(pg) and pg.locator('#pd-nome').count() == 0, 'placa do cadastro traz carro e dono; não pede o nome')
         t('Escreva o pedido' in pg.inner_text('#pd-enviar') and pg.locator('#pd-enviar').is_disabled(), 'sem o pedido escrito o botão fica travado e diz o que falta')
         # sistemas do carro (opcional, 18/11): Freios → pastilha pede a posição; marca Dianteira; bieleta 2 un.
@@ -584,9 +587,9 @@ try:
         novos = [d for d in f.funcao_pedido if d['acao'] == 'novo']
         t(len(novos) == 1 and novos[0]['texto'] == 'PASTILHAS E DISCOS DIANTEIROS' and novos[0].get('itens') == [{'descricao': 'SUBST. PASTILHA DE FREIO DIANTEIRA', 'qtd': 1}, {'descricao': 'SUBST. BIELETA', 'qtd': 2}] and novos[0]['placa'] == 'ABC1D23' and novos[0]['veiculo_id'] == 'v1' and novos[0]['cliente_id'] == 'c1' and novos[0]['cliente']['nome'] == 'JOÃO DA SILVA' and not any('valor_unit' in i for i in novos[0]['itens']) and not f.tabela('rpc/orcamento_salvar'), 'pedido vai pela função pedido (itens sem preço, sem orcamento_salvar; dois toques = um pedido): %s' % novos)
         t('ORC-00012 criado' in textos(pg) and pg.locator('a[href*="index.html"]').count() == 0, 'o aviso confirma o envio sem levar ao sistema')
-        t('ORC-00012' in pg.inner_text('main') and pg.locator('#veic').count() == 0 and pg.input_value('#pd-area') == '', 'o pedido novo aparece em Orçamentos abertos e o formulário volta limpo'); pg.click('button[data-orc="orc-app12"]'); pg.wait_for_timeout(300); t('PASTILHAS E DISCOS DIANTEIROS' in textos(pg), 'abrir a barra do pedido novo mostra o texto')
+        pg.click('[data-aba="abertos"]'); t('ORC-00012' in pg.inner_text('main') and pg.locator('#veic').count() == 0 and pg.input_value('#pd-area') == '', 'o pedido novo aparece em Orçamentos abertos e o formulário volta limpo'); pg.click('button[data-orc="orc-app12"]'); pg.wait_for_timeout(300); t('PASTILHAS E DISCOS DIANTEIROS' in textos(pg), 'abrir a barra do pedido novo mostra o texto')
         # pedido para carro fora do cadastro: modelo à mão e cliente digitado
-        pg.wait_for_timeout(800); pg.fill('#pd-placa', 'QWE4R56'); pg.keyboard.press('Enter'); pg.wait_for_selector('.achou.nao:has-text("Digite o modelo")', timeout=8000)
+        pg.click('[data-aba="novo"]'); pg.wait_for_timeout(800); pg.fill('#pd-placa', 'QWE4R56'); pg.keyboard.press('Enter'); pg.wait_for_selector('.achou.nao:has-text("Digite o modelo")', timeout=8000)
         pg.fill('#mm-modelo', 'onix 1.0'); pg.fill('#mm-ano', '2020'); pg.fill('#pd-nome', 'Maria Nova'); pg.fill('#pd-whats', '27988887777'); pg.fill('#pd-area', 'Troca de óleo'); pg.click('#pd-enviar'); pg.wait_for_timeout(1200)
         d = f.funcao_pedido[-1]; t(d['placa'] == 'QWE4R56' and d['veiculo'] == {'marca': '', 'modelo': 'ONIX 1.0', 'ano': '2020'} and d['cliente'] == {'nome': 'MARIA NOVA', 'telefone': '27988887777'} and d['veiculo_id'] == '' and not f.tabela('clientes') and not f.tabela('veiculos'), 'carro e cliente só digitados vão no pedido, sem cadastrar: %s' % d)
         # sem nome: DIVERSOS (o sistema não aceita pedido sem cliente)
@@ -609,16 +612,17 @@ try:
         t(pg.locator('.cal-dia[aria-pressed=true]').inner_text().startswith(str(int(HOJE[8:10]))) and str(int(HOJE[8:10])) in pg.locator('.cal-dia[aria-pressed=true]').inner_text(), 'hoje vem marcado')
         t(pg.locator('.cal-dia[aria-pressed=true] i').inner_text() == '2', 'o dia mostra quantos serviços já tem (cancelado não conta)')
         # vai até dezembro: Natal em laranja (feriado), com o nome ao escolher
-        while 'dezembro' not in pg.locator('#ag-mes').inner_text(): pg.click('button[aria-label="Próximo mês"]'); pg.wait_for_timeout(150)
+        ano_natal = int(HOJE[:4]) + (1 if HOJE[5:] > '12-25' else 0)   # depois do Natal, usa o Natal do ano que vem
+        while 'dezembro de %d' % ano_natal not in pg.locator('#ag-mes').inner_text(): pg.click('button[aria-label="Próximo mês"]'); pg.wait_for_timeout(150)
         natal = pg.locator('.cal-dia.feriado', has_text='25'); t(natal.count() == 1 and 'Natal' in natal.get_attribute('aria-label'), 'feriado em cor diferente com o nome: %s' % (natal.count() and natal.get_attribute('aria-label')))
         natal.click(); pg.wait_for_timeout(200); t('Natal' in pg.inner_text('#ag-feriado') and 'feriado: Natal' in pg.inner_text('.acao .resumo'), 'escolher o feriado avisa e deixa agendar')
         # virada de ano e feriados móveis (Páscoa 2025/2026/2027), conferidos pelo próprio módulo
-        pg.click('button[aria-label="Próximo mês"]'); pg.wait_for_timeout(200); t('janeiro de %d' % (int(HOJE[:4]) + 1) in pg.locator('#ag-mes').inner_text() and pg.locator('.cal-dia.feriado', has_text='1').first.get_attribute('aria-label').endswith('Confraternização Universal'), 'calendário vira o ano e marca o Ano-Novo')
+        pg.click('button[aria-label="Próximo mês"]'); pg.wait_for_timeout(200); t('janeiro de %d' % (ano_natal + 1) in pg.locator('#ag-mes').inner_text() and pg.locator('.cal-dia.feriado', has_text='1').first.get_attribute('aria-label').endswith('Confraternização Universal'), 'calendário vira o ano e marca o Ano-Novo')
         fer = pg.evaluate("""async () => { const m = await import('./telas.js'); const f26 = m.feriadosDoAno(2026), f27 = m.feriadosDoAno(2027), f25 = m.feriadosDoAno(2025);
           return [f26['2026-04-03'], f26['2026-02-16'], f26['2026-02-17'], f26['2026-06-04'], f26['2026-04-13'], f27['2027-03-26'], f25['2025-04-18'], f26['2026-08-22'], f26['2026-11-20']]; }""")
         t(fer == ['Sexta-feira Santa', 'Carnaval', 'Carnaval', 'Corpus Christi', 'N. Sra. da Penha (ES)', 'Sexta-feira Santa', 'Sexta-feira Santa', 'Aniversário de Colatina', 'Consciência Negra'], 'feriados móveis e locais certos: %s' % fer)
         # volta até o mês atual (o botão desabilita nele) — independe do mês em que o teste roda (em dezembro falhava)
-        for _ in range(14):
+        for _ in range(30):
             if pg.locator('button[aria-label="Mês anterior"]').is_disabled(): break
             pg.click('button[aria-label="Mês anterior"]'); pg.wait_for_timeout(150)
         t(pg.locator('button[aria-label="Mês anterior"]').is_disabled(), 'não volta para antes do mês atual')
@@ -858,7 +862,7 @@ try:
         tela(pg, 'orcamento'); t(pg.locator('#pd-area').count() == 1 and 'R$' not in textos(pg), 'mecânico liberado pede orçamento, sem preço')
         # regra (17/11): o mecânico só vê os orçamentos que ele mesmo abriu (orc1 foi aberto por ele; orc-de-outro não)
         f.orcs.append({'id': 'orc-de-outro', 'numero': 9, 'situacao': 'elaboracao', 'cliente': {'nome': 'OUTRO CLIENTE'}, 'veiculo': {'placa': 'ABC1D23', 'marca': 'Volkswagen', 'modelo': 'GOL 1.0'}, 'reclamacao': 'pedido de outro', 'obs_internas': '', 'consultor_id': 'outra-pessoa', 'consultor_nome': 'Outra', 'criado_em': '2026-11-16T18:00:00Z', 'atualizado_em': '2026-11-16T18:00:00Z'})
-        pg.goto(URL + '#/inicio'); pg.wait_for_selector('.tile'); pg.wait_for_timeout(1500); tela(pg, 'orcamento'); pg.wait_for_timeout(600); tx = textos(pg)
+        pg.goto(URL + '#/inicio'); pg.wait_for_selector('.tile'); pg.wait_for_timeout(1500); tela(pg, 'orcamento'); pg.wait_for_timeout(600); pg.click('[data-aba="abertos"]'); tx = textos(pg)
         t('ORC-00005' in tx and 'ORC-00009' not in tx, 'mecânico vê só os orçamentos que ele abriu: %s' % ('ORC-00009' in tx))
 
         ctx.close()

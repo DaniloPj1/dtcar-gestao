@@ -15,7 +15,7 @@ import { ICONE_D, catalogoDoApp, nomeItemApp, opcoesPosicao } from "../js/appmec
 import { acessoApp, foraDoHorario, ehPrime } from "../js/appacesso.js";
 import { MAIUSC } from "../js/maiusculas.js";
 import { novoVocabulario, corrigirFrase } from "../js/corretor.js";
-import { Ctx, useApp, Ic, TELAS, ROTAS_RE, ir, rotaAtual, Cabecalho, Cartao, KV, Campo, Rodape, Quadro, nomeVeic, usarPlaca, BuscaPlaca, PlacaMercosul, levarCarro, definirVoltar, ModeloAMao, Tela, quadros, usarPasso, limparPlacaGuardada } from "./comum.js";
+import { Ctx, useApp, Ic, TELAS, ROTAS_RE, ir, rotaAtual, Cabecalho, Cartao, KV, Campo, Rodape, Quadro, nomeVeic, usarPlaca, BuscaPlaca, PlacaMercosul, levarCarro, definirVoltar, ModeloAMao, Tela, quadros, usarPasso, limparPlacaGuardada, arte, Foto, fotoDe, PlacaMini, PlacaGrande, Heroi, BotaoTema, Marca } from "./comum.js";
 import { Obd, Modulos, Atuadores, Aprendizados, Bico } from "./diag.js";
 export { limparPlacaGuardada };
 
@@ -117,35 +117,52 @@ function Inicio() {
   const novo = v && !v.id;   // placa que o sistema ainda não conhece (veio da consulta)
   const en = usarEntrada(novo ? v : null, usar);
   const rodape = placa.buscando ? "Consultando a placa…" : placa.erro || placa.motivo || (v ? (v.id ? "Placa do cadastro · sem custo" : "Placa consultada · sem cadastro no sistema") : "Digite a placa: o carro aparece aqui");
-  const botoes = TELAS.filter(b => b.g === "oficina" && telas.includes(b.r));
-  const obd = TELAS.find(b => b.r === "obd" && telas.includes("obd"));
+  /* Ordem aprovada pelo Danilo: Entrada, Iniciar serviço, Meus serviços, Orçamentos, Agendar, Agenda, Óleo, Histórico, Consultar O.S. e,
+   * por ÚLTIMO, Ler o carro (30/12/2026). */
   const bola = r => r === "orcamento" ? avisos.length : r === "servico" ? indicacoes.length : r === "meus" ? (dados.meusAbertos || []).length : 0;
-  const tile = (b, cheio) => html`<button type="button" key=${b.r} class=${"tile" + (cheio ? " cheio" : "")} data-tela=${b.r} onClick=${() => levarCarro(b.r)}><${Ic} n=${b.ic} t=${cheio ? 28 : 26} sw=${1.8} />
-    <span><b>${b.barra}</b>${cheio && b.sub ? html`<small>${b.sub}</small>` : null}</span>${bola(b.r) ? html`<span class="bol" aria-label=${bola(b.r) + " aviso(s)"}>${bola(b.r)}</span>` : null}</button>`;
+  const da = r => telas.includes(r) ? TELAS.find(b => b.r === r) : null;
+  const CARTOES = [["entrada", "Cadastra o carro e o dono.", "entrada-patio", true], ["servico", "Serviços em andamento e pausados.", "iniciar-servico"], ["meus", "Por quinzena.", "meus-servicos", true],
+    ["orcamento", "Pedidos de orçamento.", "orcamentos"], ["agendar", "Marcar um carro.", "agenda"], ["agenda", "Carros agendados.", "agenda"]];
+  const cartoes = CARTOES.filter(c => da(c[0]));
+  const linhas = [["oleo", "oleo-filtros"], ["historico", "historico"], ["osconsulta", "consultar-os"]].filter(c => da(c[0]));
+  const obd = da("obd");
+  const bolha = r => bola(r) ? html`<span class="bol contagem" aria-label=${bola(r) + " aviso(s)"}>${bola(r)}</span>` : null;
+  const cartao = ([r, sub, nome, sempre], i) => { const b = da(r);
+    const classe = "tile acao-arte" + (r === "entrada" && !v ? " grande" : "") + (r === "servico" || r === "orcamento" || (r === "agenda" && da("agendar")) ? " invertida" : "");
+    return html`<button type="button" key=${r} class=${classe} data-tela=${r} onClick=${() => levarCarro(r)}><span class="acao-arte-texto"><b>${b.barra}</b>${!v || sempre ? html`<small>${sub}</small>` : null}</span><img src=${arte(nome)} alt="" />${bolha(r)}</button>`; };
+  const meuAndamento = telas.includes("servico") ? (dados.meusAbertos || []).find(x => x.situacao === "andamento") : null;
+  const ordemDe = x => dados.ordens.find(o => o.id === x.ordem_id) || { id: x.ordem_id, numero: x.os_numero, veiculo: {}, cliente: {} };
+  const palco = (carro, topo) => fotoDe(carro) ? html`<div class="veiculo-palco"><div class="veiculo-palco-topo">${topo}</div><${Foto} v=${carro} classe="veiculo-foto" /></div>` : html`<div class="veiculo-topo-sem-foto">${topo}</div>`;
   return html`<div class="app">
-    <${Cabecalho} inicio perfil=${perfil} ajuda=${() => setAjuda(true)} />
+    <${Cabecalho} inicio ajuda=${() => setAjuda(true)} />
     <main class="folha inicio">
+      <div class="saudacao"><h1>Olá, ${perfil.nome.split(" ")[0]}</h1><span class="funcao">${{ admin: "Administrador", consultor: "Consultor", mecanico: "Mecânico" }[perfil.papel] || ""}</span></div>
+      ${v ? null : meuAndamento ? html`<${ServicoAberto} key=${meuAndamento.id} s=${meuAndamento} o=${ordemDe(meuAndamento)} onMudou=${recarregarServicos} noInicio />`
+        : html`<${Heroi} sobre="Oficina" titulo="Qual é o carro?" sub="Comece pela placa." nome="assinatura-oficina" classe="heroi-grafite heroi-compacto" />`}
       <${PlacaMercosul} id="ini-placa" valor=${t} onMuda=${setT} onBuscar=${buscar} rodape=${rodape} limpar=${t || v ? () => { setT(""); limpar(); } : null} />
-      ${v && v.id ? html`<section class="cartao" id="ini-carro"><div class="linha" style="align-items:flex-start;gap:12px"><${Ic} n="car" t=${40} sw=${1.5} />
-          <div style="flex:1;line-height:1.3;min-width:0"><b style="font-size:17px" id="veic">${nomeVeic(v) || "Carro sem modelo"}</b><div class="nota">${[v.ano, v.cor, v.km_atual ? fmtKm(v.km_atual) : ""].filter(Boolean).join(" · ")}</div>
-            <div style="font-size:15px;margin-top:2px">${v.cliente ? v.cliente.nome + (v.cliente.telefone ? " · " + fmtTel(v.cliente.telefone) : "") : "Sem dono no cadastro"}</div></div></div>
-        <div class="grade2" style="margin-top:10px">${telas.includes("entrada") ? html`<button type="button" class="btn-barra" data-ini="entrada" onClick=${() => levarCarro("entrada")}><${Ic} n="car" t=${20} />Dar entrada</button>` : null}
-          ${telas.includes("orcamento") ? html`<button type="button" class="btn-barra claro" data-ini="orcamento" onClick=${() => levarCarro("orcamento")}><${Ic} n="orc" t=${20} />Abrir orçamento</button>` : null}
-          ${telas.includes("historico") ? html`<button type="button" class="btn-barra claro" style="grid-column:1/-1" data-ini="historico" onClick=${() => levarCarro("historico")}><${Ic} n="hist" t=${20} />Ver histórico</button>` : null}</div></section>
+      ${v && v.id ? html`<article class="veiculo" id="ini-carro">${palco(v, html`<span class="sobretitulo">Veículo</span><span class="situacao ativa">Cadastrado</span>`)}
+          <div class="veiculo-corpo"><div class="pilha-curta"><h2 class="veiculo-nome" id="veic">${nomeVeic(v) || "Carro sem modelo"}</h2><p class="veiculo-meta">${[v.ano, v.cor, v.km_atual ? fmtKm(v.km_atual) : ""].filter(Boolean).join(" · ")}</p></div>
+            <div class="placa-conjunto"><${PlacaGrande} p=${v.placa} /></div>
+            <div class="veiculo-proprietario">${v.cliente ? html`<strong>${v.cliente.nome}</strong>${v.cliente.telefone ? html`<span>${fmtTel(v.cliente.telefone)}</span>` : null}` : html`<strong>Sem dono no cadastro</strong>`}</div>
+            <div class="veiculo-acoes">${telas.includes("entrada") ? html`<button type="button" class="botao botao-primario botao-grande" data-ini="entrada" onClick=${() => levarCarro("entrada")}>Dar entrada</button>` : null}
+              ${telas.includes("orcamento") ? html`<button type="button" class="botao botao-secundario" data-ini="orcamento" onClick=${() => levarCarro("orcamento")}>Abrir orçamento</button>` : null}
+              ${telas.includes("historico") ? html`<button type="button" class="botao botao-secundario" data-ini="historico" onClick=${() => levarCarro("historico")}>Ver histórico</button>` : null}</div></div></article>
         <${Cartao} titulo="Situação do carro" id="ini-situacao">
           ${!abertas.length && !orcs.length ? html`<div class="nota">Nenhuma O.S. nem orçamento em aberto para esta placa.</div>` : null}
           ${abertas.map(o => html`<${LinhaOS} key=${o.id} o=${o} onAbrir=${setOsAberta} />`)}
-          ${orcs.map(o => html`<button type="button" key=${o.id} class="os" onClick=${() => ir("orcamento")}><span class="n" style="font-size:16px">${numORC(o.numero)}</span><span class="m"><b>${String(o.reclamacao || "").split("\n")[0].slice(0, 60)}</b><span>${fmtData((o.criado_em || "").slice(0, 10))}</span></span><span class="et orc">${SIT_ORC[o.situacao] || o.situacao}</span></button>`)}</${Cartao}>
+          ${orcs.map(o => html`<button type="button" key=${o.id} class="os" onClick=${() => ir("orcamento")}><span class="n">${numORC(o.numero)}</span><span class="m"><b>${String(o.reclamacao || "").split("\n")[0].slice(0, 60)}</b><span>${fmtData((o.criado_em || "").slice(0, 10))}</span></span><span class="et orc">${SIT_ORC[o.situacao] || o.situacao}</span></button>`)}</${Cartao}>
         ${fechadas.length ? html`<${Cartao} titulo="Últimos serviços" id="ini-ultimos">${fechadas.slice(0, 2).map(o => html`<${LinhaOS} key=${o.id} o=${o} onAbrir=${setOsAberta} />`)}
-          ${fechadas.length > 2 ? html`<button type="button" class="link" style="text-align:left;padding:0" onClick=${() => levarCarro("historico")}>Ver todo o histórico</button>` : null}</${Cartao}>` : null}` : null}
-      ${novo ? html`<section class="cartao" id="ini-novo"><div class="linha" style="align-items:flex-start;gap:12px"><${Ic} n="car" t=${40} sw=${1.5} />
-          <div style="flex:1;line-height:1.3;min-width:0"><b style="font-size:17px" id="veic">${nomeVeic(v) || "Carro sem modelo"}</b><div class="nota">${[v.ano, v.cor, "pela consulta da placa"].filter(Boolean).join(" · ")}</div><span class="et orc" style="margin-top:4px">Sem cadastro no sistema</span></div></div></section>
+          ${fechadas.length > 2 ? html`<button type="button" class="botao botao-texto botao-largo" onClick=${() => levarCarro("historico")}>Ver todo o histórico</button>` : null}</${Cartao}>` : null}` : null}
+      ${novo ? html`<article class="veiculo" id="ini-novo">${palco(v, html`<span class="sobretitulo">Veículo</span><span class="situacao pendente">Sem cadastro no sistema</span>`)}
+          <div class="veiculo-corpo"><div class="pilha-curta"><h2 class="veiculo-nome" id="veic">${nomeVeic(v) || "Carro sem modelo"}</h2><p class="veiculo-meta">${[v.ano, v.cor, "pela consulta da placa"].filter(Boolean).join(" · ")}</p></div>
+            <div class="placa-conjunto"><${PlacaGrande} p=${v.placa} /></div></div></article>
         ${telas.includes("entrada") ? html`<${CamposEntrada} v=${v} en=${en} onAbrirOS=${setOsAberta} />
         <button type="button" class="btn-acao" id="ini-cadastrar" disabled=${en.salvando} onClick=${en.enviar}>${en.salvando ? "Cadastrando…" : "Cadastrar e dar entrada"}</button>` : null}` : null}
-      ${botoes.length ? html`<div class="grp-t">Na oficina</div><div class="grade">${botoes.map(b => tile(b, b.r === "entrada" || b.r === "servico"))}</div>` : null}
-      ${obd ? html`<div class="grp-t">No carro</div><div class="grade">${tile(obd, true)}</div>` : null}
+      ${cartoes.length || linhas.length ? html`<div class="grp-t titulo-secao"><h2>Na oficina</h2></div><div class="grade acoes-editoriais">${cartoes.map(cartao)}
+        ${linhas.length ? html`<section class="cartao linhas-arte"><div class="lista">${linhas.map(([r, nome]) => html`<button type="button" key=${r} class="tile item-lista" data-tela=${r} onClick=${() => levarCarro(r)}><img class="miniatura" src=${arte(nome)} alt="" /><b class="crescer">${da(r).barra}</b><${Ic} n="seta" t=${22} />${bolha(r)}</button>`)}</div></section>` : null}</div>` : null}
+      ${obd ? html`<div class="grp-t sr-only"><h2>No carro</h2></div><div class="grade acoes-editoriais"><button type="button" class="tile acao-arte grande tecnica" data-tela="obd" onClick=${() => levarCarro("obd")}><span class="acao-arte-texto"><span class="sobretitulo">No carro</span><b>${obd.barra}</b><small>Falhas, dados ao vivo, módulos, atuadores, bico.</small></span><img src=${arte("scanner")} alt="" /></button></div>` : null}
       ${osAberta ? html`<${OSDetalhe} o=${osAberta} onFechar=${() => setOsAberta(null)} />` : null}
-      ${!botoes.length && !obd ? html`<div class="vazio">Nenhuma tela liberada para o seu login. Peça ao administrador (Sistema › Equipe).</div>` : null}
+      ${!cartoes.length && !linhas.length && !obd ? html`<div class="estado vazio"><h2>Sem telas liberadas</h2><p>Nenhuma tela liberada para o seu login. Peça ao administrador (Sistema › Equipe).</p></div>` : null}
     </main>
     <${Rodape} tela="inicio" />
     ${ajuda ? html`<${Quadro} titulo="Como usar o Início" onFechar=${() => setAjuda(false)}>
@@ -162,7 +179,7 @@ function BuscaClienteQuadro({ onEscolha, onFechar }) {
     || (p.length >= 5 && dados.veiculos.some(v => v.cliente_id === x.id && (v.placa || "").includes(p)))).slice(0, 8);
   return html`<${Quadro} titulo="Buscar cliente no cadastro" onFechar=${onFechar}>
     <input id="bc-q" class="inp livre" autocomplete="off" placeholder="Nome, telefone, CPF ou placa" value=${q} onInput=${e => setQ(e.target.value)} />
-    <div class="lista-itens">${res.map(c => html`<button type="button" key=${c.id} class="item-linha" style="text-align:left;background:none;border:0;border-bottom:1px solid #d3d7dc;color:#16191d;font-weight:500;min-height:48px;justify-content:space-between" onClick=${() => onEscolha(c)}>
+    <div class="lista-itens">${res.map(c => html`<button type="button" key=${c.id} class="item-linha toque" onClick=${() => onEscolha(c)}>
       <span><b style="font-size:14.5px">${c.nome}</b><br /><span class="nota">${c.telefone ? fmtTel(c.telefone) : "sem telefone"}${c.doc ? " · " + fmtDoc(c.doc) : ""}</span></span><${Ic} n="check" t=${18} /></button>`)}
       ${q && !res.length ? html`<div class="vazio">Nenhum cliente encontrado.</div>` : null}</div>
     <button type="button" class="link" onClick=${onFechar}>Fechar</button></${Quadro}>`;
@@ -248,6 +265,7 @@ function OrcamentosCorpo({ onFeito }) {
   const [acrescentar, setAcrescentar] = useState(null), [texto, setTexto] = useState(""), [salvando, setSalvando] = useState(false), [q, setQ] = useState("");
   const abertos = useMemo(() => (dados.orcamentos || []).filter(ORC_ABERTO).filter(o => ORC_MEU(o, perfil)).filter(o => { const n = norm(q), p = normPlaca(q); return !q.trim() || norm((o.cliente || {}).nome).includes(n) || (p.length >= 3 && normPlaca((o.veiculo || {}).placa).includes(p)) || String(o.numero) === soDig(q) || norm(o.reclamacao).includes(n); }).sort((a, b) => b.numero - a.numero), [dados.orcamentos, q]);
   const [acrItens, setAcrItens] = useState([]), [acrSis, setAcrSis] = useState(false);
+  const [aba, setAba] = useState("novo");
   const gravarAcrescimo = async () => {
     const t = texto.trim(); if (t.length < 3 && !acrItens.length) return avisar("Marque os itens ou escreva o que é para acrescentar.", true);
     if (acrItens.some(i => i.falta)) return avisar("Escolha a posição dos itens marcados.", true);
@@ -257,12 +275,13 @@ function OrcamentosCorpo({ onFeito }) {
   };
   const veicTxt = o => [exPlaca((o.veiculo || {}).placa), (o.veiculo || {}).marca, (o.veiculo || {}).modelo].filter(Boolean).join(" ");
   const f = PedidoForm({ onFeito: async r => { avisar((r && r.numero ? numORC(r.numero) : "Orçamento") + " criado no sistema. O preço é montado lá."); onFeito(); await recarregarOrcamentos(); } });
-  return html`  <${Tela} tela="orcamento" acao=${f.acao} ajuda="Abre direto no cadastro: placa, cliente (vazio grava DIVERSOS) e o que orçar. O preço é montado no sistema. Os orçamentos abertos ficam embaixo até serem aprovados ou recusados, e você pode acrescentar mais coisas. Quando o orçamento que você pediu for aprovado, o aviso aparece aqui com o número da O.S.">
+  return html`  <${Tela} tela="orcamento" heroi=${false} acao=${aba === "novo" ? f.acao : null} ajuda="Abre direto no cadastro: placa, cliente (vazio grava DIVERSOS) e o que orçar. O preço é montado no sistema. Os orçamentos abertos ficam embaixo até serem aprovados ou recusados, e você pode acrescentar mais coisas. Quando o orçamento que você pediu for aprovado, o aviso aparece aqui com o número da O.S.">
     ${avisos.length ? (mostrados.current = [...new Set(mostrados.current.concat(avisos.map(o => o.id)))], html`<${Cartao} titulo="Avisos" id="orc-avisos">${avisos.map(o => html`<div class="aviso-orc" key=${o.id}>
       <div><b>${numORC(o.numero)} ${o.situacao === "aprovado" ? "aprovado" : "recusado"}</b>${o.situacao === "aprovado" && o.os_numero ? html` · virou a <b>${numOS(o.os_numero)}</b>` : null}<br /><span class="nota">${veicTxt(o)}${(o.cliente || {}).nome ? " · " + o.cliente.nome : ""}${o.situacao === "recusado" && o.motivo ? " · motivo: " + o.motivo : ""}</span></div>
       <button type="button" data-visto=${o.id} onClick=${() => { marcarVisto(o.id); recarregarOrcamentos(); }}>OK</button></div>`)}</${Cartao}>`) : null}
-    ${f.corpo}
-    <div class="grp-t">Meus pedidos em aberto</div>
+    <div class="abas abas2" role="tablist">${[["novo", "Novo pedido"], ["abertos", "Em aberto · " + (dados.orcamentos || []).filter(ORC_ABERTO).filter(o => ORC_MEU(o, perfil)).length]].map(([k, t]) => html`<button type="button" key=${k} class="aba" role="tab" data-aba=${k} aria-selected=${aba === k ? "true" : "false"} onClick=${() => setAba(k)}>${t}</button>`)}</div>
+    <div class="pilha" hidden=${aba !== "novo"}><${Heroi} sobre="Orçamento" titulo="Novo pedido" sub="Sem preço: os valores são lançados no sistema." nome="orcamentos" />${f.corpo}</div>
+    <div class="pilha" hidden=${aba !== "abertos"}><div class="grp-t titulo-secao"><h2>Meus pedidos em aberto</h2></div>
     <${Cartao} titulo="Orçamentos abertos" id="orc-abertos">
       <input id="orc-busca" class="inp livre" autocomplete="off" placeholder="Buscar por placa, cliente ou número" value=${q} onInput=${e => setQ(e.target.value)} />
       ${!abertos.length ? html`<div class="vazio">${q ? "Nenhum orçamento aberto com esse texto." : perfil.papel === "mecanico" ? "Nenhum pedido de orçamento seu em aberto." : "Nenhum orçamento em aberto."}</div>` : html`<div class="nota">Toque num orçamento para ver o pedido.</div>`}</${Cartao}>
@@ -274,7 +293,7 @@ function OrcamentosCorpo({ onFeito }) {
         <${KV} a="Pedido em" b=${fmtData((o.criado_em || "").slice(0, 10)) + (o.consultor_nome ? " · " + o.consultor_nome : "")} p />
         <${Pedido} texto=${o.reclamacao} />
         ${o.validade ? html`<div class="nota">Válido até ${fmtData(o.validade)}.</div>` : null}
-        <button type="button" class="btn-barra claro" data-acrescentar=${o.id} onClick=${() => { setAcrescentar(o); setTexto(""); setAcrItens([]); setAcrSis(false); }}><${Ic} n="orc" t=${20} />+ Acrescentar ao pedido</button></div>` : null}</section>`)}
+        <button type="button" class="btn-barra claro" data-acrescentar=${o.id} onClick=${() => { setAcrescentar(o); setTexto(""); setAcrItens([]); setAcrSis(false); }}><${Ic} n="orc" t=${20} />+ Acrescentar ao pedido</button></div>` : null}</section>`)}</div>
     ${acrescentar ? html`<${Quadro} titulo=${"Acrescentar ao " + numORC(acrescentar.numero)} onFechar=${() => setAcrescentar(null)}>
       <p class="nota">${veicTxt(acrescentar)}. O que mais é para orçar neste carro?</p>
       ${acrSis ? html`<${SistemasCarro} onMuda=${setAcrItens} />` : html`<button type="button" class="btn-barra claro" id="ac-sis-abrir" onClick=${() => setAcrSis(true)}><${Ic} n="sliders" t=${20} />Marcar pelos sistemas do carro</button>`}
@@ -290,6 +309,9 @@ function Orcamentos() { const [versao, setVersao] = useState(0); return html`<${
 /* ---------------- SISTEMAS DO CARRO: marcar os itens do orçamento (o mesmo do app do mecânico; pedido do Danilo, 18/11/2026) ----------------
  * A lista vem de js/appmecanico.js (padrão + ajustes do administrador em Sistema › Equipe e app › App do sistema). Sem preço: os itens vão para o
  * orçamento com valor zero e o Danilo põe os valores no sistema. onMuda recebe [{ descricao, qtd }]. */
+/** arte de cada sistema e de cada peça (protótipo aprovado). Sistema ou peça novos, sem arte, ficam com o desenho de traço */
+const ARTE_SISTEMA = { fr: "freios", sd: "suspensao-dianteira", st: "suspensao-traseira", di: "direcao", mo: "motor", tr: "transmissao" };
+const artePeca = n => /PASTILHA/i.test(n) ? "pastilhas-freio" : /SAPATA|LONA/i.test(n) ? "sapatas-freio" : /TAMBOR/i.test(n) ? "tambor-freio" : /CILINDRO DE RODA/i.test(n) ? "cilindro-roda" : /DISCO/i.test(n) ? "discos-freio" : /FREIO|PIN[ÇC]A|FLUIDO/i.test(n) ? "freios" : /[ÓO]LEO|FILTRO/i.test(n) ? "oleo-filtros" : /AMORTEC|BIELETA|BANDEJA|PIV[ÔO]|SUSPENS|BUCHA|MOLA/i.test(n) ? "suspensao-dianteira" : /DIRE[ÇC]|TERMINAL|ALINHA/i.test(n) ? "direcao" : /EMBREAGEM|C[ÂA]MBIO|TRANSM/i.test(n) ? "transmissao" : "motor";
 const IcPeca = ({ nome, t = 30 }) => html`<svg width=${t} height=${t} viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d=${ICONE_D[nome] || ICONE_D.chave || ""} /></svg>`;
 function SistemasCarro({ onMuda }) {
   const { cfg } = useApp();
@@ -305,17 +327,17 @@ function SistemasCarro({ onMuda }) {
   const sis = sistemas.find(s => s.id === ativo);
   usarPasso(!!ativo, () => setAtivo(""));
   const marcadosEm = s => s.pecas.filter(p => pick[chave(s, p)]).length;
-  if (!sis) return html`<div class="sis-carro" id="sis-carro">${sistemas.map(s => html`<button type="button" key=${s.id} class="sistema" data-sis=${s.id} onClick=${() => setAtivo(s.id)}>
-      <${IcPeca} nome=${s.icone} t=${34} /><span>${s.nome}</span>${marcadosEm(s) ? html`<em class="bolinha">${marcadosEm(s)}</em>` : null}</button>`)}</div>`;
+  if (!sis) return html`<div class="sis-carro sistemas" id="sis-carro">${sistemas.map(s => html`<button type="button" key=${s.id} class="sistema" data-sis=${s.id} onClick=${() => setAtivo(s.id)}>
+      ${ARTE_SISTEMA[s.id] ? html`<img src=${arte(ARTE_SISTEMA[s.id])} alt="" />` : html`<${IcPeca} nome=${s.icone} t=${64} />`}<span>${s.nome}</span>${marcadosEm(s) ? html`<em class="bolinha">${marcadosEm(s)}</em>` : null}</button>`)}</div>`;
   return html`<div class="sis-pecas" id="sis-pecas">
-    <div class="linha"><button type="button" class="btn-busca g" aria-label="Voltar aos sistemas" style="background:#fff;color:#174f94;border:1.5px solid #174f94" onClick=${() => setAtivo("")}>‹</button>
-      <div class="res-titulo" style="flex:1;display:flex;align-items:center;justify-content:center;gap:8px"><${IcPeca} nome=${sis.icone} t=${24} />${sis.nome.toUpperCase()}</div></div>
+    <button type="button" class="voltar-sistemas" aria-label="Voltar aos sistemas" onClick=${() => setAtivo("")}><${Ic} n="back" t=${22} />Voltar aos sistemas</button>
+    <section class="heroi heroi-grafite heroi-compacto"><div class="heroi-texto"><span class="sobretitulo">Sistema</span><h2 class="res-titulo">${sis.nome.toUpperCase()}</h2></div>${ARTE_SISTEMA[sis.id] ? html`<img class="heroi-arte" src=${arte(ARTE_SISTEMA[sis.id])} alt="" />` : null}</section>
     ${sis.pecas.map(p => { const k = chave(sis, p), v = pick[k], op = opcoesPosicao(p);
       const qtd = p.tipo === "par" ? html`<div class="peca-q">${[1, 2].map(n => html`<button type="button" key=${n} aria-pressed=${v && v.q === n ? "true" : "false"} onClick=${() => muda(k, v && v.q === n ? null : { q: n, pos: v ? v.pos : "" })}>${n}</button>`)}</div>`
         : p.tipo === "cont" ? html`<div class="peca-q"><button type="button" aria-label="Menos" onClick=${() => muda(k, v && v.q > 1 ? { ...v, q: v.q - 1 } : null)}>−</button><b>${v ? v.q : 0}</b><button type="button" aria-label="Mais" onClick=${() => muda(k, { q: (v ? v.q : 0) + 1, pos: v ? v.pos : "" })}>+</button></div>` : null;
       return html`<div key=${k} class=${"peca-app" + (v ? " on" : "")} data-peca=${p.orig}>
         <button type="button" class="peca-topo" aria-pressed=${v ? "true" : "false"} onClick=${() => { if (p.tipo === "par" || p.tipo === "cont") muda(k, v ? null : { q: 1, pos: "" }); else muda(k, v ? null : { q: 1, pos: "" }); }}>
-          <span class="peca-ic"><${IcPeca} nome=${p.icone} t=${30} /></span><span class="peca-nome">${p.nome}</span><span class="peca-cx">${v ? html`<${Ic} n="check" t=${16} sw=${2.6} />` : null}</span></button>
+          ${artePeca(p.nome) !== ARTE_SISTEMA[sis.id] ? html`<img class="peca-arte" src=${arte(artePeca(p.nome))} alt="" />` : html`<span class="peca-ic"><${IcPeca} nome=${p.icone} t=${30} /></span>`}<span class="peca-nome">${p.nome}</span><span class="peca-cx">${v ? html`<${Ic} n="check" t=${16} sw=${2.6} />` : null}</span></button>
         ${v && (qtd || op.lista.length) ? html`<div class="peca-op">${qtd}
           ${op.lista.length ? html`<div class="peca-pos">${op.lista.map(nm => { const at = v.pos ? v.pos.split(", ") : [], on = op.multi ? at.includes(nm) : v.pos === nm;
             return html`<button type="button" key=${nm} aria-pressed=${on ? "true" : "false"} onClick=${() => muda(k, { ...v, pos: op.multi ? (on ? at.filter(x => x !== nm) : at.concat([nm])).join(", ") : (on ? "" : nm) })}>${nm}</button>`; })}</div>` : null}
@@ -488,7 +510,7 @@ function Agendar() {
   const admin = perfil.papel === "admin", avisa = admin && a.aviso;
   const acao = html`<div class="acao">
     <div class="resumo-linha"><div class="resumo">${resumo}</div>
-      ${admin ? html`<button type="button" class=${"zap-mini" + (a.aviso ? " on" : "")} aria-pressed=${a.aviso ? "true" : "false"} title=${a.aviso ? "Vai abrir a confirmação no WhatsApp" : "Avisar o cliente pelo WhatsApp"} aria-label="Avisar o cliente pelo WhatsApp" onClick=${() => set({ aviso: !a.aviso })}><${Ic} n="zap" t=${20} sw=${1.8} /></button>` : null}</div>
+      ${admin ? html`<button type="button" class=${"zap-mini" + (a.aviso ? " on" : "")} aria-pressed=${a.aviso ? "true" : "false"} title=${a.aviso ? "Vai abrir a confirmação no WhatsApp" : "Avisar o cliente pelo WhatsApp"} aria-label="Avisar o cliente pelo WhatsApp" onClick=${() => set({ aviso: !a.aviso })}><span>Avisar o cliente por WhatsApp</span><span class="interruptor" aria-hidden="true"></span></button>` : null}</div>
     <button type="button" class="btn-acao" disabled=${salvando} onClick=${gravar}>${salvando ? "Gravando…" : avisa ? "Agendar e avisar o cliente" : "Agendar serviço"}</button></div>`;
   return html`<${Tela} tela="agendar" acao=${acao} ajuda="Busque a placa (opcional), informe o cliente, escolha o serviço, o dia no calendário (feriados em laranja; o número no canto é quantos serviços já tem no dia) e o horário. Com “Avisar o cliente” marcado, a mensagem de confirmação abre pronta no WhatsApp para você enviar.">
     ${erro ? html`<div class="erro" role="alert">${erro}</div>` : null}
@@ -557,6 +579,8 @@ function Oleo() {
   </${Tela}>`;
 }
 
+/** carro do cadastro pela placa (para a foto: precisa de cor e ano) */
+const carroDaPlaca = (dados, v) => (v && v.placa && (dados.veiculos || []).find(x => normPlaca(x.placa) === normPlaca(v.placa))) || v || {};
 const ordensDoVeiculo = (dados, v) => dados.ordens.filter(o => !o._pendente && ((v.id && o.veiculo_id === v.id) || ((o.veiculo || {}).placa || "") === v.placa)).sort((a, b) => (b.criado_em || "").localeCompare(a.criado_em || ""));
 function Historico() {
   const { dados } = useApp(); const pl = usarPlaca();
@@ -583,12 +607,13 @@ function OSConsulta() {
   const { dados, perfil } = useApp(); const pl = usarPlaca();
   const v = pl.veic, ver = pode(perfil, "verValores");
   const ordens = useMemo(() => v ? ordensDoVeiculo(dados, v) : [], [dados.ordens, v]);
-  const [q, setQ] = useState(""), [aberta, setAberta] = useState(null);
+  const [q, setQ] = useState(""), [aberta, setAberta] = useState(null), [modo, setModo] = useState("placa");
   const porNumero = useMemo(() => { const d = soDig(q); if (!d) return []; return dados.ordens.filter(o => String(o.numero) === String(+d)).slice(0, 3); }, [q, dados.ordens]);
-  const lista = v ? ordens : porNumero;
+  const lista = v ? ordens : modo === "numero" ? porNumero : [];
   return html`<${Tela} tela="osconsulta" ajuda="Busque a placa (ou digite o número da O.S.) e veja as O.S. do carro com abertura, situação e serviços. “Ver O.S.” mostra os serviços e as peças; na O.S. em andamento, o responsável acrescenta itens a orçar.">
-    <${BuscaPlaca} id="oc-placa" pl=${pl} />
-    ${!v ? html`<${Cartao} titulo="Ou pelo número da O.S."><input id="oc-num" class="inp livre" inputmode="numeric" autocomplete="off" placeholder="Ex.: 1927" value=${q} onInput=${e => setQ(e.target.value)} /></${Cartao}>` : null}
+    ${!v ? html`<div class="segmentado" role="group" aria-label="Forma de busca">${[["placa", "Pela placa"], ["numero", "Pelo número"]].map(([k, t]) => html`<button type="button" key=${k} data-modo=${k} aria-pressed=${modo === k ? "true" : "false"} onClick=${() => setModo(k)}>${t}</button>`)}</div>` : null}
+    ${v || modo === "placa" ? html`<${BuscaPlaca} id="oc-placa" pl=${pl} />` : null}
+    ${!v && modo === "numero" ? html`<${Cartao} titulo="Ou pelo número da O.S."><input id="oc-num" class="inp livre" inputmode="numeric" autocomplete="off" placeholder="Ex.: 1927" value=${q} onInput=${e => setQ(e.target.value)} /></${Cartao}>` : null}
     ${!lista.length ? html`<div class="vazio">${v ? "Nenhuma O.S. deste veículo." : "Digite a placa ou o número da O.S."}</div>` : null}
     ${lista.map(o => html`<${Cartao} key=${o.id} titulo=${numOS(o.numero)}>
       <${KV} a="Abertura" b=${fmtData((o.criado_em || "").slice(0, 10))} /><${KV} a="Situação" b=${etapaTexto(o)} />
@@ -625,7 +650,7 @@ function OQueFazer({ o, os }) {
     <div class="sec"><h3>Serviços</h3>${os.erro ? html`<div class="nota">${os.erro}</div>` : !os.det ? html`<div class="nota">Carregando…</div>` : os.servicos.length ? os.servicos.map(i => html`<div class="check" key=${i.id}><${Ic} n="check" t=${16} sw=${2.4} />${i.descricao}${i.executado ? html` <span class="selo">Feito</span>` : null}</div>`) : html`<div class="nota">Nenhum serviço lançado ainda (veja o pedido acima).</div>`}</div>
     ${os.aOrcar.length ? html`<div class="sec"><h3>Itens a orçar (pedidos pelo app)</h3>${os.aOrcar.map(e => html`<div class="acrescimo" key=${e.id}>— ${e.usuario_nome || "App"}: ${e.texto}</div>`)}</div>` : null}`;
 }
-function ServicoAberto({ s, o, onMudou, soFim }) {   // soFim (bloco "Na fila"): só o quadro de finalizar; o apontamento só é gravado ao confirmar
+function ServicoAberto({ s, o, onMudou, soFim, noInicio }) {   // soFim (bloco "Na fila"): só o quadro de finalizar; o apontamento só é gravado ao confirmar
   const { perfil, dados, avisar } = useApp();
   const os = usarOS(o);
   const [pausar, setPausar] = useState(false), [motivo, setMotivo] = useState(""), [outro, setOutro] = useState(""), [finalizar, setFinalizar] = useState(!!soFim), [feitos, setFeitos] = useState({}), [resp, setResp] = useState({}), [salvando, setSalvando] = useState(false);
@@ -674,6 +699,24 @@ function ServicoAberto({ s, o, onMudou, soFim }) {   // soFim (bloco "Na fila"):
       <button type="button" class="btn-acao" id="sv-fim-ok" onClick=${confirmarFim}>Finalizar serviço</button>
       <button type="button" class="link" onClick=${fecharFim}>Cancelar</button></${Quadro}>` : null;
   if (soFim) return quadro;
+  const quadroPausa = pausar ? html`<${Quadro} titulo="Pausar o serviço" onFechar=${() => setPausar(false)}>
+      <p class="nota">Por que está pausando? O sistema fica sabendo.</p>
+      <div class="chips" role="group" aria-label="Motivo">${MOTIVOS_PAUSA.map(m => html`<button type="button" key=${m} class="btn-chip" aria-pressed=${motivo === m ? "true" : "false"} onClick=${() => setMotivo(m)}>${m}</button>`)}</div>
+      ${motivo === "Outro motivo" ? html`<input id="sv-outro" class="inp livre" autocomplete="off" placeholder="Qual?" value=${outro} onInput=${e => setOutro(e.target.value)} />` : null}
+      <button type="button" class="btn-acao" id="sv-pausar-ok" onClick=${confirmarPausa}>Pausar</button>
+      <button type="button" class="link" onClick=${() => setPausar(false)}>Cancelar</button></${Quadro}>` : null;
+  if (noInicio) {
+    const carro = { ...(dados.veiculos.find(x => normPlaca(x.placa) === normPlaca(veic.placa)) || {}), ...Object.fromEntries(Object.entries(veic).filter(([, x]) => x)) };
+    return html`<article class="servico-atual" id=${"sv-" + s.id}>
+      ${fotoDe(carro) ? html`<div class="veiculo-palco"><div class="veiculo-palco-topo"><span class="situacao ativa">Em andamento</span><${PlacaMini} p=${carro.placa || ""} /></div><${Foto} v=${carro} classe="veiculo-foto" /></div>`
+        : html`<div class="veiculo-topo-sem-foto"><span class="situacao ativa">Em andamento</span><${PlacaMini} p=${carro.placa || ""} /></div>`}
+      <div class="servico-corpo"><div class="linha entre quebrar"><span class="sobretitulo">${semOS ? "Sem O.S." : numOS(o.numero)}</span><span class="nota">Desde ${hhmm(s.inicio)}</span></div>
+        <div class="pilha-curta"><h2>${nomeVeic(carro) || exPlaca(carro.placa || "") || "Veículo a confirmar"}</h2>${o.reclamacao ? html`<p>${String(o.reclamacao).split("\n")[0]}</p>` : null}${(o.cliente || {}).nome ? html`<p class="nota">Cliente · ${o.cliente.nome}</p>` : null}</div>
+        <div class="tempo-servico"><span class="ponto-ativo" aria-hidden="true"></span><strong>${tempoTxt(minutosAp(s))}</strong><span class="nota">trabalhados</span></div>
+        <div class="dupla"><button type="button" class="botao botao-secundario" data-pausar=${s.id} disabled=${salvando} onClick=${() => setPausar(true)}><${Ic} n="pause" t=${22} />Pausar</button>
+          <button type="button" class="botao botao-primario" data-finalizar=${s.id} disabled=${salvando || !os.det} onClick=${() => setFinalizar(true)}><${Ic} n="check" t=${22} />Finalizar</button></div></div>
+      ${quadroPausa}${quadro}</article>`;
+  }
   return html`<${Cartao} titulo=${(s.situacao === "pausado" ? "Pausado · " : "Em andamento · ") + (semOS ? "sem O.S." : numOS(o.numero))} id=${"sv-" + s.id}>
     ${doOutro ? html`<${KV} a="Mecânico" b=${s.perfil_nome} p />` : null}
     <${KV} a="Veículo" b=${[exPlaca(veic.placa), veic.marca, veic.modelo].filter(Boolean).join(" ") || "—"} p />
@@ -683,15 +726,10 @@ function ServicoAberto({ s, o, onMudou, soFim }) {   // soFim (bloco "Na fila"):
     ${s.situacao === "pausado" ? html`<div class="nota"><span class="selo atencao">Pausado</span>${s.motivo_pausa}</div>` : null}
     ${semOS ? null : html`<${OQueFazer} o=${o} os=${os} />`}
     <div class="linha" style="gap:8px;flex-wrap:wrap">
-      ${s.situacao === "pausado" ? html`<button type="button" class="btn-barra claro" data-retomar=${s.id} disabled=${salvando} onClick=${retomar}><${Ic} n="os" t=${20} />Retomar</button>`
-        : html`<button type="button" class="btn-barra claro" data-pausar=${s.id} disabled=${salvando} onClick=${() => setPausar(true)}><${Ic} n="x" t=${20} />Pausar</button>`}
+      ${s.situacao === "pausado" ? html`<button type="button" class="btn-barra claro" data-retomar=${s.id} disabled=${salvando} onClick=${retomar}><${Ic} n="play" t=${20} />Retomar</button>`
+        : html`<button type="button" class="btn-barra claro" data-pausar=${s.id} disabled=${salvando} onClick=${() => setPausar(true)}><${Ic} n="pause" t=${20} />Pausar</button>`}
       <button type="button" class="btn-barra" data-finalizar=${s.id} disabled=${salvando || !os.det} onClick=${() => setFinalizar(true)}><${Ic} n="check" t=${20} />Finalizar</button></div>
-    ${pausar ? html`<${Quadro} titulo="Pausar o serviço" onFechar=${() => setPausar(false)}>
-      <p class="nota">Por que está pausando? O sistema fica sabendo.</p>
-      <div class="chips" role="group" aria-label="Motivo">${MOTIVOS_PAUSA.map(m => html`<button type="button" key=${m} class="btn-chip" aria-pressed=${motivo === m ? "true" : "false"} onClick=${() => setMotivo(m)}>${m}</button>`)}</div>
-      ${motivo === "Outro motivo" ? html`<input id="sv-outro" class="inp livre" autocomplete="off" placeholder="Qual?" value=${outro} onInput=${e => setOutro(e.target.value)} />` : null}
-      <button type="button" class="btn-acao" id="sv-pausar-ok" onClick=${confirmarPausa}>Pausar</button>
-      <button type="button" class="link" onClick=${() => setPausar(false)}>Cancelar</button></${Quadro}>` : null}
+    ${quadroPausa}
     ${quadro}
   </${Cartao}>`;
 }
@@ -800,7 +838,7 @@ function CartaoOS({ o, iniciar, bloqueado, pausaAuto }) {
 
 const SIT_AG = { agendado: "Agendado", confirmado: "Confirmado", chegou: "Chegou", faltou: "Faltou", cancelado: "Cancelado" };
 function AgendaLista() {
-  const { perfil } = useApp();
+  const { perfil, dados } = useApp();
   const [lista, setLista] = useState(null), [erro, setErro] = useState("");
   useEffect(() => { let vivo = true; api.agenda.listar({ de: hojeISO() }).then(l => vivo && setLista(l)).catch(e => vivo && setErro("Não deu para carregar a agenda (" + (e.message || "sem internet") + ").")); return () => { vivo = false; }; }, []);
   const admin = perfil.papel === "admin";
@@ -814,7 +852,7 @@ function AgendaLista() {
     ${dias.map(d => html`<${Cartao} key=${d} titulo=${diaTxt(d)}>${minha.filter(a => a.data === d).map(a => { const v = a.veiculo || {}; return html`<div class="ag-item" key=${a.id}>
       <div class="ag-hora">${a.hora ? String(a.hora).slice(0, 5) : "sem hora"}</div>
       <div class="ag-meio"><b>${[exPlaca(v.placa), v.marca, v.modelo].filter(Boolean).join(" ") || "Veículo a confirmar"}</b><span>${(a.cliente || {}).nome || ""}</span><span>${a.servico}</span>
-        <span class="nota">${SIT_AG[a.situacao] || a.situacao}${admin ? " · " + (a.mecanico_nome || "mecânico não definido") : ""}</span></div></div>`; })}</${Cartao}>`)}
+        <span class="nota">${SIT_AG[a.situacao] || a.situacao}${admin ? " · " + (a.mecanico_nome || "mecânico não definido") : ""}</span></div><${Foto} v=${carroDaPlaca(dados, v)} classe="mini-carro" /></div>`; })}</${Cartao}>`)}
   </${Tela}>`;
 }
 
@@ -865,7 +903,7 @@ function MeusServicos() {
   const veicDe = c => { const x = dados.veiculos.find(v => normPlaca(v.placa) === normPlaca(c.placa)); return x ? nomeVeic(x) : ""; };
   const admin = perfil.papel === "admin";
   return html`<${Tela} tela="meus" ajuda="A mesma lista da comissão do sistema, por quinzena: cada carro uma vez, inclusive o que foi colocado no seu nome pelo sistema. Sem valores. “A lançar” é o que ainda não entrou na comissão; “Pago” já foi lançado.">
-    <div class="chips" id="mv-periodos">${periodos.map(x => html`<button type="button" key=${x.id} class="btn-chip" data-periodo=${x.id} aria-pressed=${pid === x.id ? "true" : "false"} onClick=${() => setPid(x.id)}>${x.rotulo}</button>`)}</div>
+    <div class="abas" id="mv-periodos">${periodos.map(x => html`<button type="button" key=${x.id} class="aba btn-chip" data-periodo=${x.id} aria-pressed=${pid === x.id ? "true" : "false"} onClick=${() => setPid(x.id)}>${x.rotulo}</button>`)}</div>
     ${aberto.length ? html`<${Cartao} titulo="Em andamento agora" id="mv-agora">${aberto.map(s => { const o = dados.ordens.find(x => x.id === s.ordem_id) || {}; return html`<div class="os" key=${s.id}><span class="n">${s.os_numero || "—"}</span><span class="m"><b>${exPlaca(s.placa || (o.veiculo || {}).placa || "")}</b><span>Desde ${hhmm(s.inicio)} · ${tempoTxt(minutosAp(s))} trabalhados</span></span><span class="et exec">Em andamento</span></div>`; })}</${Cartao}>` : null}
     ${fila.length ? html`<${Cartao} titulo=${"Na fila · " + fila.length + (fila.length === 1 ? " carro" : " carros")} id="mv-fila">
       ${fila.map(o => { const v = o.veiculo || {}; return html`<div class="mv-item" key=${o.id} data-fila=${o.id}>
@@ -878,7 +916,7 @@ function MeusServicos() {
     ${lista && carros.length ? html`<${Cartao} titulo=${p.titulo + " · " + carros.length + (carros.length === 1 ? " carro" : " carros")} id="mv-lista">
       <div class="nota" style="margin-bottom:4px">A mesma lista da comissão no sistema: um carro por linha, inclusive o que o administrador colocou no seu nome por lá.</div>
       ${carros.map(c => { const ja = c.itens.every(i => i.ja), auto = c.itens.some(i => i.automatico); const min = c.itens.reduce((t, i) => t + (i._min || 0), 0);
-        return html`<div class="os" key=${c.k} data-carro=${c.k}><span class="n">${c.os || "—"}</span><span class="m"><b>${exPlaca(c.placa || "")}${veicDe(c) ? " · " + veicDe(c) : ""}</b>
+        return html`<div class="os" key=${c.k} data-carro=${c.k}><${Foto} v=${carroDaPlaca(dados, c)} classe="mini-carro" /><span class="n">${c.os || "—"}</span><span class="m"><b>${exPlaca(c.placa || "")}${veicDe(c) ? " · " + veicDe(c) : ""}</b>
           <span>${c.itens.length} ${c.itens.length === 1 ? "item" : "itens"}${min ? " · " + tempoTxt(min) : ""}${auto ? " · adicionado pelo sistema" : ""}${c.itens.some(i => i._sit === "andamento") ? " · em andamento" : ""}</span></span>
           ${semV93 ? null : html`<span class=${"et " + (ja ? "pag" : "orc")}>${ja ? "Pago" : "A lançar"}</span>`}</div>`; })}
       <div class="kv" style="margin-top:6px"><span>Total do período:</span><i></i><b>${carros.length} ${carros.length === 1 ? "carro" : "carros"}</b></div></${Cartao}>` : null}
@@ -891,15 +929,20 @@ function Mais() {
   const [disp, setDisp] = useState(false), [ligada, setLigada] = useState(nativo.digital.ligada());
   useEffect(() => { nativo.digital.disponivel().then(setDisp); }, []);
   const alternar = async () => { if (ligada) { nativo.digital.desligar(); setLigada(false); } else { const ok = await nativo.digital.ativar(); setLigada(!!ok); } };
-  const itens = [["meus", "meus", "Meus serviços", "por quinzena"], ["oleo", "oleo", "Óleo e filtros", ""], ["historico", "hist", "Histórico de serviços", ""], ["osconsulta", "os", "Consultar O.S.", ""], ["obd", "obd", "Ler o carro (OBD)", ""]].filter(([r]) => telas.includes(r));
+  const itens = [["meus", "meus-servicos", "Meus serviços", "por quinzena"], ["oleo", "oleo-filtros", "Óleo e filtros", ""], ["historico", "historico", "Histórico de serviços", ""], ["osconsulta", "consultar-os", "Consultar O.S.", ""], ["obd", "scanner", "Ler o carro (OBD)", ""]].filter(([r]) => telas.includes(r));
+  // tema: quem aplica e guarda é o app.js (no aparelho); aqui só a escolha marcada
+  const [tema, setTema] = useState(() => (window.DTCarTema ? window.DTCarTema.ler() : "sistema"));
+  const trocarTema = x => { setTema(x); if (window.DTCarTema) window.DTCarTema.trocar(x); };
   return html`<${Tela} tela="mais" ajuda="Telas que não são do dia a dia, o seu acesso e a digital. As telas do app chegam pelo site: não precisa instalar de novo quando algo muda.">
-    ${itens.length ? html`<section class="cartao mais-lista" id="mais-lista"><div class="lst">${itens.map(([r, i, t, s]) => html`<button type="button" key=${r} data-tela=${r} onClick=${() => ir(r)}><${Ic} n=${i} t=${24} sw=${1.8} /><span>${t}${s ? html` <small>· ${s}</small>` : null}</span><i class="seta">›</i></button>`)}</div></section>` : null}
+    <div class="saudacao"><h1>${perfil.nome}</h1><span class="funcao">${{ admin: "Administrador", consultor: "Consultor", mecanico: "Mecânico" }[perfil.papel] || perfil.papel}</span></div>
+    ${itens.length ? html`<div class="titulo-secao"><h2>Consultas</h2></div><section class="cartao mais-lista" id="mais-lista"><div class="lst lista">${itens.map(([r, a, t, sub]) => html`<button type="button" key=${r} class="item-lista" data-tela=${r} onClick=${() => ir(r)}><img class="miniatura" src=${arte(a)} alt="" /><b class="crescer">${t}${sub ? html` <small>· ${sub}</small>` : null}</b><${Ic} n="seta" t=${22} /></button>`)}</div></section>` : null}
     <${Cartao} titulo="Seu acesso"><div class="linha-valor"><span>Nome</span><b>${perfil.nome}</b></div><div class="linha-valor"><span>E-mail</span><b>${perfil.email || ""}</b></div><div class="linha-valor"><span>Acesso</span><b>${{ admin: "Administrador", consultor: "Consultor", mecanico: "Mecânico" }[perfil.papel] || perfil.papel}</b></div>
       <div class="linha-valor"><span>Telas liberadas</span><b>${telas.length ? TELAS.filter(t => telas.includes(t.r) && t.g === "oficina" || telas.includes(t.r) && t.r === "obd").map(t => t.aba).join(", ") : "nenhuma"}</b></div>
       ${disp ? html`<div class="chave" id="bloco-digital"><span>Entrar com a digital</span><button type="button" role="switch" aria-label="Entrar com a digital" aria-checked=${ligada ? "true" : "false"} data-acao="chave-digital" onClick=${alternar}></button></div>` : null}
       <div class="nota">Neste app ninguém altera O.S. nem lança preço: o orçamento é um pedido que o sistema monta. Na O.S. em andamento, o responsável acrescenta itens a orçar.</div></${Cartao}>
+    <${Cartao} titulo="Aparência"><div class="segmentado" role="group" aria-label="Tema">${[["claro", "Claro"], ["escuro", "Escuro"], ["sistema", "Sistema"]].map(([k, t]) => html`<button type="button" key=${k} data-tema-opcao=${k} aria-pressed=${tema === k ? "true" : "false"} onClick=${() => trocarTema(k)}>${t}</button>`)}</div></${Cartao}>
     <${Cartao} titulo="Sobre o app"><div class="linha-valor"><span>Versão</span><b>${nativo.VERSAO}</b></div><div class="nota">DTCar Centro Automotivo. As telas chegam pelo site: não precisa instalar de novo quando algo muda.</div></${Cartao}>
-    <button type="button" class="btn-barra claro" id="mais-sair" onClick=${sair}><${Ic} n="exit" t=${20} />Sair do app</button>
+    <button type="button" class="botao botao-secundario botao-largo" id="mais-sair" onClick=${sair}><${Ic} n="exit" t=${20} />Sair do app</button>
   </${Tela}>`;
 }
 
@@ -951,8 +994,8 @@ function App({ usuario, nativo }) {
   useEffect(() => { definirVoltar(voltar); }, []);
   const acessoAgora = cfgOk ? acessoApp(cfg, usuario) : { horario: usuario.horario || null };
   const fora = usuario.papel === "admin" ? "" : foraDoHorario(acessoAgora.horario);
-  if (fora) return html`<div class="app"><header class="cab"><img class="logo" src="../icons/logo-branco-sm.png" alt="DTCar Centro Automotivo" /><span class="quem"></span><button type="button" class="sair" aria-label="Sair" onClick=${nativo.sair}><${Ic} n="exit" t=${22} /></button></header>
-    <main class="folha inicio"><div class="vazio" id="fora-horario"><b>Fora do horário de uso.</b><br />${fora}</div></main></div>`;
+  if (fora) return html`<div class="app"><header class="cab topo topo-marca"><${Marca} /><span class="topo-acoes"><${BotaoTema} /><button type="button" class="icone-btn ib sair" aria-label="Sair" onClick=${nativo.sair}><${Ic} n="exit" t=${24} sw=${1.8} /></button></span></header>
+    <main class="folha inicio"><div class="estado estado-tela vazio" id="fora-horario"><img src=${arte("fora-horario")} alt="" /><h2>Fora do horário de uso.</h2><p>${fora}</p></div></main></div>`;
   // telas liberadas: o que veio no login e, carregados os Ajustes, o que o administrador tem gravado agora (Sistema › Equipe)
   const liberadas = cfgOk ? acessoApp(cfg, usuario).telas : (usuario.telas || []);
   // app 2.0: "Entrada no pátio" acompanha quem tem Iniciar serviço ou Orçamento (sem mexer no cadastro de acessos do sistema); "Mais" é de todos

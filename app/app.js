@@ -45,6 +45,20 @@
   function ssGet(k) { try { return window.sessionStorage.getItem(k); } catch (e) { return null; } }
   function digitalLigada() { return lsGet(CH_DIGITAL) === '1'; }
 
+  // ---------- tema claro/escuro: guardado no aparelho (botão sol/lua no alto e Mais > Aparência) ----------
+  var CH_TEMA = 'dtcar-app-tema';
+  var mqEscuro = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
+  function temaLido() { var t = lsGet(CH_TEMA); return t === 'claro' || t === 'escuro' ? t : 'sistema'; }
+  function estaEscuro() { var t = temaLido(); return t === 'escuro' || (t === 'sistema' && !!(mqEscuro && mqEscuro.matches)); }
+  function aplicarTema() {
+    var e = estaEscuro(); document.documentElement.setAttribute('data-tema', e ? 'escuro' : 'claro');
+    var m = document.querySelector('meta[name="theme-color"]'); if (m) m.setAttribute('content', e ? '#101416' : '#edf0ef');
+  }
+  function trocarTema(t) { lsSet(CH_TEMA, t); aplicarTema(); }
+  window.DTCarTema = { ler: temaLido, trocar: trocarTema };
+  if (mqEscuro && mqEscuro.addEventListener) mqEscuro.addEventListener('change', aplicarTema);
+  aplicarTema();
+
   function esc(t) { return String(t == null ? '' : t).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
 
   var _av;
@@ -197,31 +211,40 @@
   }
 
   // ---------- desenho das telas ----------
+  var BOTAO_TEMA = '<button type="button" class="icone-btn tema" data-acao="tema" aria-label="Alternar entre tema claro e escuro">' +
+    '<svg class="icone tema-lua" viewBox="0 0 24 24" aria-hidden="true"><path d="M20.5 14A9 9 0 0 1 10 3.5 9 9 0 1 0 20.5 14Z"/></svg>' +
+    '<svg class="icone tema-sol" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></svg></button>';
+  function cabecaLogin() {
+    return '<div class="login-cabeca topo"><div class="linha entre topo-linha"><img class="login-logo" src="../icons/logo-branco.png" alt="DTCar Centro Automotivo">' + BOTAO_TEMA + '</div>' +
+      '<img class="login-arte" src="arte/assinatura-oficina.webp" alt=""></div>';
+  }
   function telaLogin() {
     var email = lsGet(CH_EMAIL) || '', nome = lsGet(CH_NOME);
-    return '<main class="tela login"><div class="topo"><div class="topo-linha"><img src="../icons/logo-branco-sm.png" alt="DTCar Centro Automotivo"></div></div>' +
-      '<form class="folha-login" id="f-login" novalidate><h1>' + (nome ? 'Olá, ' + esc(nome) : 'Entrar') + '</h1>' +
+    return '<main class="tela login">' + cabecaLogin() +
+      '<form class="folha-login login-folha pilha" id="f-login" novalidate><h1>' + (nome ? 'Olá, ' + esc(nome) : 'Entrar') + '</h1>' +
       '<p class="nota-login">Entre com o seu usuário (ou e-mail) e a senha do DTCar Gestão.</p>' +
-      '<div class="campo-login"><label for="lg-email">Usuário ou e-mail</label><input id="lg-email" type="text" inputmode="email" autocomplete="username" autocapitalize="none" spellcheck="false" value="' + esc(email) + '"></div>' +
-      '<div class="campo-login"><label for="lg-senha">Senha</label><div class="senha-linha"><input id="lg-senha" type="password" autocomplete="current-password">' +
+      '<div class="campo campo-login"><label for="lg-email">Usuário ou e-mail</label><input id="lg-email" type="text" inputmode="email" autocomplete="username" autocapitalize="none" spellcheck="false" value="' + esc(email) + '"></div>' +
+      '<div class="campo campo-login"><label for="lg-senha">Senha</label><div class="senha senha-linha"><input id="lg-senha" type="password" autocomplete="current-password">' +
       '<button type="button" class="ver" data-acao="ver" aria-label="Mostrar a senha">Mostrar</button></div></div>' +
-      (E.erro ? '<p class="nota-login" role="alert" style="color:#a12a2a;font-weight:600">' + esc(E.erro) + '</p>' : '') +
-      '<button type="submit" class="botao"' + (E.ocupado ? ' disabled' : '') + '>' + (E.ocupado ? 'ENTRANDO…' : 'ENTRAR') + '</button><p class="nota-login" style="text-align:center;margin-top:auto">App DTCar · versão ' + VERSAO + '</p></form></main>';
+      (E.erro ? '<p class="erro-campo" role="alert">' + esc(E.erro) + '</p>' : '') +
+      '<button type="submit" class="botao botao-primario botao-largo botao-grande"' + (E.ocupado ? ' disabled' : '') + '>' + (E.ocupado ? 'ENTRANDO…' : 'ENTRAR') + '</button></form>' +
+      '<p class="login-rodape">App DTCar · versão ' + VERSAO + '</p></main>';
   }
   function telaDigital() {
     var nome = lsGet(CH_NOME);
-    return '<main class="tela login"><div class="topo"><div class="topo-linha"><img src="../icons/logo-branco-sm.png" alt="DTCar Centro Automotivo"></div></div>' +
-      '<section class="folha-login"><h1>' + (nome ? 'Olá, ' + esc(nome) : 'Entrar') + '</h1><div class="digital-icone">' + svg('digital', 48, 1.6) + '</div>' +
-      '<p class="nota-login" style="text-align:center">Toque no botão e use a sua digital para entrar.</p>' +
-      (E.erro ? '<p class="nota-login" role="alert" style="color:#a12a2a;font-weight:600;text-align:center">' + esc(E.erro) + '</p>' : '') +
-      '<button type="button" class="botao" data-acao="digital"' + (E.ocupado ? ' disabled' : '') + '>' + svg('digital', 22, 2) + (E.ocupado ? 'ENTRANDO…' : 'ENTRAR COM A DIGITAL') + '</button>' +
-      '<button type="button" class="link" data-acao="usar-senha">Entrar com usuário e senha</button></section></main>';
+    return '<main class="tela login">' + cabecaLogin() +
+      '<section class="folha-login login-folha pilha"><h1>' + (nome ? 'Olá, ' + esc(nome) : 'Entrar') + '</h1><div class="digital-icone digital">' + svg('digital', 54, 1.6) + '</div>' +
+      '<p class="centralizado">Toque no botão e use a sua digital para entrar.</p>' +
+      (E.erro ? '<p class="erro-campo centralizado" role="alert">' + esc(E.erro) + '</p>' : '') +
+      '<button type="button" class="botao botao-primario botao-largo botao-grande" data-acao="digital"' + (E.ocupado ? ' disabled' : '') + '>' + svg('digital', 22, 2) + (E.ocupado ? 'ENTRANDO…' : 'ENTRAR COM A DIGITAL') + '</button>' +
+      '<button type="button" class="link botao botao-texto botao-largo" data-acao="usar-senha">Entrar com usuário e senha</button></section></main>';
   }
   function quadroDigital() {
     return '<div class="fundo-quadro"><section class="quadro" role="dialog" aria-modal="true" aria-labelledby="q-t"><h2 id="q-t">Entrar com a digital?</h2>' +
+      '<div class="digital">' + svg('digital', 54, 1.6) + '</div>' +
       '<p>Nas próximas vezes você entra só com a sua digital, sem digitar a senha. A senha não fica guardada no aparelho.</p>' +
-      '<button type="button" class="botao" data-acao="digital-sim">' + svg('digital', 22, 2) + 'LIGAR A DIGITAL</button>' +
-      '<button type="button" class="link" data-acao="digital-nao">Agora não</button></section></div>';
+      '<button type="button" class="botao botao-primario botao-largo" data-acao="digital-sim">' + svg('digital', 22, 2) + 'LIGAR A DIGITAL</button>' +
+      '<button type="button" class="link botao botao-texto botao-largo" data-acao="digital-nao">Agora não</button></section></div>';
   }
 
   // as telas de dentro do app (telas.js) são montadas uma vez, depois do login; o quadro da digital fica por cima
@@ -286,7 +309,8 @@
   document.addEventListener('click', function (ev) {
     var el = ev.target.closest && ev.target.closest('[data-acao]'); if (!el) return;
     var a = el.getAttribute('data-acao');
-    if (a === 'sair') sair();
+    if (a === 'tema') trocarTema(estaEscuro() ? 'claro' : 'escuro');
+    else if (a === 'sair') sair();
     else if (a === 'digital') desbloquear();
     else if (a === 'usar-senha') usarSenha();
     else if (a === 'ver') {

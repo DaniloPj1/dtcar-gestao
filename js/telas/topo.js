@@ -1,6 +1,6 @@
 // Barra superior do computador: título da tela, busca rápida (F3), situação da conexão e da pasta de dados,
 // botão Nova O.S. e troca de tema. Atalhos: F2 nova O.S., F3 busca, F4 O.S. em aberto, F6 produtos.
-import { html, useState, useEffect, useRef, useMemo } from "../lib.js";
+import { html, useState, useEffect, useLayoutEffect, useRef, useMemo, useCallback } from "../lib.js";
 import { useApp, I, Modal } from "../ui.js";
 import { norm, soDig, normPlaca, exPlaca, fmtTel, fmtDataHora, numOS, numORC, lsGet, lsSet } from "../util.js";
 import { api } from "../api.js";
@@ -18,7 +18,7 @@ const ICON_HORA = html`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor
  * ficava no escuro sem achar como voltar. Agora as opções ficam à vista, lado a lado, e a escolhida fica marcada.
  * "Automático" (segue o Windows) saiu da tela; quem já estava nele continua assim até escolher outra opção.
  */
-export function EscolhaTema({ compacto }) {
+export function EscolhaTema({ compacto, classeSeg }) {
   const [, setN] = useState(0);
   useEffect(() => { const f = () => setN(n => n + 1); window.addEventListener("dtcar-tema", f); const m = matchMedia("(prefers-color-scheme: dark)"); m.addEventListener && m.addEventListener("change", f);
     return () => { window.removeEventListener("dtcar-tema", f); m.removeEventListener && m.removeEventListener("change", f); }; }, []);
@@ -28,13 +28,35 @@ export function EscolhaTema({ compacto }) {
     ["horario", "Pelo horário", ICON_HORA, "Claro das " + CLARO_DE + "h às " + CLARO_ATE + "h, escuro no resto"]];
   return html`<div class=${"tema-esc" + (compacto ? " compacto" : "")}>
     <span class="tema-rot">Tema da tela</span>
-    <div class="tema-seg" role="radiogroup" aria-label="Tema da tela">
+    <div class=${"tema-seg" + (classeSeg ? " " + classeSeg : "")} role="radiogroup" aria-label="Tema da tela">
       ${OPC.map(([v, rot, ic, dica]) => html`<button type="button" role="radio" aria-checked=${esc === v ? "true" : "false"} class=${esc === v ? "on" : ""} title=${dica}
         onClick=${e => { e.stopPropagation(); aplicarTema(v); }}>${ic}<span>${rot}</span></button>`)}
     </div>
     ${esc === "auto" ? html`<small class="tema-obs">Hoje segue o Windows (${ef === "escuro" ? "escuro" : "claro"}). Escolha uma opção acima.</small>`
       : esc === "horario" ? html`<small class="tema-obs">Agora: ${ef === "escuro" ? "escuro" : "claro"} (claro das ${CLARO_DE}h às ${CLARO_ATE}h).</small>` : null}
   </div>`;
+}
+
+/**
+ * Janelas suspensas da barra do PC (listas, busca, avisos, usuário): abaixo do botão que as abre e sempre dentro da tela.
+ * Devolve o ref da janela; só age dentro de .tb-bancada (o sino do celular fica como sempre).
+ * lado: "esquerda" alinha pela esquerda do botão, "direita" pela direita, "busca" alarga a lista até 440 px.
+ */
+export function usarPosicaoNaBancada(seletor, lado) {
+  const [p, setP] = useState(null);
+  useLayoutEffect(() => {
+    if (!p || !p.closest(".tb-bancada")) return;
+    const por = () => {
+      const botao = p.parentNode.matches(seletor) ? p.parentNode : p.parentNode.querySelector(seletor); if (!botao) return;
+      const r = botao.getBoundingClientRect(); let w = p.offsetWidth || 260;
+      if (lado === "busca") { w = Math.min(Math.max(r.width, 440), innerWidth - 24); p.style.setProperty("--tb-busca-w", w + "px"); }
+      const x = Math.max(12, Math.min(lado === "direita" ? r.right - w : r.left, innerWidth - w - 12)), y = r.bottom + 3;
+      p.style.setProperty("--tb-pop-x", x + "px"); p.style.setProperty("--tb-pop-y", y + "px"); p.style.setProperty("--tb-pop-h", (innerHeight - y - 12) + "px");
+    };
+    por(); window.addEventListener("resize", por);
+    return () => window.removeEventListener("resize", por);
+  }, [p]);
+  return useCallback(el => setP(el), []);
 }
 
 /* ---------- Busca geral (pedido do Danilo em 05/12/2026) ----------
@@ -63,6 +85,7 @@ function BuscaGeral() {
   const { dados, ir, perfil } = useApp();
   const [q, setQ] = useState(""), [aberta, setAberta] = useState(false), [sel, setSel] = useState(0), [orcs, setOrcs] = useState(null);
   const ref = useRef(null), inp = useRef(null);
+  const posLista = usarPosicaoNaBancada(".busca-rapida-topo", "busca");
   useEffect(() => {
     const tecla = e => { if (e.key === "F3" || (e.key === "k" && (e.ctrlKey || e.metaKey))) { e.preventDefault(); inp.current && inp.current.focus(); inp.current && inp.current.select(); } };
     const fora = e => { if (ref.current && !ref.current.contains(e.target)) setAberta(false); };
@@ -107,10 +130,10 @@ function BuscaGeral() {
   let i = -1;
   return html`<div class="busca-rapida-topo" ref=${ref}>
     <span class="br-ic">${ICON_BUSCA}</span>
-    <input ref=${inp} type="search" class="inp" id="busca-rapida" aria-label="Busca geral" placeholder="Buscar em todo o sistema: O.S., placa, cliente, telefone, peça…" value=${q}
+    <input ref=${inp} type="search" class="inp" id="busca-rapida" aria-label="Buscar em todo o sistema: O.S., placa, cliente, telefone, peça…" placeholder="Buscar O.S., placa, cliente ou peça…" value=${q}
       onInput=${e => { setQ(e.target.value); setAberta(true); }} onFocus=${() => { setAberta(true); lerOrcamentos(); }} onKeyDown=${tecla} />
     <kbd>F3</kbd>
-    ${aberta ? html`<div class="br-lista" role="listbox">${tt.length < 2
+    ${aberta ? html`<div class="br-lista" role="listbox" ref=${posLista}>${tt.length < 2
       ? html`<div class="br-vazio">Digite um nome, placa, nº de O.S., telefone ou peça.</div><div class="br-dica">Busca em: O.S. · orçamentos · clientes · veículos · produtos · fornecedores · telas</div>`
       : plano.length ? html`${grupos.map(([k, nome, l, um]) => html`<div class="br-cab" key=${k}><span>${nome}</span><span>${l.length}</span></div>
           ${l.map(r => { i++; const ix = i; return html`<button type="button" key=${r.k} role="option" aria-selected=${ix === sel ? "true" : "false"} class=${ix === sel ? "sel" : ""} onMouseEnter=${() => setSel(ix)} onClick=${() => abrir(r)}>
@@ -134,6 +157,7 @@ function Relogio() {
 function MenuUsuario() {
   const { perfil, sair } = useApp();
   const [aberto, setAberto] = useState(false), ref = useRef(null);
+  const posMenu = usarPosicaoNaBancada(".usr-btn", "direita");
   useEffect(() => {
     if (!aberto) return;
     const fora = e => { if (ref.current && !ref.current.contains(e.target)) setAberto(false); };
@@ -145,27 +169,18 @@ function MenuUsuario() {
   const papel = { admin: "Administrador", consultor: "Consultor", mecanico: "Mecânico" }[perfil.papel] || "";
   return html`<div class="usr" ref=${ref}>
     <button type="button" class="usr-btn" aria-haspopup="true" aria-expanded=${aberto ? "true" : "false"} onClick=${() => setAberto(!aberto)}><span class="usr-av">${iniciais}</span><span class="usr-t"><b>${perfil.nome}</b><small>${papel}</small></span></button>
-    ${aberto ? html`<div class="usr-pop" role="menu">
-      <${EscolhaTema} />
+    ${aberto ? html`<div class="usr-pop" role="menu" ref=${posMenu}>
+      <${EscolhaTema} classeSeg="tb-temas-menu" />
       <${BotaoInstalar} classe="usr-it" texto="Instalar no computador" />
       <div class="usr-sep"></div>
-      <button type="button" class="usr-it usr-sair" onClick=${sair}>${I.sair}<span>Sair</span></button>
+      <button type="button" class="usr-it usr-sair tb-sair" onClick=${sair}>${I.sair}<span>Sair</span></button>
     </div>` : null}
   </div>`;
 }
-/** Sol e lua direto na barra preta: um clique troca entre claro e escuro, sem abrir menu. */
-function TemaNaBarra() {
-  const [, setN] = useState(0);
-  useEffect(() => { const f = () => setN(n => n + 1); window.addEventListener("dtcar-tema", f); return () => window.removeEventListener("dtcar-tema", f); }, []);
-  const ef = temaEfetivo(), esc = temaEscolhido();
-  const b = (v, ic, rot) => html`<button type="button" aria-pressed=${ef === v ? "true" : "false"} class=${ef === v ? "on" : ""}
-    title=${rot + (esc === "horario" ? " (hoje está pelo horário; clicar fixa este tema)" : "")} aria-label=${rot} onClick=${() => aplicarTema(v)}>${ic}</button>`;
-  return html`<div class="tema-barra" role="group" aria-label="Tema da tela">${b("claro", ICON_SOL, "Tema claro")}${b("escuro", ICON_LUA, "Tema escuro")}</div>`;
-}
-/** Barra preta de cima (só PC): logo, busca geral, relógio, situação, avisos e usuário */
+/** Régua de baixo da barra do PC: busca geral, situação, relógio, avisos e usuário (o logo, o título e a largura vêm do app.js) */
 export function BarraPreta({ offline, pend, enviarFila, onLogo }) {
-  return html`<${BuscaGeral} /><${Relogio} />
-    <${Situacao} offline=${offline} pend=${pend} enviarFila=${enviarFila} /><${TemaNaBarra} /><${Sino} /><${MenuUsuario} />`;
+  return html`<${BuscaGeral} /><${Situacao} offline=${offline} pend=${pend} enviarFila=${enviarFila} />
+    <${Relogio} /><${Sino} /><${MenuUsuario} />`;
 }
 
 /** Situação da conexão, da fila e da pasta de dados */
@@ -179,7 +194,8 @@ function Situacao({ offline, pend, enviarFila }) {
     : guardadas && guardadas.falhas && !guardando ? ["pend", guardadas.falhas + " O.S. não guardadas no PC", "Algumas O.S. não puderam ser copiadas para este computador. Veja em Dados no computador."]
     : guardando ? ["pend", "Guardando O.S. " + guardadas.feitas + "/" + guardadas.total, "Copiando as O.S. em aberto para este computador (para abrir sem internet). Não desligue a internet até terminar."]
     : ["on", "Conectado", pasta && pasta.ultimaGravacao ? "Pasta do PC gravada em " + fmtDataHora(pasta.ultimaGravacao) : "Dados sincronizados com o servidor"];
-  return html`<button type="button" class=${"situacao s-" + cls} title=${dica} onClick=${() => pend.length && !offline ? enviarFila() : ir("/dados-locais")}><i></i><span>${txt}</span></button>`;
+  const estado = offline ? "offline" : pend.length ? "envio" : pastaRuim ? "pasta" : guardadas && guardadas.falhas && !guardando ? "nao-guardadas" : guardando ? "guardando" : "conectado";
+  return html`<button type="button" class=${"situacao s-" + cls} data-tb-estado=${estado} style=${guardando ? "--tb-progresso:" + Math.round(100 * guardadas.feitas / guardadas.total) + "%" : ""} title=${dica} onClick=${() => pend.length && !offline ? enviarFila() : ir("/dados-locais")}><i></i><span>${txt}</span></button>`;
 }
 
 /* ---------------- Sino: avisos que chegam do app do celular (pedido do Danilo, 16/11/2026) ----------------
@@ -194,7 +210,7 @@ const avisosLimpos = () => lsGet(LS_LIMPOS) || [];
 const vistosAvisos = () => { const l = lsGet(LS_AVISOS, []); return Array.isArray(l) ? l : []; };
 const ICON_SINO = html`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20a2 2 0 0 0 4 0"/></svg>`;
 /** Só um Sino consultando por vez: o do cabeçalho do celular (< 900px) ou o da barra do PC (revisão de 16/11/2026) */
-function usarLargo() {
+export function usarLargo() {
   const mq = typeof matchMedia === "function" ? matchMedia("(min-width: 900px)") : null;
   const [largo, setLargo] = useState(mq ? mq.matches : true);
   useEffect(() => { if (!mq) return; const f = e => setLargo(e.matches); mq.addEventListener("change", f); return () => mq.removeEventListener("change", f); }, []);
@@ -210,6 +226,7 @@ function SinoVivo({ classe }) {
   const [lista, setLista] = useState([]), [aberto, setAberto] = useState(false), [vistos, setVistos] = useState(vistosAvisos), [erro, setErro] = useState(false);
   const [limpos, setLimpos] = useState(avisosLimpos), [verTodos, setVerTodos] = useState(false);
   const ref = useRef(null), ultimo = useRef(null);
+  const posLista = usarPosicaoNaBancada(".sino-btn", "direita");
   const ler = async () => { try { const l = await api.avisosApp(); setLista(l); setErro(false);
       // chegou pedido novo com o sistema aberto: aviso na tela
       const novos = l.filter(x => !vistosAvisos().includes(x.chave)).map(x => x.chave);
@@ -228,8 +245,8 @@ function SinoVivo({ classe }) {
   const abrir = x => { marcar([x.chave]); setAberto(false); ir(x.tipo === "orcamento" ? "/orcamento/" + x.id : "/os/" + x.id); };
   const veic = x => [exPlaca(x.veiculo.placa), x.veiculo.marca, x.veiculo.modelo].filter(Boolean).join(" ");
   return html`<div class=${"sino" + (classe ? " " + classe : "")} ref=${ref}>
-    <button type="button" class=${"btn-icone sino-btn" + (novos.length ? " tem" : "")} title=${novos.length ? novos.length + " aviso(s) do app do celular" : "Avisos do app do celular"} aria-label=${"Avisos do app: " + novos.length + " novo(s)"} aria-expanded=${aberto ? "true" : "false"} onClick=${() => setAberto(!aberto)}>${ICON_SINO}${novos.length ? html`<span class="sino-n">${novos.length}</span>` : null}</button>
-    ${aberto ? html`<div class="sino-lista" role="dialog" aria-label="Avisos do app do celular">
+    <button type="button" class=${"btn-icone sino-btn" + (novos.length ? " tem" : "")} title=${novos.length ? novos.length + " aviso(s) do app do celular" : "Avisos do app do celular"} aria-label=${"Avisos do app: " + novos.length + " novo(s)"} aria-expanded=${aberto ? "true" : "false"} onClick=${() => setAberto(!aberto)}>${ICON_SINO}${classe === "sino-cel" ? null : html`<span>Avisos</span>`}${novos.length ? html`<span class="sino-n">${novos.length}</span>` : null}</button>
+    ${aberto ? html`<div class="sino-lista" role="dialog" aria-label="Avisos do app do celular" ref=${posLista}>
       <div class="sino-cab"><b>Avisos do app do celular</b>
         ${naLista.length ? html`<button type="button" class="btn btn-sm" id="sino-limpar" title="Tira os avisos da lista neste aparelho; nada é apagado no sistema" onClick=${limpar}>Limpar notificações</button>` : null}</div>
       ${erro ? html`<div class="sub" style="padding:8px 12px">Não deu para ler os avisos (sem internet?).</div>` : null}
@@ -275,7 +292,8 @@ export function Proporcao() {
   </div>`;
 }
 
-export function BarraTopo({ titulo }) {
+/** F2 nova O.S., F4 O.S. em aberto, F6 produtos (F3 e Ctrl+K ficam na própria busca) */
+function usarAtalhos() {
   const { perfil, ir } = useApp();
   useEffect(() => {
     const tecla = e => {
@@ -285,10 +303,23 @@ export function BarraTopo({ titulo }) {
     };
     document.addEventListener("keydown", tecla); return () => document.removeEventListener("keydown", tecla);
   }, []);
+}
+/** Cabeçalho abaixo de 900 px (o CSS o esconde): mantém os atalhos e a largura escolhida por aba */
+export function BarraTopo({ titulo }) {
+  usarAtalhos();
   return html`<header class="barra-topo">
     <h1 class="bt-titulo">${titulo}</h1>
     <div class="bt-dir"><${Proporcao} /></div>
   </header>`;
+}
+/** Título da tela dentro da régua da barra do PC */
+export function TituloRegua({ titulo }) {
+  usarAtalhos();
+  return html`<header class="barra-topo"><h1 class=${"bt-titulo" + (titulo.length > 16 ? " tb-titulo-longo" : "")}>${titulo}</h1></header>`;
+}
+/** "Largura da tela" (Compacto, Médio, Largo) no fim da régua */
+export function LarguraTela() {
+  return html`<div class="bt-dir"><span class="tb-tam-label">Largura da tela</span><${Proporcao} /></div>`;
 }
 
 const ICON_INSTALAR = html`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="12" rx="1.5"/><path d="M8 20h8M12 16v4M12 7v6M9.5 10.5L12 13l2.5-2.5"/></svg>`;

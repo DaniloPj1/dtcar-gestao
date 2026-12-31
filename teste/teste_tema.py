@@ -1,5 +1,5 @@
-# Escolha do tema (pedido do Danilo em 10/12/2026): sol e lua na barra preta do PC, opções à vista no menu do usuário
-# e em Sistema (celular). Confere que cada clique troca o tema de verdade e fica guardado no aparelho.
+# Escolha do tema (pedido do Danilo em 10/12/2026): no PC, opções no menu do usuário (o sol e a lua soltos saíram com a
+# barra em bancada, 31/12/2026); no celular, em Sistema. Confere que cada clique troca o tema de verdade e fica guardado no aparelho.
 # Uso: python3 teste/teste_tema.py
 import subprocess, time, sys, os
 from playwright.sync_api import sync_playwright
@@ -19,23 +19,19 @@ try:
     pg.add_init_script(path=os.path.join(RAIZ, "teste", "mock.js"))
     pg.goto("http://localhost:8771/#/"); pg.wait_for_timeout(2500)
     chk("começa no automático", tema(pg) == "auto")
-    barra = pg.locator(".tema-barra")
-    chk("sol e lua na barra preta", barra.count() == 1)
-    chk("lua marcada (Windows escuro)", barra.locator("button.on[aria-label='Tema escuro']").count() == 1)
+    chk("computador sem sol/lua solto na barra", pg.locator(".tema-barra:visible").count() == 0)
     pg.screenshot(path=os.path.join(SAIDA, "tema_pc_antes.png"))
-    barra.locator("[aria-label='Tema claro']").click(); pg.wait_for_timeout(300)
-    chk("sol da barra põe o claro", tema(pg) == "claro" and guardado(pg) == '"claro"')
-    chk("fundo claro de verdade", pg.evaluate("getComputedStyle(document.body).backgroundColor") not in ("rgb(11, 15, 21)", "rgb(10, 14, 20)"))
-    pg.screenshot(path=os.path.join(SAIDA, "tema_pc_claro.png"))
-    barra.locator("[aria-label='Tema escuro']").click(); pg.wait_for_timeout(300)
-    chk("lua da barra põe o escuro", tema(pg) == "escuro")
     pg.locator(".usr-btn").click(); pg.wait_for_timeout(200)
     seg = pg.locator(".usr-pop .tema-seg")
     chk("menu do usuário mostra as opções", seg.locator("button").count() == 3)
+    seg.locator("button", has_text="Escuro").click(); pg.wait_for_timeout(300)
+    chk("Escuro no menu põe o escuro", tema(pg) == "escuro")
     chk("escuro marcado no menu", seg.locator("button[aria-checked='true']").inner_text().strip() == "Escuro")
     pg.screenshot(path=os.path.join(SAIDA, "tema_pc_menu_escuro.png"))
     seg.locator("button", has_text="Claro").click(); pg.wait_for_timeout(300)
-    chk("Claro no menu põe o claro", tema(pg) == "claro")
+    chk("Claro no menu põe o claro", tema(pg) == "claro" and guardado(pg) == '"claro"')
+    chk("fundo claro de verdade", pg.evaluate("getComputedStyle(document.body).backgroundColor") not in ("rgb(11, 15, 21)", "rgb(10, 14, 20)"))
+    pg.screenshot(path=os.path.join(SAIDA, "tema_pc_claro.png"))
     chk("menu continua aberto depois do clique", pg.locator(".usr-pop").count() == 1)
     seg.locator("button", has_text="Pelo horário").click(); pg.wait_for_timeout(300)
     chk("Pelo horário guardado", guardado(pg) == '"horario"' and tema(pg) in ("claro", "escuro"))

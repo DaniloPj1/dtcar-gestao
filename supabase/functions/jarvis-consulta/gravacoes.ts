@@ -9,6 +9,10 @@
 //                        produto em quantidade inteira). O Jarvis informa o número da O.S. que ele mesmo abriu (assunto corrente do lado dele).
 //   salvar_cadastro    — a ferramenta salvar_cadastro do conector, SÓ para CRIAR cliente ou veículo (v89). Editar e excluir: 403.
 //   minhas_gravacoes   — lista o que o Jarvis gravou (histórico agente_acoes, linhas "jarvis:…").
+//   receber_os         — (23/12/2026) a ferramenta receber_os do conector: recibo e baixa de O.S. SEMPRE com prévia e o "sim" do Danilo (dinheiro).
+//   cancelar_recibo    — a ferramenta cancelar_recibo do conector, SÓ para recibo emitido pelo agente nos últimos 3 dias (jarvis_fazer_desfazer confere).
+//   os_cancelar        — desfazer a abertura de uma O.S. do Jarvis: alterar_os acao=cancelar, SÓ O.S. aberta pelo agente, ainda na entrada e sem recibo.
+//   os_tirar_itens     — desfazer o lançamento de itens do Jarvis: alterar_os itens_remover, SÓ os ids do histórico (agente_acoes lancar_itens_os) da O.S.
 //   whatsapp_situacao  — (v99) SÓ LEITURA: situação da linha de WhatsApp da oficina para o vigia do Jarvis (jarvis_whatsapp_situacao: sem telefones, nomes e textos).
 // Tudo que não é isso (aprovar, recusar, excluir, enviar, O.S., estoque, dinheiro, boleto, WhatsApp, e-mail…) devolve 403.
 // A ferramenta do conector roda aqui dentro com um "banco restrito": só as tabelas e funções que ela precisa, nada de apagar,
@@ -42,12 +46,16 @@ const CAMPOS_OS_CUSTO = new Set(["acao", "numero", "itens", "pedido", "confirmar
 const CAMPOS_ITEM = new Set(["tipo", "descricao", "qtd", "valor_unit", "custo_unit", "codigo", "peca_do_cliente"]);
 const CAMPOS_CADASTRO = new Set(["acao", "tipo", "campos", "pedido", "confirmar"]);
 const CAMPOS_MINHAS = new Set(["acao", "limite"]);
+const CAMPOS_RECEBER = new Set(["acao", "numero", "forma", "conta", "valor", "data", "receber_mesmo_repetido", "pedido", "confirmar"]);
+const CAMPOS_RECIBO_CANCELAR = new Set(["acao", "numero", "motivo", "pedido", "confirmar"]);
+const CAMPOS_OS_CANCELAR = new Set(["acao", "numero", "motivo", "pedido", "confirmar"]);
+const CAMPOS_OS_TIRAR_ITENS = new Set(["acao", "numero", "desde", "pedido", "confirmar"]);
 
 const txt = (s: unknown) => (typeof s === "string" || typeof s === "number" ? String(s) : "").replace(/\s+/g, " ").trim();
 const normPlaca = (p: unknown) => String(p ?? "").toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 7);
 const soCampos = (c: Json, ok: Set<string>) => { const x = Object.keys(c).find((k) => !ok.has(k)); if (x) throw new PedidoRuim("Campo não aceito: " + x + "."); };
 
-export type Tipo = "placa" | "cpf" | "agendar" | "orcamento_buscar" | "orcamento_salvar" | "os_abrir" | "os_lancar" | "os_tecnico" | "os_custo" | "cadastro" | "whatsapp_situacao" | "minhas_gravacoes" | "preparar_envio" | "aprovar_envio" | "enviar" | "email_buscar" | "zap_pessoal";
+export type Tipo = "placa" | "cpf" | "agendar" | "orcamento_buscar" | "orcamento_salvar" | "os_abrir" | "os_lancar" | "os_tecnico" | "os_custo" | "os_receber" | "recibo_cancelar" | "os_cancelar" | "os_tirar_itens" | "cadastro" | "whatsapp_situacao" | "minhas_gravacoes" | "preparar_envio" | "aprovar_envio" | "enviar" | "email_buscar" | "zap_pessoal" | "vigia_camera_pulso" | "vigia_camera_aviso" | "vigia_camera_vez" | "vigia_camera_alarme";
 /** O pedido é de uma ação permitida? Ação desconhecida ou proibida: Proibido (403). Campo fora da lista: PedidoRuim (400). */
 export function classificar(corpo: unknown): Tipo {
   if (!corpo || typeof corpo !== "object" || Array.isArray(corpo)) throw new PedidoRuim("Pedido inválido.");
@@ -65,12 +73,49 @@ export function classificar(corpo: unknown): Tipo {
     case "lancar_itens_os": case "os_lancar": soCampos(c, CAMPOS_OS_LANCAR); return "os_lancar";
     case "os_tecnico": soCampos(c, CAMPOS_OS_TECNICO); return "os_tecnico";
     case "os_custo": soCampos(c, CAMPOS_OS_CUSTO); return "os_custo";
+    case "receber_os": soCampos(c, CAMPOS_RECEBER); return "os_receber";
+    case "cancelar_recibo": soCampos(c, CAMPOS_RECIBO_CANCELAR); return "recibo_cancelar";
+    case "os_cancelar": soCampos(c, CAMPOS_OS_CANCELAR); return "os_cancelar";
+    case "os_tirar_itens": soCampos(c, CAMPOS_OS_TIRAR_ITENS); return "os_tirar_itens";
     case "whatsapp_situacao": soCampos(c, new Set(["acao"])); return "whatsapp_situacao";
     case "salvar_cadastro": {
       if (["id", "codigo", "placa"].some((k) => k in c)) throw new Proibido("Editar e excluir cadastro não são permitidos ao Jarvis.");
       soCampos(c, CAMPOS_CADASTRO); return "cadastro";
     }
     case "minhas_gravacoes": soCampos(c, CAMPOS_MINHAS); return "minhas_gravacoes";
+    case "vigia_camera_pulso": {   // sinal de vida da vigia de pessoas (PC do Jarvis): só grava o sinal; quem avisa é o banco (v106)
+      soCampos(c, new Set(["acao", "manual", "vigiando", "camera_ok", "camera_sem_s", "instancia"]));
+      if (c.instancia !== undefined && (typeof c.instancia !== "string" || !/^[a-z0-9_-]{1,20}$/.test(c.instancia))) throw new PedidoRuim("instancia inválida.");
+      if (c.manual !== undefined && typeof c.manual !== "boolean") throw new PedidoRuim("manual: verdadeiro ou falso.");
+      if (c.camera_ok !== undefined && typeof c.camera_ok !== "boolean") throw new PedidoRuim("camera_ok: verdadeiro ou falso.");
+      if (c.vigiando !== undefined && !["", "nao", "manual", "horario", "teste"].includes(String(c.vigiando))) throw new PedidoRuim("vigiando inválido.");
+      if (c.camera_sem_s !== undefined && (!Number.isInteger(c.camera_sem_s) || (c.camera_sem_s as number) < 0 || (c.camera_sem_s as number) > 86400 * 30)) throw new PedidoRuim("camera_sem_s inválido.");
+      return "vigia_camera_pulso";
+    }
+    case "vigia_camera_vez": {   // revezamento da vigia entre aparelhos (A15, PC, tablet): quem tem a vez vigia; v109
+      soCampos(c, new Set(["acao", "id", "nome", "prio", "seg", "soltar"]));
+      if (typeof c.id !== "string" || !/^[a-z0-9_-]{1,40}$/.test(c.id)) throw new PedidoRuim("id inválido.");
+      if (c.soltar !== undefined && typeof c.soltar !== "boolean") throw new PedidoRuim("soltar: verdadeiro ou falso.");
+      if (!c.soltar) {
+        if (typeof c.nome !== "string" || c.nome.length < 1 || c.nome.length > 40) throw new PedidoRuim("nome: de 1 a 40 caracteres.");
+        if (!Number.isInteger(c.prio) || (c.prio as number) < 1 || (c.prio as number) > 99) throw new PedidoRuim("prio: de 1 a 99.");
+        if (c.seg !== undefined && (!Number.isInteger(c.seg) || (c.seg as number) < 30 || (c.seg as number) > 300)) throw new PedidoRuim("seg: de 30 a 300.");
+      }
+      return "vigia_camera_vez";
+    }
+    case "vigia_camera_alarme": {   // alarme de pessoa para o app do S20 buscar pela nuvem (v110); só a vigia (chave de servidor) grava
+      soCampos(c, new Set(["acao", "camera", "texto"]));
+      if (typeof c.camera !== "string" || !/^[a-z0-9_]{1,30}$/.test(c.camera)) throw new PedidoRuim("camera inválida.");
+      if (typeof c.texto !== "string" || c.texto.trim().length < 3 || c.texto.length > 200) throw new PedidoRuim("texto: de 3 a 200 caracteres.");
+      return "vigia_camera_alarme";
+    }
+    case "vigia_camera_aviso": {   // alarme da vigia: texto (e, opcional, 1 PDF com as fotos) SÓ para o telefone de alertas do Danilo; ninguém escolhe o número
+      soCampos(c, new Set(["acao", "texto", "pdf_b64", "nome"]));
+      if (typeof c.texto !== "string" || c.texto.trim().length < 3 || c.texto.length > 900) throw new PedidoRuim("texto: de 3 a 900 caracteres.");
+      if (c.pdf_b64 !== undefined && (typeof c.pdf_b64 !== "string" || c.pdf_b64.length > 2_000_000 || !/^[A-Za-z0-9+/=\s]+$/.test(c.pdf_b64))) throw new PedidoRuim("pdf_b64 inválido ou grande demais.");
+      if (c.nome !== undefined && (typeof c.nome !== "string" || !/^[A-Za-z0-9._ -]{1,60}$/.test(c.nome))) throw new PedidoRuim("nome do arquivo inválido.");
+      return "vigia_camera_aviso";
+    }
     case "zap_pessoal_resumo": case "zap_pessoal_grupos": case "zap_pessoal_enviar_grupo": case "zap_pessoal_ausente": case "zap_pessoal_ausente_ligar": case "zap_pessoal_ausente_desligar": case "zap_pessoal_ausente_excecao": case "zap_pessoal_ausente_resumo": case "zap_pessoal_ler": case "zap_pessoal_enviar": {   // linha pessoal do WhatsApp (zappessoal.ts)
       soCampos(c, CAMPOS_ZAP_PESSOAL[c.acao as string]);
       if (["zap_pessoal_ler", "zap_pessoal_enviar"].includes(c.acao as string) && typeof c.telefone !== "string") throw new PedidoRuim("Informe o telefone.");
@@ -106,6 +151,8 @@ export function bancoRestrito(adm: Db): Db {
       if (fn === "orcamento_salvar") return adm.rpc("jarvis_orcamento_salvar", args);
       if (fn === "agente_abrir_os") return adm.rpc("jarvis_abrir_os", args);
       if (fn === "agente_lancar_itens_os") return adm.rpc("jarvis_lancar_itens_os", args);
+      if (fn === "agente_receber_os") return adm.rpc("jarvis_receber_os", args);   // baixa de O.S. (v-jarvis-baixa-desfazer.sql)
+      if (fn === "agente_fazer" && (args.p_acao === "cancelar_recibo" || (args.p_acao === "alterar_os" && ((args.p as Json | undefined)?.acao === "cancelar" || (args.p as Json | undefined)?.itens_remover)))) return adm.rpc("jarvis_fazer_desfazer", args);   // desfazer (a função confere)
       if (fn === "agente_fazer" && args.p_acao === "salvar_cadastro") return adm.rpc("jarvis_fazer_cadastro", args);   // só criar (a função confere)
       if (fn === "agente_fazer" && (args.p as Json | undefined)?.itens_alterar) return adm.rpc("jarvis_fazer_os_custo", args);   // só custo em branco (a função confere)
       if (fn === "agente_fazer") return adm.rpc("jarvis_fazer_os_tecnico", args);   // só alterar_os com dados.tecnico (a função confere)
@@ -135,7 +182,7 @@ export function lerRespostaMcp(t: string): { ok: boolean; dados?: unknown; erro?
   try { return { ok: true, dados: JSON.parse(tx) }; } catch { return { ok: true, dados: { texto: tx } }; }
 }
 
-export type Chamar = (ferramenta: "buscar_orcamento" | "orcamento" | "abrir_os" | "lancar_itens_os" | "alterar_os" | "salvar_cadastro", args: Json) => Promise<{ ok: boolean; dados?: any; erro?: string }>;
+export type Chamar = (ferramenta: "buscar_orcamento" | "orcamento" | "abrir_os" | "lancar_itens_os" | "alterar_os" | "salvar_cadastro" | "receber_os" | "cancelar_recibo", args: Json) => Promise<{ ok: boolean; dados?: any; erro?: string }>;
 /** Roda uma ferramenta do conector "agente" aqui dentro (o MESMO código, com as mesmas validações e o fluxo prévia/confirmar) com o banco dado */
 export async function chamarFerramenta(banco: Db, ferramenta: string, args: Json, permitidas: string[]) {
   if (!permitidas.includes(ferramenta)) throw new Proibido("Ferramenta não permitida ao Jarvis.");
@@ -148,7 +195,7 @@ export async function chamarFerramenta(banco: Db, ferramenta: string, args: Json
   }));
   return lerRespostaMcp(await r.text());
 }
-export const chamarDoConector = (adm: Db): Chamar => (ferramenta, args) => chamarFerramenta(bancoRestrito(adm), ferramenta, args, ["buscar_orcamento", "orcamento", "abrir_os", "lancar_itens_os", "alterar_os", "salvar_cadastro"]);
+export const chamarDoConector = (adm: Db): Chamar => (ferramenta, args) => chamarFerramenta(bancoRestrito(adm), ferramenta, args, ["buscar_orcamento", "orcamento", "abrir_os", "lancar_itens_os", "alterar_os", "salvar_cadastro", "receber_os", "cancelar_recibo"]);
 
 export type DepsGravar = {
   adm: Db;
@@ -237,6 +284,59 @@ export async function osCusto(c: Json, d: DepsGravar) {
   const args: Json = { numero: c.numero, itens_alterar: itens, confirmar: c.confirmar === true, pedido: ("[Jarvis] " + txt(c.pedido)).trim().slice(0, 300) };
   const r = await d.chamar("alterar_os", args);
   return r.ok ? { ok: true, ...(r.dados as Json) } : { ok: false, erro: r.erro };
+}
+
+// ---------- baixa de O.S. e desfazer (23/12/2026, pedido do Danilo). Dinheiro: o Jarvis só chama com confirmar=true depois do "sim" dele.
+/** Recibo e baixa de uma O.S. (a mesma regra da tela e do conector: agente_receber_os). Sem valor = o saldo. Forma é obrigatória: nunca inventada. */
+export async function osReceber(c: Json, d: DepsGravar) {
+  if (!(Number.isInteger(c.numero) && c.numero > 0)) throw new PedidoRuim("Informe o número da O.S.");
+  if (!txt(c.forma)) throw new PedidoRuim("Informe a forma de pagamento.");
+  if (c.valor !== undefined && !(typeof c.valor === "number" && c.valor > 0 && c.valor < 10_000_000)) throw new PedidoRuim("Valor inválido.");
+  const { acao: _a, confirmar, ...resto } = c;
+  const args: Json = { ...resto, forma: txt(c.forma), confirmar: confirmar === true, pedido: ("[Jarvis] " + txt(resto.pedido)).trim().slice(0, 300) };
+  const r = await d.chamar("receber_os", args);
+  return r.ok ? { ok: true, ...(r.dados as Json) } : { ok: false, erro: r.erro };
+}
+
+/** Cancela um recibo (o cancelamento do DTCar fica no histórico). A função jarvis_fazer_desfazer só deixa se o recibo foi emitido pelo agente há até 3 dias. */
+export async function reciboCancelar(c: Json, d: DepsGravar) {
+  if (!(Number.isInteger(c.numero) && c.numero > 0)) throw new PedidoRuim("Informe o número do recibo.");
+  const args: Json = { numero: c.numero, confirmar: c.confirmar === true, pedido: ("[Jarvis] " + txt(c.pedido)).trim().slice(0, 300) };
+  if (txt(c.motivo)) args.motivo = txt(c.motivo).slice(0, 200);
+  const r = await d.chamar("cancelar_recibo", args);
+  return r.ok ? { ok: true, ...(r.dados as Json) } : { ok: false, erro: r.erro };
+}
+
+/** Desfaz a abertura de uma O.S. do Jarvis: cancela (fica como cancelada no histórico; nada é apagado). */
+export async function osCancelar(c: Json, d: DepsGravar) {
+  if (!(Number.isInteger(c.numero) && c.numero > 0)) throw new PedidoRuim("Informe o número da O.S.");
+  const args: Json = { numero: c.numero, acao: "cancelar", motivo: txt(c.motivo) || "Aberta por engano pelo Jarvis (desfeito por ordem do Danilo)",
+    confirmar: c.confirmar === true, pedido: ("[Jarvis] " + txt(c.pedido)).trim().slice(0, 300) };
+  const r = await d.chamar("alterar_os", args);
+  return r.ok ? { ok: true, ...(r.dados as Json) } : { ok: false, erro: r.erro };
+}
+
+/** Desfaz o lançamento de itens do Jarvis: acha no histórico (agente_acoes) os itens lançados nessa O.S. a partir de "desde" e tira SÓ esses (a função jarvis_fazer_desfazer do banco confere de novo e marca o histórico como desfeito). */
+export async function osTirarItens(c: Json, d: DepsGravar) {
+  if (!(Number.isInteger(c.numero) && c.numero > 0)) throw new PedidoRuim("Informe o número da O.S.");
+  const desde = new Date(String(c.desde || ""));
+  if (isNaN(desde.getTime())) throw new PedidoRuim("Informe desde quando (data e hora).");
+  const { data: o, error: eo } = await d.adm.from("ordens").select("id,numero,total,status").eq("numero", c.numero).order("criado_em", { ascending: false }).limit(1).maybeSingle();
+  if (eo) throw new Error("Falha ao ler a O.S.");
+  if (!o) throw new PedidoRuim("O.S. " + c.numero + " não encontrada.");
+  const { data: acoes, error: ea } = await d.adm.from("agente_acoes").select("id,em,depois,desfeita_em").eq("ferramenta", "lancar_itens_os").eq("registro", String(o.id))
+    .gte("em", new Date(desde.getTime() - 60_000).toISOString()).order("em");
+  if (ea) throw new Error("Falha ao ler o histórico.");
+  const ids = ((acoes || []) as Json[]).filter((a) => !a.desfeita_em).flatMap((a) => (((a.depois as Json | null)?.itens || []) as Json[]).map((i) => String(i.id || ""))).filter(Boolean);
+  if (!ids.length) throw new PedidoRuim("Não achei no histórico itens lançados pelo Jarvis nessa O.S. depois dessa hora (ou já foram tirados).");
+  const { data: vivos, error: ei } = await d.adm.from("os_itens").select("id,descricao,qtd,valor_unit").in("id", ids);
+  if (ei) throw new Error("Falha ao ler os itens da O.S.");
+  if (!vivos || !vivos.length) throw new PedidoRuim("Esses itens já não estão na O.S. " + c.numero + ".");
+  const args: Json = { numero: c.numero, itens_remover: (vivos as Json[]).map((i) => i.id), confirmar: c.confirmar === true, pedido: ("[Jarvis] " + txt(c.pedido)).trim().slice(0, 300) };
+  const r = await d.chamar("alterar_os", args);
+  if (!r.ok) return { ok: false, erro: r.erro };
+  const x = (r.dados || {}) as Json;
+  return { ok: true, ...x, itens: (vivos as Json[]).map((i) => ({ descricao: i.descricao, qtd: Number(i.qtd), valor_unit: Number(i.valor_unit) })), total_antes: Number(o.total), total_depois: Number(x.total ?? x.total_os ?? o.total) };
 }
 
 /** Situação da linha de WhatsApp da oficina, só leitura e sem dado pessoal (v99). Não envia, não marca como lida, não grava. */

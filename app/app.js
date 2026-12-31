@@ -254,7 +254,7 @@
     montado = true;
     var raiz = document.getElementById('raiz');
     raiz.innerHTML = '<main class="tela"><p class="sem-js">Abrindo o DTCar…</p></main>';
-    (telas ? Promise.resolve(telas) : import('./telas.js').then(function (m) { telas = m; return m; })).then(function (m) {
+    (telas ? Promise.resolve(telas) : import('./telas.js?v=2').then(function (m) { telas = m; return m; })).then(function (m) {
       if (E.tela !== 'app' || !E.usuario) return;
       m.montar(E.usuario, {
         VERSAO: VERSAO, sair: sair,

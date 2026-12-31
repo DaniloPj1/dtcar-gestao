@@ -618,7 +618,7 @@ try:
         natal.click(); pg.wait_for_timeout(200); t('Natal' in pg.inner_text('#ag-feriado') and 'feriado: Natal' in pg.inner_text('.acao .resumo'), 'escolher o feriado avisa e deixa agendar')
         # virada de ano e feriados móveis (Páscoa 2025/2026/2027), conferidos pelo próprio módulo
         pg.click('button[aria-label="Próximo mês"]'); pg.wait_for_timeout(200); t('janeiro de %d' % (ano_natal + 1) in pg.locator('#ag-mes').inner_text() and pg.locator('.cal-dia.feriado', has_text='1').first.get_attribute('aria-label').endswith('Confraternização Universal'), 'calendário vira o ano e marca o Ano-Novo')
-        fer = pg.evaluate("""async () => { const m = await import('./telas.js'); const f26 = m.feriadosDoAno(2026), f27 = m.feriadosDoAno(2027), f25 = m.feriadosDoAno(2025);
+        fer = pg.evaluate("""async () => { const m = await import('./telas.js?v=2'); const f26 = m.feriadosDoAno(2026), f27 = m.feriadosDoAno(2027), f25 = m.feriadosDoAno(2025);
           return [f26['2026-04-03'], f26['2026-02-16'], f26['2026-02-17'], f26['2026-06-04'], f26['2026-04-13'], f27['2027-03-26'], f25['2025-04-18'], f26['2026-08-22'], f26['2026-11-20']]; }""")
         t(fer == ['Sexta-feira Santa', 'Carnaval', 'Carnaval', 'Corpus Christi', 'N. Sra. da Penha (ES)', 'Sexta-feira Santa', 'Sexta-feira Santa', 'Aniversário de Colatina', 'Consciência Negra'], 'feriados móveis e locais certos: %s' % fer)
         # volta até o mês atual (o botão desabilita nele) — independe do mês em que o teste roda (em dezembro falhava)
@@ -1377,7 +1377,7 @@ try:
         pg.goto(URL + '#/atuadores'); pg.wait_for_selector('#diag-modulo', timeout=10000)
         t(not pg.query_selector('#honda-lista'), 'em carro que não é Honda a lista da Honda não existe')
         # a placa puxada vale em todas as telas do carro; o teste troca de carro direto na sessão, então esquece a placa antes
-        pg.evaluate("import('./comum.js').then(m => m.esquecerPlacaDoCarro())"); pg.wait_for_timeout(200)
+        pg.evaluate("import('./comum.js?v=2').then(m => m.esquecerPlacaDoCarro())"); pg.wait_for_timeout(200)
         pg.evaluate("import('../js/obdsessao.js').then(m => m.definirCarro({ placa: 'HND0A00', marca: 'Honda', modelo: 'CITY EX', ano: '2016' }))"); pg.wait_for_selector('#honda-lista', timeout=5000)
         th = pg.inner_text('#honda-lista'); t('Eletroventilador' in th and 'purga' in th and 'simulado' in th, 'os atuadores da Honda vêm com NOME, e a tela diz que foram conferidos em módulo simulado')
         # SEM QUESTIONÁRIO (pedido do Danilo, 21/11/2026): o app lê do carro a rotação e a velocidade e só barra

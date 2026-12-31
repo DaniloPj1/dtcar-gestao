@@ -7,7 +7,7 @@ import { html, useState } from "../js/lib.js";
 import * as uds from "../js/uds.js";
 import * as sessao from "../js/obdsessao.js";
 import * as honda from "../js/obdhonda.js";
-import { Cartao } from "./comum.js";
+import { Cartao } from "./comum.js?v=2";
 
 export function HondaLista({ tipo, st, aoPronto, travado }) {
   const [ocupado, setOcupado] = useState("");

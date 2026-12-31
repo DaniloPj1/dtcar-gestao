@@ -15,8 +15,8 @@ import { ICONE_D, catalogoDoApp, nomeItemApp, opcoesPosicao } from "../js/appmec
 import { acessoApp, foraDoHorario, ehPrime } from "../js/appacesso.js";
 import { MAIUSC } from "../js/maiusculas.js";
 import { novoVocabulario, corrigirFrase } from "../js/corretor.js";
-import { Ctx, useApp, Ic, TELAS, ROTAS_RE, ir, rotaAtual, Cabecalho, Cartao, KV, Campo, Rodape, Quadro, nomeVeic, usarPlaca, BuscaPlaca, PlacaMercosul, levarCarro, definirVoltar, ModeloAMao, Tela, quadros, usarPasso, limparPlacaGuardada, arte, Foto, fotoDe, PlacaMini, PlacaGrande, Heroi, BotaoTema, Marca } from "./comum.js";
-import { Obd, Modulos, Atuadores, Aprendizados, Bico } from "./diag.js";
+import { Ctx, useApp, Ic, TELAS, ROTAS_RE, ir, rotaAtual, Cabecalho, Cartao, KV, Campo, Rodape, Quadro, nomeVeic, usarPlaca, BuscaPlaca, PlacaMercosul, levarCarro, definirVoltar, ModeloAMao, Tela, quadros, usarPasso, limparPlacaGuardada, arte, Foto, fotoDe, PlacaMini, PlacaGrande, Heroi, BotaoTema, Marca } from "./comum.js?v=2";
+import { Obd, Modulos, Atuadores, Aprendizados, Bico } from "./diag.js?v=2";
 export { limparPlacaGuardada };
 
 const LS_VISTOS = "dtcar-app-avisos-vistos";   // ids dos orçamentos aprovados/recusados que a pessoa já viu (avisos do app)

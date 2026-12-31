@@ -13,8 +13,8 @@ import * as modelo from "../js/obdmodelo.js";
 import * as varredura from "../js/obdvarredura.js";
 import * as grafico from "../js/obdgrafico.js";
 import * as cadernoRegras from "../js/obdmapa.js";
-import { Ic, Cartao, usarPlaca, BuscaPlaca, Veiculo } from "./comum.js";
-import { usarExplicacoes, FalhaExplicada, Grafico } from "./diagpartes.js";
+import { Ic, Cartao, usarPlaca, BuscaPlaca, Veiculo } from "./comum.js?v=2";
+import { usarExplicacoes, FalhaExplicada, Grafico } from "./diagpartes.js?v=2";
 
 /** O mapa do modelo do carro da vez (ou nada, se não há mapa para ele). */
 export function usarMapa(carro) {
